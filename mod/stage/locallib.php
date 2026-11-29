@@ -6746,8 +6746,9 @@ function stage_convention_yearsituation_options($lang = null) {
 }
 
 /**
- * Libellé combinant l'année d'étude de la thématique (A1..A5) et la situation de l'étudiant
- * (normale, redoublant.e, dette d'UE), tel qu'affiché dans la case A de la convention.
+ * Libellé combinant une année d'étude (A1..A5) et la situation de l'étudiant (normale,
+ * redoublant.e, dette d'UE), tel qu'affiché dans la case A de la convention. Voir
+ * stage_convention_entry_year() pour l'année retenue.
  *
  * @param int $studyyear
  * @param string $yearsituation
@@ -6762,6 +6763,22 @@ function stage_convention_year_label($studyyear, $yearsituation, $lang = null) {
         return $base;
     }
     return $base . ' ' . ($situations[$yearsituation] ?? '');
+}
+
+/**
+ * Année d'étude imprimée sur la convention d'un stage : celle que l'étudiant a choisie en déclarant
+ * son stage (stage_entry.studyyear : N, N-1 pour une dette, N+1 par anticipation). À défaut (stage
+ * ancien ou créé sans année), l'année minimale de la thématique, comme avant.
+ *
+ * @param stdClass $entry
+ * @param stdClass|null $theme Thématique du stage, si elle existe encore.
+ * @return int 0 si aucune année n'est connue.
+ */
+function stage_convention_entry_year(stdClass $entry, ?stdClass $theme) {
+    if (!empty($entry->studyyear)) {
+        return (int) $entry->studyyear;
+    }
+    return $theme ? (int) $theme->minstudyyear : 0;
 }
 
 /**
@@ -9839,7 +9856,14 @@ function stage_build_convention_pdf(stdClass $stage, stdClass $entry, context $c
             'signatory' => $establishmentinfo->signatory,
         ],
         'hoststructure' => (string) $entry->structure,
-        'yearlabel' => $theme ? stage_convention_year_label($theme->minstudyyear, $detail->yearsituation, $conventionlang)
+        // Année de l'étudiant pour ce stage, pas la borne basse de la thématique (A2 pour une
+        // thématique ouverte de A2 à A4, quelle que soit l'année de l'étudiant).
+        'yearlabel' => $theme || !empty($entry->studyyear)
+            ? stage_convention_year_label(
+                stage_convention_entry_year($entry, $theme ?: null),
+                $detail->yearsituation,
+                $conventionlang
+            )
             : '-',
         'stagetypelabel' => stage_convention_stagetype_options($conventionlang)[$detail->stagetype] ?? $detail->stagetype,
         'host' => [

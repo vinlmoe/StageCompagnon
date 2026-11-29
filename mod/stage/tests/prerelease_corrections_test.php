@@ -120,6 +120,61 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * M1 : la convention imprime l'année que l'étudiant a choisie pour son stage, et non la borne
+     * basse de la thématique ; l'ancienne valeur ne sert que si l'année manque.
+     */
+    public function test_convention_prints_the_student_study_year(): void {
+        global $DB;
+        [$stage, $context, $student, , $theme, $generator] = $this->fixture(['minstudyyear' => 2, 'maxstudyyear' => 4]);
+        $entry = $generator->create_entry($stage, $student->id, $theme, ['studyyear' => 4]);
+
+        $this->assertSame(4, stage_convention_entry_year($entry, $theme));
+        $this->assertSame(2, stage_convention_entry_year((object) ['studyyear' => 0], $theme));
+        $this->assertSame(0, stage_convention_entry_year((object) ['studyyear' => 0], null));
+
+        // Le PDF lui-même porte « A4 » en case A.
+        $templateid = $DB->insert_record('stage_convention_template', (object) [
+            'stageid' => $stage->id, 'name' => 'Gabarit', 'lang' => 'en', 'timecreated' => time(), 'timemodified' => time(),
+        ]);
+        $pdf = new \pdf();
+        $pdf->AddPage();
+        $pdf->Write(10, 'Articles');
+        get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => 'conventiontemplate',
+            'itemid' => $templateid, 'filepath' => '/', 'filename' => 'articles.pdf',
+        ], $pdf->Output('', 'S'));
+        $DB->set_field('stage_entry', 'conventiontemplateid', $templateid, ['id' => $entry->id]);
+        $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+
+        $result = stage_build_convention_pdf($stage, $entry, $context);
+        $this->assertNull($result['error']);
+        $text = $this->pdf_text($result['pdf']->Output('', 'S'));
+        $this->assertStringContainsString('A4 - ', $text);
+        $this->assertStringNotContainsString('A2 - ', $text);
+    }
+
+    /**
+     * Texte d'un PDF produit par TCPDF (flux décompressés, chaînes UTF-16 ramenées en UTF-8).
+     *
+     * @param string $pdf
+     * @return string
+     */
+    private function pdf_text(string $pdf): string {
+        $text = '';
+        preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $pdf, $streams);
+        foreach ($streams[1] as $stream) {
+            $content = @zlib_decode($stream);
+            $text .= ($content === false ? $stream : $content) . "\n";
+        }
+        $decoded = '';
+        preg_match_all('/\((.*?)(?<!\\\\)\)\]?\s*T[jJ]/s', $text, $strings);
+        foreach ($strings[1] as $string) {
+            $decoded .= \core_text::convert(stripcslashes($string), 'UTF-16BE', 'UTF-8') . "\n";
+        }
+        return $decoded;
+    }
+
+    /**
      * Point 12 : la trace d'un tour garde tous les vœux, même au-delà de 255 caractères, et la
      * vérification du tour le retrouve à l'identique.
      */
