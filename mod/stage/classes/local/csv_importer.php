@@ -511,9 +511,13 @@ class csv_importer {
                     // (stage_find_probable_duplicate_entries()) sans relire la base à chaque ligne.
                     $existingbyuser = [];
                     $existingfields = 'id, userid, themeid, studyyear, structure, datestart, dateend, status, conventionstatus, '
-                        . 'studentselfeval, tutoreval, tutortime, tutortoken';
+                        . 'studentselfeval, tutoreval, tutortime, tutortoken, canceltime';
                     foreach ($DB->get_records('stage_entry', ['stageid' => $stage->id], 'id ASC', $existingfields) as $existing) {
-                        $existingbykey[$existing->userid . '-' . $existing->themeid][$existing->id] = $existing;
+                        // Un stage annulé ne reçoit pas les évaluations d'une ligne : il n'est jamais
+                        // rouvert. La ligne qui lui correspond est signalée comme doublon probable.
+                        if ((int) $existing->status !== STAGE_STATUS_ANNULE) {
+                            $existingbykey[$existing->userid . '-' . $existing->themeid][$existing->id] = $existing;
+                        }
                         $existingbyuser[$existing->userid][$existing->id] = $existing;
                     }
                     // Doublons à l'intérieur du fichier lui-même : même stage répété à l'identique, ou
@@ -664,8 +668,11 @@ class csv_importer {
                                 $start,
                                 $end,
                                 self::parse_studyyear($getcol($row, 'studentyear', 'studyyear')),
-                                $existingbyuser[$student->id] ?? []
+                                $existingbyuser[$student->id] ?? [],
+                                true
                             );
+                            // Stages annulés : signalés, jamais proposés au rattachement.
+                            $attachable = array_filter($probables, fn($entry) => (int) $entry->status !== STAGE_STATUS_ANNULE);
                             $decision = $duplicateresolutions[$linenum] ?? null;
                             if ($probables && $decision === null) {
                                 $results->probableduplicates[$linenum] = (object) [
@@ -675,9 +682,10 @@ class csv_importer {
                                     'start' => $start,
                                     'end' => $end,
                                     'candidates' => array_map(
-                                        fn($entry) => stage_entry_short_description($entry, $allthemes),
+                                        fn($entry) => stage_duplicate_candidate_description($entry, $allthemes),
                                         $probables
                                     ),
+                                    'attachable' => array_map('intval', array_keys($attachable)),
                                 ];
                                 continue;
                             }
@@ -685,7 +693,11 @@ class csv_importer {
                                 continue;
                             }
                             if ($probables && isset($probables[(int) $decision])) {
-                                $matches = [$probables[(int) $decision]];
+                                if (!isset($attachable[(int) $decision])) {
+                                    // Rattachement à un stage annulé (valeur forgée) : la ligne n'est pas importée.
+                                    continue;
+                                }
+                                $matches = [$attachable[(int) $decision]];
                             }
                         }
                         if ($matches) {

@@ -3258,7 +3258,10 @@ function stage_parse_evaluation_text($text) {
  *   sources ne nomment pas les thématiques de la même façon) ;
  * - si l'un des deux n'a pas de dates : un stage de la même thématique, de la même année d'étude
  *   lorsque les deux la connaissent.
- * Les stages annulés ne sont pas retenus.
+ * Les stages annulés ne sont retenus que si $includecancelled : un réimport signale alors la ligne
+ * qui correspond à un stage annulé (voir stage_duplicate_candidate_description()), que la DEVE
+ * choisit de ne pas importer (par défaut) ou d'importer comme nouveau stage. Un stage annulé n'est
+ * jamais rouvert par un import.
  *
  * @param int $stageid
  * @param int $userid
@@ -3269,9 +3272,19 @@ function stage_parse_evaluation_text($text) {
  * @param array|null $entries Stages de l'étudiant dans l'activité, déjà chargés (import : un
  *                            seul chargement pour tout le fichier), ou null pour les lire en base.
  *                            Champs utiles : id, themeid, studyyear, datestart, dateend, status.
+ * @param bool $includecancelled Retenir aussi les stages annulés (imports).
  * @return array id => stage_entry
  */
-function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $start, $end, $studyyear = 0, ?array $entries = null) {
+function stage_find_probable_duplicate_entries(
+    $stageid,
+    $userid,
+    $themeid,
+    $start,
+    $end,
+    $studyyear = 0,
+    ?array $entries = null,
+    $includecancelled = false
+) {
     global $DB;
 
     $found = [];
@@ -3283,12 +3296,12 @@ function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $sta
             <=> [empty($b->datestart), (int) $b->datestart, (int) $b->id]);
     }
     foreach ($entries as $entry) {
-        if ((int) $entry->status === STAGE_STATUS_ANNULE) {
+        if (!$includecancelled && (int) $entry->status === STAGE_STATUS_ANNULE) {
             continue;
         }
         $dated = !empty($entry->datestart) && !empty($entry->dateend);
         if ($dated && !empty($start) && !empty($end)) {
-            if ($entry->datestart <= $end && $entry->dateend >= $start) {
+            if (stage_entry_overlaps_dates($entry, $start, $end)) {
                 $found[$entry->id] = $entry;
             }
         } else if ((int) $entry->themeid === (int) $themeid) {
@@ -3433,6 +3446,72 @@ function stage_has_validated_probable_duplicate(stdClass $entry) {
         }
     }
     return false;
+}
+
+/**
+ * Description d'un stage existant proposé comme doublon probable d'une ligne importée : celle de
+ * stage_entry_short_description(), précédée, pour un stage annulé, de sa date d'annulation.
+ *
+ * @param stdClass $entry
+ * @param array $themes id => stage_theme (thématiques de l'activité)
+ * @return string Texte brut, à échapper à l'affichage.
+ */
+function stage_duplicate_candidate_description(stdClass $entry, array $themes) {
+    $description = stage_entry_short_description($entry, $themes);
+    if ((int) $entry->status !== STAGE_STATUS_ANNULE) {
+        return $description;
+    }
+    return get_string('importcancelledmatch', 'mod_stage', (object) [
+        'date' => !empty($entry->canceltime) ? userdate($entry->canceltime, get_string('strftimedateshort', 'langconfig')) : '-',
+        'entry' => $description,
+    ]);
+}
+
+/**
+ * Doublons probables d'une ligne importée (imports historique et global), décrits pour la
+ * prévisualisation : stages existants du même étudiant, annulés compris (voir
+ * stage_find_probable_duplicate_entries()). Une ligne qui en a n'est importée que si la DEVE la
+ * coche ; elle crée alors un nouveau stage, un stage annulé n'étant jamais rouvert.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int $themeid
+ * @param int|null $start
+ * @param int|null $end
+ * @param int $studyyear
+ * @param array $themes id => stage_theme (thématiques de l'activité)
+ * @return string[] Descriptions, texte brut.
+ */
+function stage_import_duplicate_descriptions($stageid, $userid, $themeid, $start, $end, $studyyear, array $themes) {
+    $entries = stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $start, $end, $studyyear, null, true);
+    return array_values(array_map(fn($entry) => stage_duplicate_candidate_description($entry, $themes), $entries));
+}
+
+/**
+ * Import historique : stage identique déjà enregistré (même étudiant, thématique, structure, année
+ * et durée), qui n'est jamais recréé. Un stage annulé n'en est pas un : la ligne qui lui correspond
+ * est signalée comme doublon probable (stage_import_duplicate_descriptions()), et la DEVE décide.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int $themeid
+ * @param string $structure
+ * @param int $studyyear
+ * @param int $duration Durée déclarée.
+ * @return bool
+ */
+function stage_historical_identical_exists($stageid, $userid, $themeid, $structure, $studyyear, $duration) {
+    global $DB;
+
+    return $DB->record_exists_select(
+        'stage_entry',
+        'stageid = :stageid AND userid = :userid AND themeid = :themeid AND structure = :structure
+         AND studyyear = :studyyear AND declaredduration = :duration AND status <> :cancelled',
+        [
+            'stageid' => $stageid, 'userid' => $userid, 'themeid' => $themeid, 'structure' => (string) $structure,
+            'studyyear' => (int) $studyyear, 'duration' => (int) $duration, 'cancelled' => STAGE_STATUS_ANNULE,
+        ]
+    );
 }
 
 /**

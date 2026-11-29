@@ -326,4 +326,77 @@ final class overlap_duplicates_test extends \advanced_testcase {
         $this->assertSame([], $results->overlaps);
         $this->assertEquals(STAGE_STATUS_ANNULE, $DB->get_field('stage_entry', 'status', ['id' => $existing->id]));
     }
+
+    /**
+     * Import StageVet : une ligne qui correspond à un stage annulé (même thématique) ne reçoit plus
+     * ses évaluations ; elle est signalée, non importée par défaut ni sur un rattachement forgé au
+     * stage annulé, et importée comme nouveau stage sur demande.
+     */
+    public function test_stagevet_line_matching_cancelled_entry(): void {
+        global $DB;
+        $this->setup_activity();
+        $context = \context_module::instance($this->stage->cmid);
+        $cancelled = $this->cancel($this->entry($this->theme, make_timestamp(2026, 2, 1), make_timestamp(2026, 2, 5)));
+        $csv = "\xEF\xBB\xBF\"Email étudiant\";\"Thème\";\"Début stage\";\"Fin stage\";\"Année d'étude\";"
+            . "\"Évaluation par le maître de stage\";\"Évaluation par l’étudiant\"\r\n"
+            . "\"camille@example.test\";\"Clinique\";\"01/02/2026\";\"05/02/2026\";\"3\";\"Avis 4/5\";\"Avis 5/5\"\r\n";
+
+        $result = csv_importer::stagevet($this->stage, $context, $csv)['results'];
+        $this->assertSame(0, $result->created);
+        $this->assertSame(0, $result->updated);
+        $this->assertSame([2], array_keys($result->probableduplicates));
+        $this->assertSame([], $result->probableduplicates[2]->attachable);
+        $this->assertArrayHasKey($cancelled->id, $result->probableduplicates[2]->candidates);
+        $this->assertNull($DB->get_field('stage_entry', 'tutoreval', ['id' => $cancelled->id]));
+
+        $forged = csv_importer::stagevet($this->stage, $context, $csv, [], [2 => (string) $cancelled->id])['results'];
+        $this->assertSame(0, $forged->created + $forged->updated);
+        $this->assertNull($DB->get_field('stage_entry', 'tutoreval', ['id' => $cancelled->id]));
+
+        $new = csv_importer::stagevet($this->stage, $context, $csv, [], [2 => 'new'])['results'];
+        $this->assertSame(1, $new->created);
+        $this->assertEquals(2, $DB->count_records('stage_entry', ['userid' => $this->student->id]));
+        $this->assertEquals(STAGE_STATUS_ANNULE, $DB->get_field('stage_entry', 'status', ['id' => $cancelled->id]));
+    }
+
+    /**
+     * Import historique et export global : une ligne qui correspond à un stage annulé n'est plus
+     * écartée comme identique (historique) ni restaurée en silence (global) ; elle est signalée,
+     * restaurée seulement si la DEVE l'a cochée, et le stage annulé n'est pas rouvert.
+     */
+    public function test_historical_and_global_lines_matching_cancelled_entry(): void {
+        global $DB;
+        $this->setup_activity();
+        $cancelled = $this->cancel($this->entry($this->theme, make_timestamp(2026, 2, 1), make_timestamp(2026, 2, 5)));
+        $themes = stage_get_themes($this->stage->id);
+        $args = [$this->stage->id, $this->student->id];
+
+        // Historique : plus « identique » (même structure, année et durée), mais signalée.
+        $this->assertFalse(stage_historical_identical_exists(...array_merge($args, [$this->theme->id, 'Clinique du Lac', 3, 5])));
+        $descriptions = stage_import_duplicate_descriptions(...array_merge($args, [$this->other->id,
+            make_timestamp(2026, 2, 2), make_timestamp(2026, 2, 3), 3, $themes]));
+        $this->assertCount(1, $descriptions);
+        $this->assertStringContainsString(stage_entry_short_description($cancelled, $themes), $descriptions[0]);
+        $this->assertSame($descriptions[0], stage_duplicate_candidate_description($cancelled, $themes));
+        // Un stage actif identique reste écarté.
+        $active = $this->entry($this->theme, make_timestamp(2026, 5, 1), make_timestamp(2026, 5, 5));
+        $this->assertTrue(stage_historical_identical_exists(...array_merge($args, [$this->theme->id, 'Clinique du Lac', 3, 5])));
+        $this->cancel($active);
+
+        // Export global : la ligne d'un stage annulé, signalée à la prévisualisation et non cochée,
+        // n'est pas restaurée (la page l'écarte) ; sans signalement (prévisualisation périmée), elle
+        // est écartée à la restauration ; cochée, elle crée un nouveau stage.
+        $entry = ['themeid' => $this->theme->id, 'userid' => $this->student->id, 'status' => STAGE_STATUS_ANNULE,
+            'conventionstatus' => STAGE_CONVENTION_NONE, 'declaredduration' => 5, 'retainedduration' => 0, 'studyyear' => 3,
+            'datestart' => make_timestamp(2026, 2, 1), 'dateend' => make_timestamp(2026, 2, 5), 'structure' => 'Clinique du Lac',
+            'timecreated' => 0, 'timemodified' => 0];
+        $skipped = 0;
+        $unflagged = [['entry' => $entry, 'probableduplicates' => []]];
+        $this->assertSame(0, global_export_importer::restore($this->stage->id, $unflagged, $skipped));
+        $this->assertSame(1, $skipped);
+        $forced = [['entry' => $entry, 'probableduplicates' => $descriptions]];
+        $this->assertSame(1, global_export_importer::restore($this->stage->id, $forced, $skipped));
+        $this->assertEquals(3, $DB->count_records('stage_entry', ['userid' => $this->student->id]));
+        $this->assertEquals(STAGE_STATUS_ANNULE, $DB->get_field('stage_entry', 'status', ['id' => $cancelled->id]));
+    }
 }

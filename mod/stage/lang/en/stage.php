@@ -1102,6 +1102,7 @@ $string['historicalimportforce'] = 'Import anyway';
 $string['historicalimportduplicateswarning'] = '{$a} line(s) look like an internship already recorded (same dates, '
     . 'or same theme without dates). They will only be imported if you tick "Import anyway".';
 $string['historicalimportduplicatesskipped'] = '{$a} probable duplicate(s) not imported.';
+$string['importcancelledmatch'] = 'matches an internship cancelled on {$a->date}: {$a->entry}';
 $string['importduplicatessincepreview'] = '{$a} internship(s) recorded in the meantime, since the preview, not imported: preview the file again to review them.';
 $string['exportnumericvalue'] = 'Numeric value';
 $string['exportratingoutoffive'] = 'Rating (out of 5)';

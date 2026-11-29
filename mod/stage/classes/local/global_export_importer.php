@@ -59,7 +59,9 @@ class global_export_importer {
                         $entry->themeid,
                         $entry->datestart ?: null,
                         $entry->dateend ?: null,
-                        $entry->studyyear ?? 0
+                        $entry->studyyear ?? 0,
+                        null,
+                        true
                     ), $createdids);
                     if ($probables) {
                         $skipped++;

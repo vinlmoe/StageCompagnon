@@ -1123,6 +1123,7 @@ $string['historicalimportforce'] = 'Importer quand même';
 $string['historicalimportduplicateswarning'] = "{\$a} ligne(s) ressemblent à un stage déjà enregistré (mêmes dates, "
     . "ou même thématique sans dates). Elles ne seront importées que si vous cochez « Importer quand même ».";
 $string['historicalimportduplicatesskipped'] = '{$a} doublon(s) probable(s) non importé(s).';
+$string['importcancelledmatch'] = 'correspond à un stage annulé le {$a->date} : {$a->entry}';
 $string['importduplicatessincepreview'] = '{$a} stage(s) enregistré(s) entre-temps, depuis la prévisualisation, non importé(s) : relancez la prévisualisation pour les arbitrer.';
 $string['exportnumericvalue'] = 'Valeur numérique';
 $string['exportratingoutoffive'] = 'Note (sur 5)';

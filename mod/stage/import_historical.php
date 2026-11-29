@@ -118,14 +118,14 @@ $resolvepreview = function (
         $fingerprint = implode('|', [$student->id, $theme->id, $record->structure,
             $record->studyyear, $record->duration]);
         if (
-            isset($seen[$fingerprint]) || $DB->record_exists('stage_entry', [
-                'stageid' => $stage->id,
-                'userid' => $student->id,
-                'themeid' => $theme->id,
-                'structure' => $record->structure,
-                'studyyear' => $record->studyyear,
-                'declaredduration' => $record->duration,
-            ])
+            isset($seen[$fingerprint]) || stage_historical_identical_exists(
+                $stage->id,
+                $student->id,
+                $theme->id,
+                $record->structure,
+                $record->studyyear,
+                $record->duration
+            )
         ) {
             $resolvedwarnings[] = get_string('historicalimportduplicate', 'mod_stage', $record->source);
             continue;
@@ -133,21 +133,18 @@ $resolvepreview = function (
         $seen[$fingerprint] = true;
         $record->userid = $student->id;
         $record->themeid = $theme->id;
-        // Stage déjà enregistré qui pourrait être le même (importé de StageVet, ou saisi sous une
-        // autre thématique aux mêmes dates) : la ligne est signalée et n'est importée que si la
-        // DEVE le demande expressément.
-        $probables = stage_find_probable_duplicate_entries(
+        // Stage déjà enregistré qui pourrait être le même (importé de StageVet, saisi sous une
+        // autre thématique aux mêmes dates, ou annulé) : la ligne est signalée et n'est importée que
+        // si la DEVE le demande expressément.
+        $record->probableduplicates = stage_import_duplicate_descriptions(
             $stage->id,
             $student->id,
             $theme->id,
             $record->datestart ?: null,
             $record->dateend ?: null,
-            $record->studyyear
+            $record->studyyear,
+            $allthemes
         );
-        $record->probableduplicates = array_values(array_map(
-            fn($entry) => stage_entry_short_description($entry, $allthemes),
-            $probables
-        ));
         $teacher = $record->teachername !== ''
             ? $unique($teachersbyname[stage_normalize_name($record->teachername)] ?? []) : null;
         $record->teacherid = $teacher ? $teacher->id : 0;
@@ -196,21 +193,23 @@ if (optional_param('confirmimport', 0, PARAM_INT) && confirm_sesskey()) {
                 // StageVet) a pu enregistrer ces stages depuis la prévisualisation. Un stage
                 // identique n'est jamais recréé ; un doublon probable apparu depuis n'est pas
                 // importé, puisque la DEVE n'a pas pu l'arbitrer.
-                $identical = $DB->record_exists('stage_entry', [
-                    'stageid' => $stage->id,
-                    'userid' => $candidate->userid,
-                    'themeid' => $candidate->themeid,
-                    'structure' => $candidate->structure,
-                    'studyyear' => $candidate->studyyear,
-                    'declaredduration' => $candidate->duration,
-                ]);
+                $identical = stage_historical_identical_exists(
+                    $stage->id,
+                    $candidate->userid,
+                    $candidate->themeid,
+                    $candidate->structure,
+                    $candidate->studyyear,
+                    $candidate->duration
+                );
                 $newprobables = empty($candidate->probableduplicates) ? array_diff_key(stage_find_probable_duplicate_entries(
                     $stage->id,
                     $candidate->userid,
                     $candidate->themeid,
                     $candidate->datestart ?: null,
                     $candidate->dateend ?: null,
-                    $candidate->studyyear
+                    $candidate->studyyear,
+                    null,
+                    true
                 ), $createdids) : [];
                 if ($identical || $newprobables) {
                     $sincepreview++;
