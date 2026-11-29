@@ -170,6 +170,66 @@ changements. À tenir à jour à chaque modification de `version.php`.
   est refusée par la validation, sur son champ, au lieu de disparaître des données et de faire
   échouer l'enregistrement sur la contrainte NOT NULL de `stage_convention_detail`
   (`stage_validate_select_fields()`, test `select_validation_test`).
+- Corrections de la relecture avant mise en production
+  (`docs/audit/relecture-avant-production.tex`), version `2026112900` (étape de mise à jour :
+  `stage_placement_draw.wishes` passe en texte) ; maturité `MATURITY_STABLE` :
+  - *Convention* : la case A imprime l'année d'étude que l'étudiant a choisie pour son stage
+    (`stage_entry.studyyear`), et non l'année minimale de la thématique ; celle-ci ne sert plus
+    que pour un stage sans année (`stage_convention_entry_year()`).
+  - *Validation DEVE groupée* : un stage déjà validé par la DEVE n'est plus revalidé ; sa durée
+    retenue, son commentaire, l'auteur et la date de sa validation restent ceux de la validation
+    unitaire, et il n'entre plus dans le nombre de stages validés annoncé. Chaque ligne est
+    verrouillée avant d'en relire le statut.
+  - *Appariement automatique* : l'annonce des résultats part par la tâche ponctuelle
+    `notify_placement_results`, mise en file dans la transaction du tour, comme pour un
+    appariement lancé par la DEVE ; un envoi en échec n'est plus perdu. Une relance en échec ne
+    prive plus les thématiques suivantes de la leur.
+  - *Campagne rouverte* : un vœu qui porte sur un organisme qui n'est plus proposable (complet au
+    tour précédent) ne compte plus comme vœu valide. L'étudiant est relancé, averti sur sa page et
+    compté parmi les vœux incomplets de la page *Vœux et appariement*.
+  - *Double clic sur « Lancer l'appariement »* : le formulaire transmet le dernier tour connu,
+    recontrôlé sous le verrou ; un second envoi depuis une page périmée est refusé avec un
+    message, un tour complémentaire lancé depuis la page rechargée reste possible.
+  - *Inscriptions suspendues* : l'appariement, les relances de vœux et la page *Vœux et
+    appariement* ne retiennent que les inscriptions actives (`stage_get_enrolled_students()`
+    prend un paramètre `$onlyactive`, faux par défaut pour les autres listes).
+  - *Trace du tirage* : les vœux de chaque étudiant sont gardés en entier (champ texte au lieu de
+    255 caractères) ; la vérification d'un tour ne compare plus de listes tronquées.
+  - *Évaluation du maître de stage* : refusée sur un stage validé par la DEVE ou dont
+    l'évaluation a été contournée ; le lien affiche alors que le dossier est clos.
+  - *Bouton « Générer la convention »* : proposé seulement pour une convention éditée ou signée
+    (`stage_convention_can_be_generated()`, les constantes n'étant pas ordonnées), et contrôlé
+    côté serveur dans `convention.php`, courriel « convention prête » compris.
+  - *Import de classeurs XLSX* : une partie du classeur de plus de 128 Mo une fois décompressée
+    est refusée avant lecture, avec un message.
+  - *Capacités* : risques déclarés (`RISK_PERSONAL`, `RISK_DATALOSS`, `RISK_SPAM`) ; les rôles par
+    défaut ne changent pas.
+  - *Export de l'appariement* : même garde contre les formules que l'export du questionnaire de
+    demande (`stage_dataformat_escaper()`, partagé).
+  - *Relances de convention* : rien ne part pour une activité masquée.
+  - *Détail de convention* : la ligne du stage est verrouillée avant de chercher le détail
+    existant ; une double soumission ne crée plus deux lignes.
+  - *Import CSV des stages et des référents* : une adresse portée par plusieurs comptes met la
+    ligne en erreur au lieu de l'attribuer au dernier compte lu.
+  - *Données personnelles* : l'effacement des données d'un personnel (enseignant, DEVE) cité dans
+    le stage d'un autre étudiant ne fait plus que dissocier son compte ; son appréciation, ses
+    commentaires, les dates de validation et de signature, les motifs de refus et d'annulation et
+    ses réponses au questionnaire de l'enseignant restent au dossier de l'étudiant (décision de
+    l'auteur). Registre complété (`stage_placement_offer`, coordonnées de tiers, et les champs
+    manquants de `stage_entry` et `stage_convention_detail`) ; l'export ajoute les dates du
+    circuit de convention, d'annulation et de modification, et rend lisibles celles du détail.
+  - Commentaire de la règle « le plus d'étudiants placés » corrigé : nombre d'affectés et somme
+    des rangs sont optimaux, l'ordre tiré ne garantit pas la répartition des rangs à coût égal.
+  - Test `prerelease_corrections_test` (une vérification par correction).
+
+### mod_stagesynthesis
+- Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
+  les pages appellent des fonctions arrivées avec les versions `2026100301` à `2026102600`.
+- Les liens vers les activités « Gestion des stages » sont remplacés dans une transaction : une
+  erreur en cours de route ne vide plus la liste.
+
+### Dépôt
+- Fichier compilé de Python (`docs/audit/questions/__pycache__`) retiré du suivi et ignoré.
 
 ## mod_stage 0.6.0 et mod_stagesynthesis 0.2.2 — 2026-11-07
 
