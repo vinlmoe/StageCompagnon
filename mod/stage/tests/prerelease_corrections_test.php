@@ -567,4 +567,33 @@ final class prerelease_corrections_test extends \advanced_testcase {
         $this->assertSame('Abandon', $entry->cancelcomment);
         $this->assertNotEmpty($entry->canceltime);
     }
+
+    /**
+     * Point 19 : le registre déclare les organismes proposés et les champs complétés ; l'export de
+     * l'étudiant contient les dates du circuit qui manquaient.
+     */
+    public function test_privacy_metadata_and_export_dates(): void {
+        global $DB;
+        [$stage, $context, $student, $teacher, $theme, $generator] = $this->fixture();
+        $tables = [];
+        $collection = privacy\provider::get_metadata(new \core_privacy\local\metadata\collection('mod_stage'));
+        foreach ($collection->get_collection() as $item) {
+            $tables[$item->get_name()] = $item->get_privacy_fields();
+        }
+        $this->assertArrayHasKey('stage_placement_offer', $tables);
+        $this->assertArrayHasKey('tutoremail', $tables['stage_placement_offer']);
+        $this->assertArrayHasKey('canceltime', $tables['stage_entry']);
+        $this->assertArrayHasKey('yearsituation', $tables['stage_convention_detail']);
+
+        $entry = $generator->create_entry($stage, $student->id, $theme);
+        stage_cancel_entry($entry, $teacher->id, 'Abandon');
+        $DB->set_field('stage_entry', 'conventionedittime', 5000, ['id' => $entry->id]);
+        privacy\provider::export_user_data(
+            new \core_privacy\local\request\approved_contextlist($student, 'mod_stage', [$context->id])
+        );
+        $data = \core_privacy\local\request\writer::with_context($context)
+            ->get_data([get_string('mystages', 'mod_stage'), (string) $entry->id]);
+        $this->assertNotEmpty($data->canceltime);
+        $this->assertSame(\core_privacy\local\request\transform::datetime(5000), $data->conventionedittime);
+    }
 }

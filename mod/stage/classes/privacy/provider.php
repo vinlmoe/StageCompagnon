@@ -96,6 +96,22 @@ class provider implements
             'cancelledby' => 'privacy:metadata:stage_entry:cancelledby',
             'tutortoken' => 'privacy:metadata:stage_entry:tutortoken',
             'timecreated' => 'privacy:metadata:stage_entry:timecreated',
+            'abroad' => 'privacy:metadata:stage_entry:abroad',
+            'declaredduration' => 'privacy:metadata:stage_entry:declaredduration',
+            'retainedduration' => 'privacy:metadata:stage_entry:retainedduration',
+            'teachertime' => 'privacy:metadata:stage_entry:teachertime',
+            'tutortime' => 'privacy:metadata:stage_entry:tutortime',
+            'tutorbypassed' => 'privacy:metadata:stage_entry:tutorbypassed',
+            'devetime' => 'privacy:metadata:stage_entry:devetime',
+            'conventionrequesttime' => 'privacy:metadata:stage_entry:conventionrequesttime',
+            'conventionrejecttime' => 'privacy:metadata:stage_entry:conventionrejecttime',
+            'conventionteachervalidatetime' => 'privacy:metadata:stage_entry:conventionteachervalidatetime',
+            'conventionthemevalidatetime' => 'privacy:metadata:stage_entry:conventionthemevalidatetime',
+            'conventionedittime' => 'privacy:metadata:stage_entry:conventionedittime',
+            'conventionsigntime' => 'privacy:metadata:stage_entry:conventionsigntime',
+            'conventionremindertime' => 'privacy:metadata:stage_entry:conventionremindertime',
+            'canceltime' => 'privacy:metadata:stage_entry:canceltime',
+            'timemodified' => 'privacy:metadata:stage_entry:timemodified',
         ], 'privacy:metadata:stage_entry');
 
         $collection->add_database_table('stage_convention_detail', [
@@ -114,7 +130,36 @@ class provider implements
             'hostemail' => 'privacy:metadata:stage_convention_detail:hostemail',
             'hostaddress' => 'privacy:metadata:stage_convention_detail:hostaddress',
             'siret' => 'privacy:metadata:stage_convention_detail:siret',
+            'yearsituation' => 'privacy:metadata:stage_convention_detail:yearsituation',
+            'stagetype' => 'privacy:metadata:stage_convention_detail:stagetype',
+            'hostservice' => 'privacy:metadata:stage_convention_detail:hostservice',
+            'hostlocation' => 'privacy:metadata:stage_convention_detail:hostlocation',
+            'nightpresence' => 'privacy:metadata:stage_convention_detail:nightpresence',
+            'sundaypresence' => 'privacy:metadata:stage_convention_detail:sundaypresence',
+            'holidaypresence' => 'privacy:metadata:stage_convention_detail:holidaypresence',
+            'homebased' => 'privacy:metadata:stage_convention_detail:homebased',
+            'othermodality' => 'privacy:metadata:stage_convention_detail:othermodality',
+            'hasleave' => 'privacy:metadata:stage_convention_detail:hasleave',
+            'leavedays' => 'privacy:metadata:stage_convention_detail:leavedays',
+            'leavemodalities' => 'privacy:metadata:stage_convention_detail:leavemodalities',
+            'paperrequestedbystudent' => 'privacy:metadata:stage_convention_detail:paperrequestedbystudent',
+            'paperrequestedbyteacher' => 'privacy:metadata:stage_convention_detail:paperrequestedbyteacher',
         ], 'privacy:metadata:stage_convention_detail');
+
+        // Organismes proposés : leurs coordonnées (représentant, maître de stage) sont celles de
+        // tiers sans compte Moodle. Aucune ne se rattache à un utilisateur : rien à exporter ni à
+        // effacer pour un utilisateur, la table est déclarée pour le registre.
+        $collection->add_database_table('stage_placement_offer', [
+            'representative' => 'privacy:metadata:stage_placement_offer:representative',
+            'representativetitle' => 'privacy:metadata:stage_placement_offer:representativetitle',
+            'phone' => 'privacy:metadata:stage_placement_offer:phone',
+            'email' => 'privacy:metadata:stage_placement_offer:email',
+            'address' => 'privacy:metadata:stage_placement_offer:address',
+            'tutorname' => 'privacy:metadata:stage_placement_offer:tutorname',
+            'tutorfunction' => 'privacy:metadata:stage_placement_offer:tutorfunction',
+            'tutorphone' => 'privacy:metadata:stage_placement_offer:tutorphone',
+            'tutoremail' => 'privacy:metadata:stage_placement_offer:tutoremail',
+        ], 'privacy:metadata:stage_placement_offer');
 
         $collection->add_database_table('stage_entry_period', [
             'datestart' => 'privacy:metadata:stage_entry_period:datestart',
@@ -473,7 +518,18 @@ class provider implements
                     'tutorbypassed' => transform::yesno($entry->tutorbypassed),
                     'devetime' => $entry->devetime ? transform::datetime($entry->devetime) : null,
                     'cancelcomment' => $entry->cancelcomment,
+                    'conventionrejecttime' => $entry->conventionrejecttime
+                        ? transform::datetime($entry->conventionrejecttime) : null,
+                    'conventionteachervalidatetime' => $entry->conventionteachervalidatetime
+                        ? transform::datetime($entry->conventionteachervalidatetime) : null,
+                    'conventionthemevalidatetime' => $entry->conventionthemevalidatetime
+                        ? transform::datetime($entry->conventionthemevalidatetime) : null,
+                    'conventionedittime' => $entry->conventionedittime ? transform::datetime($entry->conventionedittime) : null,
+                    'conventionremindertime' => $entry->conventionremindertime
+                        ? transform::datetime($entry->conventionremindertime) : null,
+                    'canceltime' => $entry->canceltime ? transform::datetime($entry->canceltime) : null,
                     'timecreated' => transform::datetime($entry->timecreated),
+                    'timemodified' => $entry->timemodified ? transform::datetime($entry->timemodified) : null,
                 ];
                 writer::with_context($context)->export_data($subcontext, $data);
 
@@ -486,6 +542,10 @@ class provider implements
                         $detail->referentteacher = $referent ? fullname($referent) : '';
                     }
                     unset($detail->referentteacherid);
+                    // Dates lisibles, pas des horodatages bruts.
+                    $detail->studentbirthdate = $detail->studentbirthdate ? transform::date($detail->studentbirthdate) : null;
+                    $detail->timecreated = $detail->timecreated ? transform::datetime($detail->timecreated) : null;
+                    $detail->timemodified = $detail->timemodified ? transform::datetime($detail->timemodified) : null;
                     writer::with_context($context)->export_data(
                         array_merge($subcontext, [get_string('conventiondetails', 'mod_stage')]),
                         $detail
