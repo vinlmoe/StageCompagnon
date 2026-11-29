@@ -1,0 +1,290 @@
+% Relecture de mod_stage et mod_stagesynthesis avant mise en production : constats, sans correction.
+% Compilation : latexmk -pdf relecture-avant-production.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype,booktabs,tabularx,xcolor,hyperref,enumitem}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{url}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m\do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z}
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\Urlmuskip=0mu plus 2mu
+\newcommand{\grav}[1]{\textbf{\textcolor{#1}{\textbullet}}}
+\newcommand{\maj}{\grav{orange}}
+\newcommand{\mineure}{\grav{gray}}
+\newcommand{\crit}{\grav{red}}
+\newcommand{\relu}{\textcolor{teal}{\textbf{relu}}}
+\newcommand{\nonrelu}{\textcolor{gray}{\textbf{non recontrôlé}}}
+\setlist[itemize]{itemsep=2pt,topsep=3pt}
+\sloppy
+\title{Relecture de \texttt{mod\_stage} et \texttt{mod\_stagesynthesis} avant mise en production}
+\author{Sébastien Lefebvre}
+\date{29 novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Objet et méthode}
+
+Ce rapport relit le dépôt à l'état du commit \code{b6c4d4a} (branche \code{main}, fusion de la
+demande n\textsuperscript{o}~23) : \code{mod_stage} en version \code{2026111701} et
+\code{mod_stagesynthesis} en version \code{2026110700}. Il ne corrige rien : il liste ce qui reste
+à traiter ou à arbitrer avant d'installer les modules sur le Moodle de production.
+
+\begin{itemize}
+  \item \textbf{Trois relectures indépendantes de} \code{mod_stage}, chacune sur un axe : les
+    points d'entrée web (connexion, droits, appartenance des identifiants, jeton du maître de
+    stage, fichiers, sorties, redirections) ; la couche de données (schéma, mises à niveau,
+    suppression, sauvegarde et restauration, données personnelles, tâches, chaînes de langue) ;
+    la logique métier (\code{locallib.php}, \code{placementlib.php}, importateurs, PDF, tâches).
+  \item \textbf{Le schéma rejoué} : les étapes de \code{db/upgrade.php} ont été rejouées par un
+    simulateur depuis le \code{install.xml} de chacun des 23 commits qui l'ont modifié, et le
+    résultat comparé au \code{install.xml} actuel.
+  \item \textbf{L'appariement exécuté} hors Moodle, sur plusieurs milliers de cas aléatoires,
+    contre une recherche exhaustive.
+  \item \textbf{Un recontrôle} : les constats marqués \relu{} ont été relus une seconde fois dans
+    le code, ligne par ligne. Les autres, marqués \nonrelu, reposent sur une seule lecture.
+  \item \textbf{Limites} : aucun test n'a été joué sur un Moodle (PHPUnit et Behat sont ceux de
+    la CI, verte sur \code{main}). Les parties de rendu de \code{locallib.php} (listes, tableau
+    de bord de l'étudiant, objectifs, liste de contrôle), \code{promotion_pdf.php},
+    \code{placement_export.php}, \code{export.php} et le détail de quelques importateurs n'ont
+    été lus que partiellement. Les mises à niveau n'ont pas été exécutées sur PostgreSQL ni
+    MariaDB, et les étapes antérieures à \code{2026082423} n'ont été que lues.
+\end{itemize}
+
+\noindent\textbf{Échelle} : celle des rapports précédents. \crit~critique, \maj~majeure,
+\mineure~mineure.
+
+\section{Synthèse}
+
+La relecture n'a trouvé \textbf{aucun défaut critique et aucune faille de sécurité exploitable
+avec les rôles par défaut}. Elle relève \textbf{sept défauts majeurs} et une vingtaine de mineurs.
+Aucun n'empêche l'installation ; quatre touchent ce que voient les étudiants ou ce qui est
+imprimé sur une convention, et méritent d'être corrigés avant l'ouverture.
+
+\begin{enumerate}
+  \item La convention imprime l'année d'étude minimale de la thématique, pas celle de l'étudiant
+    (\ref{c:annee}).
+  \item La validation DEVE groupée revalide des stages déjà validés et écrase leur durée retenue
+    et leur commentaire (\ref{c:masse}).
+  \item L'annonce des résultats de l'appariement automatique est perdue si son envoi échoue
+    (\ref{c:annonce}).
+  \item Une campagne de vœux rouverte laisse de côté les étudiants dont tous les vœux portent sur
+    des organismes complets (\ref{c:rouverte}).
+  \item L'effacement des données d'un personnel efface aussi ses appréciations sur les stages des
+    étudiants : choix assumé dans le code, à faire valider par le délégué à la protection des
+    données (\ref{c:rgpd}).
+  \item Les dates de stage dépendent du fuseau horaire de qui les saisit et de qui les lit : sans
+    effet si le fuseau est forcé sur le site (\ref{c:fuseau}).
+  \item La dépendance déclarée par \code{mod_stagesynthesis} est trop ancienne
+    (\ref{c:dependance}).
+\end{enumerate}
+
+\noindent S'y ajoutent trois points de préparation de la livraison (section~\ref{sec:livraison}) :
+numéro de \code{release} inchangé, maturité \code{BETA}, fichier compilé versionné.
+
+\section{Défauts majeurs}
+
+\begin{enumerate}[label=\textbf{M\arabic*},leftmargin=*]
+  \item\label{c:annee} \maj{} \textbf{Année d'étude de la convention.} \relu{}
+    \code{locallib.php:9842} appelle \code{stage_convention_year_label($theme->minstudyyear, ...)} :
+    l'année choisie par l'étudiant dans sa demande n'est pas utilisée. Pour une thématique ouverte
+    de A2 à A4, un étudiant de A4 obtient « A2 » dans la case A de sa convention ; pour une
+    thématique sans année, « Non spécifiée ». Le commentaire de la fonction parle de l'année de la
+    thématique : le choix date sans doute d'avant les plages d'années.
+
+  \item\label{c:masse} \maj{} \textbf{Validation DEVE groupée.} \relu{}
+    \code{stage_bulk_validate_entries()} (\code{locallib.php:2477-2493}) n'écarte que les statuts
+    négatifs. Un stage déjà validé un par un, avec une durée retenue de 8 jours pour 10 déclarés
+    et un commentaire, puis coché dans une liste restée ouverte dans un autre onglet, est
+    revalidé : la durée retenue repasse à 10, le commentaire est vidé, l'auteur et la date de
+    validation sont remplacés. Il suffit d'exclure les stages au statut « validé DEVE ».
+
+  \item\label{c:annonce} \maj{} \textbf{Annonce de l'appariement automatique.} \relu{}
+    Dans \code{classes/task/run_placement_matching.php}, l'appariement est enregistré, puis
+    \code{placement_notifier::results()} envoie les courriels à la ligne~79, hors du
+    \code{try/catch}. Si l'envoi lève une exception ou si le cron est interrompu, la tâche est
+    rejouée mais la thématique, déjà appariée, n'est plus sélectionnée : les étudiants restants ne
+    sont jamais prévenus. Le lancement manuel (\code{placement_matching.php:102}) passe déjà par
+    la tâche différée \code{notify_placement_results} ; la tâche planifiée devrait faire de même.
+
+  \item\label{c:rouverte} \maj{} \textbf{Campagne de vœux rouverte.} \relu{}
+    \code{stage_placement_missing_wishes()} (\code{placementlib.php:500-502}) juge des vœux
+    complets à leur nombre, sans regarder si les organismes classés ont encore des places. Un
+    étudiant non affecté au premier tour, dont les trois vœux sont complets, garde trois vœux
+    enregistrés à la réouverture : il n'est ni relancé, ni averti sur sa page, ni compté comme
+    incomplet, et le second tour le laisse sans affectation alors que d'autres organismes ont des
+    places.
+
+  \item\label{c:rgpd} \maj{} \textbf{Effacement des données d'un personnel.} \relu{}
+    \code{classes/privacy/provider.php:896-931} : quand le compte d'un enseignant référent ou d'un
+    agent de la DEVE est effacé, la référence au compte est retirée, mais aussi son appréciation,
+    ses dates de validation, la date de signature de la convention, les motifs de refus et
+    d'annulation, et ses réponses au questionnaire de l'enseignant. Le statut du stage ne change
+    pas : un stage reste « évalué par l'enseignant » ou « validé par la DEVE » sans évaluation ni
+    date. Le commentaire du code assume ce choix. Il supprime une partie du dossier de
+    l'étudiant : à faire valider, ou à remplacer par une simple dissociation du compte.
+
+  \item\label{c:fuseau} \maj{} \textbf{Dates de stage et fuseaux horaires.} \nonrelu{}
+    Les dates sont enregistrées à minuit dans le fuseau de la personne qui saisit et relues dans
+    celui de la personne qui consulte (\code{locallib.php:1915}, \code{2013}, \code{9754-9762} ;
+    \code{csv_importer.php:1181}). Un étudiant dont le profil est sur un fuseau à l'est de Paris
+    saisit le 1\textsuperscript{er} juin ; la DEVE et le PDF affichent le 31 mai, et
+    l'enregistrement de la relecture de la convention décale la période d'un jour. Sans effet si
+    le site force le fuseau des utilisateurs (\code{forcetimezone}) : à vérifier sur la
+    production.
+
+  \item\label{c:dependance} \maj{} \textbf{Dépendance de la synthèse.} \relu{}
+    \code{mod/stagesynthesis/version.php:35} exige \code{mod_stage} \code{2026090300}, mais les
+    pages appellent \code{stage_pilotage_columns()}, \code{stage_optional_status_param()} et la
+    classe \code{pilotage_table}, arrivées avec les versions \code{2026100301} à
+    \code{2026102600}. Sur un site où seule la synthèse serait mise à jour, Moodle accepterait
+    l'installation et les pages s'arrêteraient sur une fonction inconnue. Sans effet si les deux
+    modules sont toujours livrés ensemble ; le plus simple est de déclarer \code{2026111701}.
+\end{enumerate}
+
+\section{Défauts mineurs}
+
+\subsection{Accès et sécurité}
+
+\begin{itemize}
+  \item \mineure{} \relu{} \textbf{Évaluation du maître de stage après la validation finale.}
+    \code{stage_apply_tutor_eval()} (\code{locallib.php:8068}) n'exclut que les stages annulés.
+    Après un contournement par la DEVE puis la validation, le lien à jeton, sans expiration,
+    permet encore d'enregistrer une évaluation sur un stage validé.
+  \item \mineure{} \nonrelu{} \textbf{Lecteur de classeurs sans plafond.}
+    \code{classes/local/historical_importer.php:377} et \code{437} chargent en mémoire le contenu
+    décompressé du classeur, et \code{import_global.php} relève la limite de mémoire. Un fichier
+    de quelques kilooctets peut se décompresser en plusieurs gigaoctets. Réservé à un compte de
+    la DEVE.
+  \item \mineure{} \nonrelu{} \textbf{Aucun risque déclaré sur les capacités sensibles.} Dans
+    \code{db/access.php}, seule \code{addinstance} porte un \code{riskbitmask} : ni
+    \code{RISK_PERSONAL} sur \code{viewall}, \code{registerstages}, \code{validatedeve} et
+    \code{evaluateteacher}, ni \code{RISK_DATALOSS} sur les suppressions en masse. Les valeurs
+    par défaut des rôles sont correctes.
+  \item \mineure{} \nonrelu{} \textbf{Export de l'appariement sans garde contre les formules.}
+    \code{placement_matching.php:68} n'échappe que les formats HTML, alors que
+    \code{request_answers_export.php:110-120} préfixe les valeurs commençant par
+    \code{=}, \code{+}, \code{-} ou \code{@}.
+  \item \mineure{} \nonrelu{} \textbf{Rapports de stage sans type imposé.} \code{entry.php}
+    n'impose aucun type de fichier ; les fichiers sont servis en téléchargement forcé, il n'y a
+    donc pas d'exécution dans le navigateur.
+\end{itemize}
+
+\subsection{Conventions et validations}
+
+\begin{itemize}
+  \item \mineure{} \relu{} \textbf{Bouton « Générer la convention ».} \code{locallib.php:5244}
+    teste \code{$conventionstatus >= STAGE_CONVENTION_EDITED}, alors que les constantes ne sont
+    pas ordonnées (\code{SIGNVET} vaut 4, \code{TEACHERPENDING} 5, \code{EXEMPT} 6). Sur une
+    demande en attente de l'enseignant, la DEVE peut générer la convention et envoyer « convention
+    prête » à un étudiant qui ne pourra pas la télécharger.
+  \item \mineure{} \nonrelu{} \textbf{Deux lignes de détail de convention.}
+    \code{stage_convention_detail} n'a pas d'index unique sur \code{entryid} et
+    \code{stage_save_convention_detail()} vérifie puis insère, sans verrou : une double soumission
+    de \code{convention_request.php} peut laisser deux lignes.
+  \item \mineure{} \nonrelu{} \textbf{Relances de convention dans une activité masquée.}
+    \code{send_convention_reminders} ne regarde pas la visibilité de l'activité, contrairement à
+    la tâche du maître de stage.
+\end{itemize}
+
+\subsection{Organismes proposés}
+
+\begin{itemize}
+  \item \mineure{} \nonrelu{} \textbf{Ex æquo du mode « maximum d'affectés ».} Le commentaire de
+    \code{placement_matcher.php:29-32} annonce qu'à égalité les premiers tirés passent devant.
+    Sur 4~000 cas aléatoires, 47 donnent une répartition des rangs qui ne suit pas l'ordre du
+    tirage, à coût égal. Le nombre d'affectés et la somme des rangs restent optimaux.
+  \item \mineure{} \nonrelu{} \textbf{Inscriptions suspendues.} L'appariement et les relances
+    prennent les inscrits sans le filtre des inscriptions actives
+    (\code{placementlib.php:899}, \code{placement_notifier.php:98}) : un étudiant suspendu après
+    avoir classé ses vœux prend une place.
+  \item \mineure{} \nonrelu{} \textbf{Trace du tirage tronquée.} \code{stage_placement_draw.wishes}
+    est limité à 255 caractères ; avec une cinquantaine de vœux, la liste est coupée et la
+    vérification du tour signale de fausses différences.
+  \item \mineure{} \nonrelu{} \textbf{Double clic sur « Lancer l'appariement ».} Deux tours sont
+    enregistrés et les étudiants sans affectation reçoivent deux fois le courriel.
+  \item \mineure{} \nonrelu{} \textbf{Courriels en double sur reprise.}
+    \code{notify_placement_results} et \code{send_teacher_eval_requests} ne mémorisent pas les
+    destinataires servis : une exception en cours d'envoi fait repartir la tâche du début.
+\end{itemize}
+
+\subsection{Imports}
+
+\begin{itemize}
+  \item \mineure{} \nonrelu{} \textbf{Homonymes de l'import StageVet.}
+    \code{csv_importer.php:570-583} : un étudiant inconnu est résolu par son libellé. Avec deux
+    homonymes sans adresse, toutes les lignes du libellé vont au compte choisi.
+  \item \mineure{} \nonrelu{} \textbf{Prévisualisation partagée entre onglets.}
+    \code{import_preview.php:96-101} indexe la prévisualisation par utilisateur et activité : deux
+    fichiers prévisualisés dans deux onglets, et la confirmation du premier importe le second.
+  \item \mineure{} \nonrelu{} \textbf{Adresses partagées.} \code{csv_importer::entries()} et
+    \code{teachers()} retiennent le dernier compte portant une adresse ; sans effet si le site
+    interdit les adresses en double.
+\end{itemize}
+
+\subsection{Données}
+
+\begin{itemize}
+  \item \mineure{} \nonrelu{} \textbf{Étape de mise à niveau 2026100200 non rejouable.}
+    \code{db/upgrade.php:1080-1132} : une interruption au milieu de l'étape puis une reprise
+    créent des listes d'évaluation en double. Ne concerne qu'un site encore antérieur à cette
+    version.
+  \item \mineure{} \nonrelu{} \textbf{Registre des données personnelles incomplet.}
+    \code{provider.php:57-113} ne déclare pas \code{stage_placement_offer} (nom, téléphone et
+    adresse d'un tuteur) ni plusieurs champs de \code{stage_entry} et de
+    \code{stage_convention_detail} ; l'export omet quelques dates.
+  \item \mineure{} \relu{} \textbf{Liens de la synthèse remplacés sans transaction.}
+    \code{stagesynthesis_set_links()} supprime puis réinsère ; une erreur entre les deux vide la
+    liste.
+\end{itemize}
+
+\section{Ce qui a été trouvé sain}
+
+\begin{itemize}
+  \item \textbf{Pages} : toutes appellent \code{require_login()} avec le module de cours puis une
+    capacité sur son contexte ; les deux exceptions (\code{tutor_eval.php}, fichier d'objectifs
+    par jeton) sont voulues. Les identifiants sont rechargés avec l'activité courante, les pages
+    de l'étudiant contrôlent le propriétaire, toutes les écritures passent par un formulaire ou
+    un \code{sesskey}, les adresses de retour sont locales.
+  \item \textbf{Jeton du maître de stage} : 32 octets aléatoires, index unique, annulé à
+    l'annulation et à la réinitialisation, absent de la sauvegarde.
+  \item \textbf{Fichiers et sorties} : pas de \code{pluginfile} ; des scripts dédiés avec contrôle
+    du propriétaire ou de la capacité et téléchargement forcé. Sorties échappées, PDF compris.
+  \item \textbf{Schéma} : aucune différence entre une installation neuve et une mise à niveau,
+    depuis chacune des 23 versions rejouées ; étapes croissantes, dernière étape égale à
+    \code{version.php}.
+  \item \textbf{Suppression, sauvegarde, restauration} : les 24 tables et les sept zones de
+    fichiers sont couvertes, identifiants remis en correspondance, jeton exclu.
+  \item \textbf{Langues} : 1~133 chaînes en français et en anglais, aucune manquante.
+  \item \textbf{Appariement} : capacités respectées, vœux réels, nombre d'affectés maximal et
+    somme des rangs minimale sur plus de 3~000 cas comparés à une recherche exhaustive.
+  \item \textbf{Concurrence} : vœux, affectations, renoncement, appariement et imports sous le
+    verrou de l'activité ; transitions par écriture conditionnelle ; courriels après validation
+    de la transaction.
+  \item \textbf{mod\_stagesynthesis} : droits recontrôlés sur chaque activité d'origine
+    (capacité, accès au cours, visibilité), liaison limitée aux activités que l'utilisateur
+    administre.
+  \item \textbf{Compatibilité} : aucune syntaxe postérieure à PHP~8.0, aucun fichier en erreur de
+    syntaxe.
+\end{itemize}
+
+\section{Préparation de la livraison}\label{sec:livraison}
+
+\begin{itemize}
+  \item \textbf{Numéro de version publique.} \code{release} vaut toujours \code{0.6.0} alors que
+    les organismes proposés, ajoutés depuis, figurent sous « Non publié » dans
+    \code{CHANGELOG.md}. À numéroter avant la livraison.
+  \item \textbf{Maturité.} Les deux modules déclarent \code{MATURITY_BETA}. Sans effet technique ;
+    à passer à \code{MATURITY_STABLE} si la mise en production vaut publication.
+  \item \textbf{Fichier compilé versionné.} \code{docs/audit/questions/__pycache__/lib.cpython-313.pyc}
+    est dans le dépôt.
+  \item \textbf{Intégration continue.} La dernière exécution sur \code{main} est verte ; la
+    précédente (fusion de la demande n\textsuperscript{o}~22) était rouge.
+  \item \textbf{À vérifier sur la production} : le réglage \code{forcetimezone}
+    (\ref{c:fuseau}), l'interdiction des adresses en double, et la version de \code{mod_stage}
+    déjà installée si la synthèse est mise à jour seule (\ref{c:dependance}).
+\end{itemize}
+
+\end{document}
