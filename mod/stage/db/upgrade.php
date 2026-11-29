@@ -1402,5 +1402,18 @@ function xmldb_stage_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026111701, 'stage');
     }
 
+    if ($oldversion < 2026112900) {
+        // Trace du tirage : les vœux de chaque étudiant ne tiennent plus en 255 caractères au-delà
+        // d'une cinquantaine d'organismes classés. Les traces déjà tronquées le restent : leur
+        // vérification signalera des différences, la liste complète n'étant plus connue.
+        $table = new xmldb_table('stage_placement_draw');
+        $field = new xmldb_field('wishes', XMLDB_TYPE_TEXT, null, null, null, null, null, 'position');
+        if ($dbman->field_exists($table, $field)) {
+            $dbman->change_field_type($table, $field);
+        }
+
+        upgrade_mod_savepoint(true, 2026112900, 'stage');
+    }
+
     return true;
 }

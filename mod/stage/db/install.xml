@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/stage/db" VERSION="20261107" COMMENT="XMLDB file for module mod_stage"
+<XMLDB PATH="mod/stage/db" VERSION="20261129" COMMENT="XMLDB file for module mod_stage"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -605,7 +605,7 @@
         <FIELD NAME="roundid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
         <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Étudiant"/>
         <FIELD NAME="position" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Rang de passage tiré au sort (1 = premier)"/>
-        <FIELD NAME="wishes" TYPE="char" LENGTH="255" NOTNULL="false" SEQUENCE="false" COMMENT="Vœux de l'étudiant au moment du tour : identifiants d'organismes, dans l'ordre, séparés par des virgules"/>
+        <FIELD NAME="wishes" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Vœux de l'étudiant au moment du tour : identifiants d'organismes, dans l'ordre, séparés par des virgules"/>
         <FIELD NAME="offerid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Organisme attribué (vide = sans affectation)"/>
         <FIELD NAME="wishrank" TYPE="int" LENGTH="3" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
       </FIELDS>

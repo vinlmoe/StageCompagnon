@@ -931,7 +931,8 @@ function stage_placement_run_matching(stdClass $theme, ?array $order = null, $on
                 'roundid' => $roundid,
                 'userid' => $userid,
                 'position' => $index + 1,
-                'wishes' => core_text::substr(implode(',', $wishes[$userid]), 0, 255),
+                // Liste complète, sans troncature (champ texte) : la vérification du tour la relit telle quelle.
+                'wishes' => implode(',', $wishes[$userid]),
                 'offerid' => $offerid,
                 'wishrank' => $rank,
             ];
