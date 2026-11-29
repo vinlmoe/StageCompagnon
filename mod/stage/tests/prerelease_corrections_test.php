@@ -402,6 +402,21 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 14 : une activité masquée ne relance pas les conventions non signées.
+     */
+    public function test_convention_reminders_skip_hidden_activity(): void {
+        [$stage, , $student, , $theme, $generator] = $this->fixture();
+        $entry = $generator->create_entry($stage, $student->id, $theme, [
+            'datestart' => time() + 3 * DAYSECS, 'dateend' => time() + 10 * DAYSECS,
+            'conventionstatus' => STAGE_CONVENTION_REQUESTED,
+        ]);
+        $this->assertArrayHasKey($entry->id, stage_get_entries_needing_convention_reminder());
+
+        set_coursemodule_visible($stage->cmid, 0);
+        $this->assertArrayNotHasKey($entry->id, stage_get_entries_needing_convention_reminder());
+    }
+
+    /**
      * Point 16 : deux enregistrements du détail de convention d'une saisie n'en font qu'une ligne.
      */
     public function test_convention_detail_is_saved_once(): void {

@@ -7671,12 +7671,15 @@ function stage_get_entries_needing_convention_reminder($days = STAGE_CONVENTION_
         'from' => $from, 'until' => $until, 'cancelled' => STAGE_STATUS_ANNULE,
     ];
 
-    // Une activité en cours de suppression (corbeille) ne relance plus personne.
+    // Une activité en cours de suppression (corbeille) ne relance plus personne, une activité
+    // masquée non plus, comme pour les invitations du maître de stage : ses stages restent à
+    // relancer, et le seront si elle est rouverte avant leur début.
     return $DB->get_records_sql(
         "SELECT e.*
            FROM {stage_entry} e
            JOIN {modules} m ON m.name = 'stage'
            JOIN {course_modules} cm ON cm.instance = e.stageid AND cm.module = m.id AND cm.deletioninprogress = 0
+                AND cm.visible = 1
           WHERE e.datestart > 0 AND e.datestart >= :from AND e.datestart <= :until
             AND e.conventionstatus $signedsql
             AND e.status <> :cancelled
