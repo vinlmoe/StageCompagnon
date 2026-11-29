@@ -8107,7 +8107,9 @@ function stage_bypass_tutor_eval(stdClass $entry) {
  *
  * Écrit à condition que le stage ne soit pas annulé et pas encore évalué par le maître de stage :
  * le formulaire, ouvert avant une annulation ou dans un second navigateur, ne doit pas enregistrer
- * une évaluation sur un lien révoqué, ni remplacer la première.
+ * une évaluation sur un lien révoqué, ni remplacer la première. Ni sur un stage dont l'évaluation
+ * du maître de stage a été contournée par la DEVE, ou déjà validé par elle (voir
+ * stage_tutor_eval_closed()) : le lien, sans expiration, ne rouvre pas un dossier clos.
  *
  * @param stdClass $entry
  * @param string|null $comment
@@ -8122,13 +8124,25 @@ function stage_apply_tutor_eval(stdClass $entry, $comment = null) {
     if ($comment !== null) {
         $update->tutoreval = $comment;
     }
-    $where = 'status <> :cancelled AND (tutortime IS NULL OR tutortime = 0)';
-    $params = ['cancelled' => STAGE_STATUS_ANNULE];
+    $where = 'status <> :cancelled AND status <> :validated AND tutorbypassed = 0 AND (tutortime IS NULL OR tutortime = 0)';
+    $params = ['cancelled' => STAGE_STATUS_ANNULE, 'validated' => STAGE_STATUS_VALIDE_DEVE];
     if (!stage_update_entry_if($update, ['tutortime', 'tutoreval', 'timemodified'], $where, $params)) {
         return false;
     }
     stage_trigger_entry_event(\mod_stage\event\entry_tutor_evaluated::class, $entry->id);
     return true;
+}
+
+/**
+ * Vrai si le maître de stage ne peut plus évaluer le stage, sans l'avoir fait : la DEVE a
+ * contourné son évaluation, ou a validé le stage.
+ *
+ * @param stdClass $entry
+ * @return bool
+ */
+function stage_tutor_eval_closed(stdClass $entry) {
+    return empty($entry->tutortime)
+        && (!empty($entry->tutorbypassed) || (int) $entry->status === STAGE_STATUS_VALIDE_DEVE);
 }
 
 /**

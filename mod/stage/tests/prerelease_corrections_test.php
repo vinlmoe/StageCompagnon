@@ -280,6 +280,43 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 6 : le lien du maître de stage n'enregistre plus rien une fois son évaluation
+     * contournée par la DEVE, ou le stage validé par elle.
+     */
+    public function test_tutor_eval_refused_after_bypass_or_validation(): void {
+        global $DB;
+        [$stage, , $student, , $theme, $generator] = $this->fixture();
+        $withstatus = function (array $record, int $status) use ($DB, $generator, $stage, $student, $theme) {
+            $entry = $generator->create_entry($stage, $student->id, $theme, $record);
+            $DB->set_field('stage_entry', 'status', $status, ['id' => $entry->id]);
+            return $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+        };
+        $entry = $withstatus([], STAGE_STATUS_EVAL_ETUDIANT);
+
+        $this->assertFalse(stage_tutor_eval_closed($entry));
+        $this->assertTrue(stage_bypass_tutor_eval($entry));
+        $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+        $this->assertTrue(stage_tutor_eval_closed($entry));
+        $this->assertFalse(stage_apply_tutor_eval($entry, 'Trop tard'));
+        $this->assertNotNull(stage_submit_tutor_eval($entry, [], [], 'Trop tard'));
+        $this->assertEmpty($DB->get_field('stage_entry', 'tutortime', ['id' => $entry->id]));
+
+        $other = $withstatus(
+            ['datestart' => make_timestamp(2026, 6, 1), 'dateend' => make_timestamp(2026, 6, 5)],
+            STAGE_STATUS_VALIDE_DEVE
+        );
+        $this->assertTrue(stage_tutor_eval_closed($other));
+        $this->assertFalse(stage_apply_tutor_eval($other, 'Trop tard'));
+
+        // Le cas ordinaire n'a pas changé.
+        $open = $withstatus(
+            ['datestart' => make_timestamp(2026, 7, 1), 'dateend' => make_timestamp(2026, 7, 5)],
+            STAGE_STATUS_EVAL_ETUDIANT
+        );
+        $this->assertTrue(stage_apply_tutor_eval($open, 'Très bien'));
+    }
+
+    /**
      * Point 11 : un étudiant à l'inscription suspendue ne prend pas de place à l'appariement et
      * n'est pas relancé ; les autres listes gardent toutes les inscriptions.
      */

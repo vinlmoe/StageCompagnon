@@ -804,6 +804,7 @@ $string['tutorevalbypassednotice'] = 'The workplace tutor evaluation was skipped
 $string['tutorevalpagetitle'] = 'Internship evaluation';
 $string['tutorevalinvalidtoken'] = 'This evaluation link is no longer valid.';
 $string['tutorevalalreadysubmitted'] = 'Your evaluation has been recorded, thank you.';
+$string['tutorevalclosed'] = 'This internship\'s file is closed: the evaluation by the internship supervisor is no longer expected. Thank you.';
 $string['tutorevalsubmit'] = 'Submit my evaluation';
 $string['tutorevalintro'] = 'You are supervising {$a->student} during their internship "{$a->stage}". '
     . 'Please answer the evaluation questionnaire below.';

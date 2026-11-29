@@ -819,6 +819,7 @@ $string['tutorevalbypassednotice'] = "L'évaluation du maître de stage a été 
 $string['tutorevalpagetitle'] = 'Évaluation du stage';
 $string['tutorevalinvalidtoken'] = "Ce lien d'évaluation n'est plus valide.";
 $string['tutorevalalreadysubmitted'] = 'Votre évaluation a bien été enregistrée, merci.';
+$string['tutorevalclosed'] = 'Le dossier de ce stage est clos : l\'évaluation du maître de stage n\'est plus attendue. Merci.';
 $string['tutorevalsubmit'] = 'Envoyer mon évaluation';
 $string['tutorevalintro'] = "Vous encadrez {\$a->student} dans le cadre de son stage \"{\$a->stage}\". "
     . "Merci de bien vouloir répondre au questionnaire d'évaluation ci-dessous.";
