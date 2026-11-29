@@ -328,6 +328,64 @@ final class overlap_duplicates_test extends \advanced_testcase {
     }
 
     /**
+     * Import CSV : une ligne qui recoupe un stage existant d'une autre thématique, une ligne qui
+     * correspond à un stage annulé et une ligne qui recoupe une ligne précédente du fichier sont
+     * signalées et non importées ; à la confirmation, seules les lignes cochées le sont ; une ligne
+     * qui recoupe désormais autre chose que ce qui a été présenté est de nouveau signalée.
+     */
+    public function test_csv_import_reports_overlaps_and_cancelled_entries(): void {
+        global $DB;
+        $this->setup_activity();
+        $context = \context_module::instance($this->stage->cmid);
+        $this->entry($this->other, make_timestamp(2026, 2, 3), make_timestamp(2026, 2, 8), 'Cabinet Martin');
+        $cancelled = $this->cancel($this->entry($this->theme, make_timestamp(2026, 4, 1), make_timestamp(2026, 4, 5)));
+        $csv = "email;theme;structure;datestart;dateend;duration\n"
+            . "camille@example.test;Clinique;Clinique du Lac;2026-02-01;2026-02-05;5\n"
+            . "camille@example.test;Clinique;Clinique du Lac;2026-04-01;2026-04-05;5\n"
+            . "camille@example.test;Clinique;Clinique Saint-Jean;2026-06-01;2026-06-05;5\n"
+            . "camille@example.test;Autre;Clinique St Jean;2026-06-03;2026-06-10;5\n";
+
+        $first = csv_importer::entries($this->stage, $context, $csv)['results'];
+        $this->assertSame(1, $first->created, 'seule la ligne 4 (juin) est importée directement');
+        $this->assertEquals([2, 3, 5], array_keys($first->probableduplicates));
+        $cancelledtext = implode(' ', $first->probableduplicates[3]->candidates);
+        $this->assertStringContainsString(get_string('importcancelledmatch', 'mod_stage', (object) [
+            'date' => userdate($cancelled->canceltime, get_string('strftimedateshort', 'langconfig')),
+            'entry' => stage_entry_short_description($cancelled, stage_get_themes($this->stage->id)),
+        ]), $cancelledtext);
+        $this->assertSame(
+            [get_string('importcsvlinecandidate', 'mod_stage', 4)],
+            array_values($first->probableduplicates[5]->candidates)
+        );
+        $this->assertEquals(3, $DB->count_records('stage_entry', ['userid' => $this->student->id]));
+
+        // Confirmation : lignes 3 et 5 cochées, ligne 2 laissée.
+        $presented = array_map(fn($line) => array_keys($line->candidates), $first->probableduplicates);
+        $forced = [3 => 1, 5 => 1];
+        $second = csv_importer::entries($this->stage, $context, $csv, [2, 3, 5], $forced, $presented, $first->createdlines);
+        $second = $second['results'];
+        $this->assertSame(2, $second->created);
+        $this->assertSame(1, $second->skipped);
+        $this->assertSame([], $second->probableduplicates);
+        $this->assertEquals(5, $DB->count_records('stage_entry', ['userid' => $this->student->id]));
+        $status = $DB->get_field('stage_entry', 'status', ['id' => $cancelled->id]);
+        $this->assertEquals(STAGE_STATUS_ANNULE, $status, 'jamais rouvert');
+
+        // Une ligne cochée qui recoupe un stage apparu depuis la prévisualisation est de nouveau signalée.
+        $csv2 = "email;theme;structure;datestart;dateend;duration\n"
+            . "camille@example.test;Autre;Clinique du Pont;2026-09-01;2026-09-05;5\n"
+            . "camille@example.test;Clinique;Clinique du Pont;2026-09-03;2026-09-06;5\n";
+        $preview = csv_importer::entries($this->stage, $context, $csv2)['results'];
+        $this->assertEquals([3], array_keys($preview->probableduplicates));
+        $this->entry($this->other, make_timestamp(2026, 9, 4), make_timestamp(2026, 9, 4), 'Cabinet');
+        $presented = [3 => array_keys($preview->probableduplicates[3]->candidates)];
+        $again = csv_importer::entries($this->stage, $context, $csv2, [3], [3 => 1], $presented, $preview->createdlines);
+        $again = $again['results'];
+        $this->assertSame(0, $again->created);
+        $this->assertEquals([3], array_keys($again->probableduplicates));
+    }
+
+    /**
      * Import StageVet : une ligne qui correspond à un stage annulé (même thématique) ne reçoit plus
      * ses évaluations ; elle est signalée, non importée par défaut ni sur un rattachement forgé au
      * stage annulé, et importée comme nouveau stage sur demande.

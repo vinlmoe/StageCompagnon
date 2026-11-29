@@ -126,6 +126,11 @@ $string['importcsv_help'] = 'Import a CSV file (saved from Excel via "Save As > 
     . 'enrolled in the course, <em>theme</em> the exact name of an existing theme, the dates in YYYY-MM-DD or DD/MM/YYYY '
     . 'format (optional), <em>duration</em> the declared duration in days, and <em>studyyear</em> the year of study '
     . '(optional, 1 to 6).';
+$string['importcsvoverlaps'] = '{$a} line(s) overlap an existing internship or a previous line of the file';
+$string['importcsvoverlaps_help'] = 'These lines have not been imported. Tick those that are different internships, then confirm: the others are not imported. A line that matches a cancelled internship creates a new internship; the cancelled one is not reopened.';
+$string['importcsvoverlapsconfirm'] = 'Import the ticked lines';
+$string['importcsvlinecandidate'] = 'line {$a} of the file';
+$string['importcsvexpired'] = 'The preview has expired: upload the file again.';
 $string['importresult'] = '{$a} internship(s) successfully imported.';
 $string['importerrorupload'] = 'The file could not be uploaded. Check its size and try again.';
 $string['importerrorunknownemail'] = 'Line {$a->line}: no enrolled student with email "{$a->email}".';

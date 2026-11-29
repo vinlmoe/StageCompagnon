@@ -128,6 +128,11 @@ $string['importcsv_help'] = "Importez un fichier CSV (enregistré depuis Excel v
     . "étudiant inscrit au cours, <em>theme</em> au nom exact d'une thématique existante, les dates au format "
     . 'AAAA-MM-JJ ou JJ/MM/AAAA (facultatives), <em>duration</em> à la durée déclarée en jours, et <em>studyyear</em> '
     . "à l'année d'étude de rattachement (facultative, de 1 à 6).";
+$string['importcsvoverlaps'] = '{$a} ligne(s) recoupent un stage existant ou une ligne précédente du fichier';
+$string['importcsvoverlaps_help'] = 'Ces lignes n\'ont pas été importées. Cochez celles qui sont d\'autres stages, puis confirmez : les autres ne sont pas importées. Une ligne qui correspond à un stage annulé crée un nouveau stage ; le stage annulé n\'est pas rouvert.';
+$string['importcsvoverlapsconfirm'] = 'Importer les lignes cochées';
+$string['importcsvlinecandidate'] = 'ligne {$a} du fichier';
+$string['importcsvexpired'] = 'La prévisualisation a expiré : déposez à nouveau le fichier.';
 $string['importresult'] = '{$a} stage(s) importé(s) avec succès.';
 $string['importerrorupload'] = "Le fichier n'a pas pu être téléversé. Vérifiez sa taille et réessayez.";
 $string['importerrorunknownemail'] = 'Ligne {$a->line} : aucun étudiant inscrit avec l\'adresse "{$a->email}".';
