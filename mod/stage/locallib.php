@@ -1634,19 +1634,30 @@ function stage_register_entry(
  * Tout est contrôlé côté serveur, les valeurs venant d'un formulaire HTML simple : la thématique
  * doit appartenir à l'activité et être active, les étudiants y être inscrits, la plage être
  * complète et cohérente. Un étudiant qui a déjà ce stage (mêmes thématique et dates) est écarté
- * et signalé. Rien n'est créé si le lot est invalide, et la création se fait en une transaction.
+ * et signalé. Un étudiant dont un autre stage recoupe la plage, quels que soient sa thématique et
+ * son organisme, n'est enregistré que si la DEVE a confirmé la question qui lui a été posée sur
+ * ces stages ($confirmed, voir stage_overlap_token()) ; sinon il est renvoyé dans overlaps.
+ * Rien n'est créé si le lot est invalide, et la création se fait en une transaction.
  *
  * @param stdClass $stage
  * @param context $context Contexte du module.
  * @param int[] $studentids
  * @param stdClass $fields themeid, studyyear, abroad, country, structure, datestart, dateend,
  *                         declaredduration
- * @return stdClass {created, duplicates (noms), ignored (identifiants écartés), error (texte ou null)}
+ * @param string[] $confirmed userid => jeton de la question de recoupement confirmée.
+ * @return stdClass {created, duplicates (noms), ignored (identifiants écartés), error (texte ou null),
+ *                   overlaps (userid => {name, question, token}, à confirmer)}
  */
-function stage_bulk_register_entries(stdClass $stage, context $context, array $studentids, stdClass $fields) {
+function stage_bulk_register_entries(
+    stdClass $stage,
+    context $context,
+    array $studentids,
+    stdClass $fields,
+    array $confirmed = []
+) {
     global $DB;
 
-    $results = (object) ['created' => 0, 'duplicates' => [], 'ignored' => [], 'error' => null];
+    $results = (object) ['created' => 0, 'duplicates' => [], 'ignored' => [], 'error' => null, 'overlaps' => []];
 
     $themes = stage_get_themes($stage->id, true);
     $start = $fields->datestart ?: null;
@@ -1671,7 +1682,7 @@ function stage_bulk_register_entries(stdClass $stage, context $context, array $s
     // Les doublons sont relus sous le verrou : un second envoi du même lot (double clic) les voit.
     $lock = stage_get_activity_lock($stage->id);
     try {
-        $results = stage_bulk_register_entries_locked($stage, $studentids, $fields, $enrolled, $start, $end, $results);
+        $results = stage_bulk_register_entries_locked($stage, $studentids, $fields, $enrolled, $start, $end, $results, $confirmed);
     } finally {
         $lock->release();
     }
@@ -1689,6 +1700,7 @@ function stage_bulk_register_entries(stdClass $stage, context $context, array $s
  * @param int|null $start
  * @param int|null $end
  * @param stdClass $results
+ * @param string[] $confirmed userid => jeton de la question de recoupement confirmée.
  * @return stdClass $results complété.
  */
 function stage_bulk_register_entries_locked(
@@ -1698,11 +1710,14 @@ function stage_bulk_register_entries_locked(
     array $enrolled,
     $start,
     $end,
-    stdClass $results
+    stdClass $results,
+    array $confirmed = []
 ) {
     global $DB;
 
-    $existing = stage_get_existing_theme_pairs($stage->id);
+    // Un stage annulé n'empêche pas d'enregistrer à nouveau le même stage.
+    $existing = stage_get_existing_theme_pairs($stage->id, true);
+    $themes = stage_get_themes($stage->id);
     $transaction = $DB->start_delegated_transaction();
     foreach (array_unique(array_map('intval', $studentids)) as $studentid) {
         if (!isset($enrolled[$studentid])) {
@@ -1712,6 +1727,15 @@ function stage_bulk_register_entries_locked(
         $key = stage_duplicate_key($studentid, $fields->themeid, $start, $end);
         if (isset($existing[$key])) {
             $results->duplicates[] = fullname($enrolled[$studentid]);
+            continue;
+        }
+        $overlaps = stage_find_overlapping_entries($stage->id, $studentid, $start, $end);
+        if (!stage_overlap_confirmed($overlaps, isset($confirmed[$studentid]), $confirmed[$studentid] ?? '')) {
+            $results->overlaps[$studentid] = (object) [
+                'name' => fullname($enrolled[$studentid]),
+                'question' => stage_overlap_question($overlaps, $themes),
+                'token' => stage_overlap_token($overlaps),
+            ];
             continue;
         }
         stage_register_entry(
@@ -3277,6 +3301,115 @@ function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $sta
 }
 
 /**
+ * Seule définition du recoupement de période entre un stage existant et une période saisie (voir
+ * stage_find_probable_duplicate_entries() et stage_find_overlapping_entries()) : les deux sont
+ * datés, et la première date de l'un ne dépasse pas la dernière de l'autre. La période d'un stage
+ * est celle de sa saisie (stage_entry.datestart, dateend), de la première à la dernière date de
+ * ses plages.
+ *
+ * @param stdClass $entry Stage existant (datestart, dateend).
+ * @param int|null $start Première date de la période saisie.
+ * @param int|null $end Dernière date de la période saisie.
+ * @return bool
+ */
+function stage_entry_overlaps_dates(stdClass $entry, $start, $end) {
+    if (empty($entry->datestart) || empty($entry->dateend) || empty($start) || empty($end)) {
+        return false;
+    }
+    return (int) $entry->datestart <= (int) $end && (int) $entry->dateend >= (int) $start;
+}
+
+/**
+ * Autres stages non annulés du même étudiant dans l'activité dont la période recoupe la période
+ * saisie, quels que soient leur thématique et leur organisme (un même organisme peut être écrit
+ * de deux façons). Sert à demander, avant d'enregistrer, s'il s'agit bien d'un autre stage : saisie
+ * de l'étudiant, enregistrement par la DEVE, import CSV.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int|null $start Première date de la période saisie.
+ * @param int|null $end Dernière date de la période saisie.
+ * @param int $excludeentryid Stage à ignorer (modification de ce stage lui-même).
+ * @param array|null $entries Stages de l'étudiant déjà chargés, ou null pour les lire en base.
+ * @param bool $includecancelled Retenir aussi les stages annulés : un import les signale (une ligne
+ *        qui correspond à un stage annulé n'est ni recréée ni écartée en silence), une nouvelle
+ *        saisie les ignore.
+ * @return array id => stage_entry, par date de début.
+ */
+function stage_find_overlapping_entries(
+    $stageid,
+    $userid,
+    $start,
+    $end,
+    $excludeentryid = 0,
+    ?array $entries = null,
+    $includecancelled = false
+) {
+    global $DB;
+
+    if (empty($start) || empty($end)) {
+        return [];
+    }
+    if ($entries === null) {
+        $entries = $DB->get_records('stage_entry', ['stageid' => $stageid, 'userid' => $userid], 'datestart, id');
+    }
+    $found = [];
+    foreach ($entries as $entry) {
+        if ((int) $entry->id === (int) $excludeentryid || (!$includecancelled && (int) $entry->status === STAGE_STATUS_ANNULE)) {
+            continue;
+        }
+        if (stage_entry_overlaps_dates($entry, $start, $end)) {
+            $found[$entry->id] = $entry;
+        }
+    }
+    return $found;
+}
+
+/**
+ * Jeton de la question de recoupement présentée à l'utilisateur : il désigne les stages recoupés
+ * qui lui ont été montrés, dans sa session. À l'envoi, la confirmation ne vaut que si le jeton
+ * correspond aux stages recoupés à ce moment (relus sous le verrou) : une case cochée sans que la
+ * question ait été posée, ou un stage recoupant apparu entre-temps, fait reposer la question.
+ *
+ * @param array $entries Stages recoupés (id => stage_entry) ; seules les clés comptent.
+ * @return string Chaîne vide s'il n'y en a aucun.
+ */
+function stage_overlap_token(array $entries) {
+    if (!$entries) {
+        return '';
+    }
+    $ids = array_map('intval', array_keys($entries));
+    sort($ids);
+    return sha1('mod_stage-overlap|' . sesskey() . '|' . implode(',', $ids));
+}
+
+/**
+ * Vrai si l'enregistrement d'une période peut se faire : aucun stage ne la recoupe, ou
+ * l'utilisateur a confirmé la question portant sur exactement ces stages (voir
+ * stage_overlap_token()).
+ *
+ * @param array $entries Stages recoupés à l'instant de l'enregistrement.
+ * @param bool $confirmed Case de confirmation cochée.
+ * @param string $token Jeton de la question présentée.
+ * @return bool
+ */
+function stage_overlap_confirmed(array $entries, $confirmed, $token) {
+    return !$entries || ($confirmed && hash_equals(stage_overlap_token($entries), (string) $token));
+}
+
+/**
+ * Question posée quand une période recoupe d'autres stages de l'étudiant.
+ *
+ * @param array $entries Stages recoupés.
+ * @param array $themes id => stage_theme (thématiques de l'activité).
+ * @return string Texte brut, à échapper à l'affichage.
+ */
+function stage_overlap_question(array $entries, array $themes) {
+    $descriptions = array_map(fn($entry) => stage_entry_short_description($entry, $themes), array_values($entries));
+    return get_string('overlapquestion', 'mod_stage', implode(' ; ', $descriptions));
+}
+
+/**
  * Indique si l'étudiant d'un stage en a déjà un autre, validé par la DEVE, qui désigne
  * probablement le même stage (voir stage_find_probable_duplicate_entries()) : il n'y a alors pas
  * lieu de demander à l'enseignant référent d'évaluer celui-ci.
@@ -4519,14 +4652,20 @@ function stage_duplicate_key($userid, $themeid, $datestart, $dateend) {
  * dates), pour détecter les doublons lors d'un enregistrement en masse ou d'un import.
  *
  * @param int $stageid
+ * @param bool $ignorecancelled Ne pas compter les stages annulés : une nouvelle saisie du même stage
+ *        n'en est pas un doublon (enregistrement par la DEVE). Les imports les comptent à part,
+ *        comme doublons probables à arbitrer (voir stage_find_probable_duplicate_entries()).
  * @return array clé stage_duplicate_key() => true
  */
-function stage_get_existing_theme_pairs($stageid) {
+function stage_get_existing_theme_pairs($stageid, $ignorecancelled = false) {
     global $DB;
 
     $pairs = [];
-    $rows = $DB->get_records('stage_entry', ['stageid' => $stageid], '', 'id, userid, themeid, datestart, dateend');
+    $rows = $DB->get_records('stage_entry', ['stageid' => $stageid], '', 'id, userid, themeid, datestart, dateend, status');
     foreach ($rows as $row) {
+        if ($ignorecancelled && (int) $row->status === STAGE_STATUS_ANNULE) {
+            continue;
+        }
         $pairs[stage_duplicate_key($row->userid, $row->themeid, $row->datestart, $row->dateend)] = true;
     }
     return $pairs;

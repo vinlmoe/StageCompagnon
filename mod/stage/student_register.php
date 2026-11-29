@@ -230,6 +230,11 @@ if ($mform->is_cancelled()) {
     // enregistrement simultané par la DEVE), sur une saisie relue en base.
     $lock = stage_get_activity_lock($stage->id);
     $refused = null;
+    // Autres stages dont la période recoupe celle-ci, relus sous le verrou : la confirmation donnée
+    // dans le formulaire doit porter sur eux (voir overlap_confirmation), sinon la question est
+    // reposée au lieu d'enregistrer.
+    $overlaps = [];
+    $reask = false;
     try {
         if ($existingentry) {
             $existingentry = $DB->get_record('stage_entry', ['id' => $existingentry->id], '*', MUST_EXIST);
@@ -260,6 +265,16 @@ if ($mform->is_cancelled()) {
             $refused = 'errorduplicateentryown';
         }
         if ($refused === null) {
+            $overlaps = stage_find_overlapping_entries(
+                $stage->id,
+                $USER->id,
+                min(array_column($periods, 'datestart')),
+                max(array_column($periods, 'dateend')),
+                $existingentry ? (int) $existingentry->id : 0
+            );
+            $reask = !$mform->overlap_confirmed($data, $overlaps);
+        }
+        if ($refused === null && !$reask) {
             $transaction = $DB->start_delegated_transaction();
             if ($existingentry) {
                 // Mode édition : on complète/corrige la saisie existante plutôt que d'en créer une autre.
@@ -360,17 +375,22 @@ if ($mform->is_cancelled()) {
         redirect($viewurl, get_string($refused, 'mod_stage'), null, \core\output\notification::NOTIFY_ERROR);
     }
 
-    if ($requireteachervalidation) {
-        stage_notify_teacher_convention_pending($stage, $cm, $entry);
-    }
+    if ($reask) {
+        // Formulaire réaffiché avec les valeurs saisies et la question à jour.
+        $mform->reask_overlap($overlaps);
+    } else {
+        if ($requireteachervalidation) {
+            stage_notify_teacher_convention_pending($stage, $cm, $entry);
+        }
 
-    redirect(
-        $viewurl,
-        get_string($existingentry ? 'conventionrequested'
-            : ($requireteachervalidation ? 'stageandconventionpending' : 'stageandconventionregistered'), 'mod_stage'),
-        null,
-        \core\output\notification::NOTIFY_SUCCESS
-    );
+        redirect(
+            $viewurl,
+            get_string($existingentry ? 'conventionrequested'
+                : ($requireteachervalidation ? 'stageandconventionpending' : 'stageandconventionregistered'), 'mod_stage'),
+            null,
+            \core\output\notification::NOTIFY_SUCCESS
+        );
+    }
 }
 
 echo $OUTPUT->header();

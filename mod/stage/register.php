@@ -285,6 +285,8 @@ if ($mode === 'single') {
         // et non le champ caché "entryid" soumis par le client, qui sert à exclure la saisie en
         // cours d'édition du contrôle de doublon (voir deve_entry_form::validation()).
         'entryid' => $entryid,
+        // Étudiant de la saisie modifiée, pour le contrôle de recoupement (voir overlap_confirmation).
+        'entryuserid' => $entry ? (int) $entry->userid : 0,
     ]);
 
     $toform = new stdClass();
@@ -325,38 +327,44 @@ if ($mode === 'single') {
         $periods = stage_extract_submitted_periods($data);
         $datestart = min(array_column($periods, 'datestart'));
         $dateend = max(array_column($periods, 'dateend'));
-        if ($entry) {
-            // Le droit et l'état sont contrôlés côté serveur : un champ forgé ne peut pas changer
-            // la durée retenue d'une saisie qui n'a pas encore été validée par la DEVE.
-            if ($editretainedduration) {
-                $entry->retainedduration = max(0, (int) $data->retainedduration);
-            }
-            stage_update_entry_details(
-                $entry,
-                $data->themeid,
-                $data->structure,
-                $datestart,
-                $dateend,
-                $data->declaredduration,
-                $data->studyyear,
-                $data->abroad,
-                $data->country ?? ''
-            );
-            // stage_update_entry_details() n'écrit que les champs du stage lui-même : la durée
-            // retenue, propre à la décision de la DEVE, est enregistrée à part.
-            if ($editretainedduration) {
-                stage_update_entry_fields($entry, ['retainedduration']);
-            }
-            stage_save_entry_periods($entry->id, $periods);
-            stage_set_entry_convention_exempt($entry, !empty($data->exemptfromconvention));
-            stage_set_entry_stagetype($entry->id, $data->stagetype);
-        } else {
-            // Le formulaire a déjà écarté les doublons, mais deux enregistrements simultanés (deux
-            // membres de la DEVE) passent ce contrôle avant que l'autre saisie n'existe : il est
-            // refait sous le verrou de l'activité.
-            $lock = stage_get_activity_lock($stage->id);
-            try {
-                $duplicate = stage_entry_is_duplicate($stage->id, $data->userid, $data->themeid, $datestart, $dateend);
+        $userid = $entry ? (int) $entry->userid : (int) $data->userid;
+        // Sous le verrou de l'activité : le doublon exact (deux membres de la DEVE enregistrant le
+        // même stage) et le recoupement avec un autre stage de l'étudiant sont relus juste avant
+        // d'écrire. La confirmation donnée dans le formulaire doit porter sur les stages recoupés
+        // à cet instant, sinon la question est reposée (voir overlap_confirmation).
+        $lock = stage_get_activity_lock($stage->id);
+        try {
+            // Le doublon exact reste refusé, avant toute question de recoupement.
+            // Un stage annulé n'en est pas un doublon : le même stage peut être saisi à nouveau.
+            $duplicate = !$entry && stage_entry_is_duplicate($stage->id, $userid, $data->themeid, $datestart, $dateend, 0, true);
+            $overlaps = stage_find_overlapping_entries($stage->id, $userid, $datestart, $dateend, $entry ? (int) $entry->id : 0);
+            $reask = !$duplicate && !$mform->overlap_confirmed($data, $overlaps);
+            if (!$reask && $entry) {
+                // Le droit et l'état sont contrôlés côté serveur : un champ forgé ne peut pas changer
+                // la durée retenue d'une saisie qui n'a pas encore été validée par la DEVE.
+                if ($editretainedduration) {
+                    $entry->retainedduration = max(0, (int) $data->retainedduration);
+                }
+                stage_update_entry_details(
+                    $entry,
+                    $data->themeid,
+                    $data->structure,
+                    $datestart,
+                    $dateend,
+                    $data->declaredduration,
+                    $data->studyyear,
+                    $data->abroad,
+                    $data->country ?? ''
+                );
+                // stage_update_entry_details() n'écrit que les champs du stage lui-même : la durée
+                // retenue, propre à la décision de la DEVE, est enregistrée à part.
+                if ($editretainedduration) {
+                    stage_update_entry_fields($entry, ['retainedduration']);
+                }
+                stage_save_entry_periods($entry->id, $periods);
+                stage_set_entry_convention_exempt($entry, !empty($data->exemptfromconvention));
+                stage_set_entry_stagetype($entry->id, $data->stagetype);
+            } else if (!$reask) {
                 if (!$duplicate) {
                     $conventionstatus = !empty($data->exemptfromconvention) ? STAGE_CONVENTION_EXEMPT : STAGE_CONVENTION_NONE;
                     $newentryid = stage_register_entry(
@@ -375,19 +383,22 @@ if ($mode === 'single') {
                     stage_save_entry_periods($newentryid, $periods);
                     stage_set_entry_stagetype($newentryid, $data->stagetype);
                 }
-            } finally {
-                $lock->release();
             }
-            if ($duplicate) {
-                redirect(
-                    $backurl,
-                    get_string('errorduplicateentry', 'mod_stage'),
-                    null,
-                    \core\output\notification::NOTIFY_ERROR
-                );
-            }
+        } finally {
+            $lock->release();
         }
-        redirect($backurl, get_string('stagesaved', 'mod_stage'), null, \core\output\notification::NOTIFY_SUCCESS);
+        if ($duplicate) {
+            redirect(
+                $backurl,
+                get_string('errorduplicateentry', 'mod_stage'),
+                null,
+                \core\output\notification::NOTIFY_ERROR
+            );
+        }
+        if (!$reask) {
+            redirect($backurl, get_string('stagesaved', 'mod_stage'), null, \core\output\notification::NOTIFY_SUCCESS);
+        }
+        $mform->reask_overlap($overlaps);
     }
 
     echo $OUTPUT->header();
@@ -413,6 +424,8 @@ if ($mode === 'bulk') {
         $dateendraw = optional_param('dateend', '', PARAM_TEXT);
         $declaredduration = required_param('declaredduration', PARAM_INT);
         $studentids = optional_param_array('students', [], PARAM_INT);
+        // Étudiants dont la DEVE a confirmé la question de recoupement (voir plus bas).
+        $confirmed = optional_param_array('overlaptoken', [], PARAM_ALPHANUM);
 
         // Champs de date HTML (AAAA-MM-JJ), lus à minuit dans le fuseau de l'utilisateur, comme
         // les sélecteurs de date des formulaires.
@@ -423,7 +436,7 @@ if ($mode === 'bulk') {
             'themeid' => $themeid, 'studyyear' => $studyyear, 'abroad' => $abroad, 'country' => $country,
             'structure' => $structure, 'datestart' => $start, 'dateend' => $end,
             'declaredduration' => $declaredduration,
-        ]);
+        ], $confirmed);
     }
 
     echo $OUTPUT->header();
@@ -446,6 +459,44 @@ if ($mode === 'bulk') {
                 \core\output\notification::NOTIFY_WARNING
             );
         }
+    }
+
+    // Étudiants dont un autre stage recoupe la plage : ils ne sont pas enregistrés tant que la DEVE
+    // n'a pas confirmé, étudiant par étudiant, qu'il s'agit d'un autre stage. Le même lot est
+    // renvoyé pour eux seuls, avec le jeton de la question posée (recontrôlé sous le verrou).
+    if ($bulkresults && !empty($bulkresults->overlaps)) {
+        echo html_writer::start_tag('form', [
+            'method' => 'post', 'action' => new moodle_url('/mod/stage/register.php', ['id' => $cm->id, 'mode' => 'bulk']),
+            'class' => 'border rounded p-3 mb-3',
+        ]);
+        echo $OUTPUT->notification(get_string('bulkoverlapintro', 'mod_stage'), \core\output\notification::NOTIFY_WARNING);
+        foreach (
+            [
+                'sesskey' => sesskey(), 'bulkregister' => 1, 'themeid' => $themeid, 'studyyear' => $studyyear,
+                'abroad' => $abroad, 'country' => $country, 'structure' => $structure, 'datestart' => $datestartraw,
+                'dateend' => $dateendraw, 'declaredduration' => $declaredduration,
+            ] as $name => $value
+        ) {
+            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => $name, 'value' => $value]);
+        }
+        foreach ($bulkresults->overlaps as $studentid => $overlap) {
+            echo html_writer::start_tag('div', ['class' => 'form-check mb-2']);
+            echo html_writer::empty_tag('input', [
+                'type' => 'hidden', 'name' => 'overlaptoken[' . $studentid . ']', 'value' => $overlap->token,
+            ]);
+            echo html_writer::checkbox(
+                'students[]',
+                $studentid,
+                false,
+                ' ' . s($overlap->name) . ' : ' . s($overlap->question) . ' ' . get_string('overlapconfirm', 'mod_stage'),
+                ['class' => 'form-check-input', 'id' => 'overlapstudent' . $studentid]
+            );
+            echo html_writer::end_tag('div');
+        }
+        echo html_writer::tag('button', get_string('bulkoverlapconfirm', 'mod_stage'), [
+            'type' => 'submit', 'class' => 'btn btn-primary',
+        ]);
+        echo html_writer::end_tag('form');
     }
 
     $bulkactionurl = new moodle_url('/mod/stage/register.php', ['id' => $cm->id, 'mode' => 'bulk']);
