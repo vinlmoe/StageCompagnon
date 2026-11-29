@@ -121,6 +121,20 @@ function stage_convention_is_signed($status) {
 }
 
 /**
+ * Indique si la DEVE peut générer le PDF de la convention (convention.php) : une fois la demande
+ * éditée, et encore après la signature pour en retirer un exemplaire. Pas avant (demande à
+ * relire, ou en attente de l'enseignant référent), ni pour une convention signée sur SignVet ou
+ * une dispense, qui n'ont pas de convention dans ce circuit. Les constantes STAGE_CONVENTION_* ne
+ * sont pas ordonnées : la liste est explicite.
+ *
+ * @param int $status
+ * @return bool
+ */
+function stage_convention_can_be_generated($status) {
+    return in_array((int) $status, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true);
+}
+
+/**
  * Indique si une demande de convention peut être créée ou soumise à nouveau.
  *
  * Une dispense de convention est volontairement exclue : elle ouvre l'évaluation sans passer par
@@ -5256,7 +5270,7 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
             ? new moodle_url('/mod/stage/register.php', ['id' => $cm->id, 'mode' => 'single', 'entryid' => $entry->id,
                 'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         get_string('generateconvention', 'mod_stage') =>
-            $rights->register && $conventionstatus >= STAGE_CONVENTION_EDITED
+            $rights->register && stage_convention_can_be_generated($conventionstatus)
                 ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         // L'enseignant référent (sans le droit d'enregistrement des stages) ne fait que consulter

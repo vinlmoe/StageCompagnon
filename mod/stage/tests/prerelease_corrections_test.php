@@ -317,6 +317,33 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 7 : « Générer la convention » n'est proposé que pour une convention éditée ou signée,
+     * pas pour une demande en attente de l'enseignant référent, une convention SignVet ou une
+     * dispense (constantes non ordonnées).
+     */
+    public function test_generate_convention_only_for_edited_or_signed(): void {
+        global $PAGE;
+        [$stage, $context, $student, , $theme, $generator] = $this->fixture();
+        $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
+        $PAGE->set_url(new \moodle_url('/mod/stage/view.php', ['id' => $cm->id]));
+        $entry = $generator->create_entry($stage, $student->id, $theme);
+        $rights = (object) ['register' => true, 'validatedeve' => false, 'assignedteacher' => false, 'viewdetail' => true];
+        $label = get_string('generateconvention', 'mod_stage');
+
+        $expected = [
+            STAGE_CONVENTION_REJECTED => false, STAGE_CONVENTION_NONE => false, STAGE_CONVENTION_REQUESTED => false,
+            STAGE_CONVENTION_EDITED => true, STAGE_CONVENTION_SIGNED => true, STAGE_CONVENTION_SIGNVET => false,
+            STAGE_CONVENTION_TEACHERPENDING => false, STAGE_CONVENTION_EXEMPT => false,
+        ];
+        foreach ($expected as $status => $allowed) {
+            $this->assertSame($allowed, stage_convention_can_be_generated($status), "statut $status");
+            $entry->conventionstatus = $status;
+            $html = stage_render_entry_management_actions($entry, $cm, $context, $rights);
+            $this->assertSame($allowed, strpos($html, $label) !== false, "bouton, statut $status");
+        }
+    }
+
+    /**
      * Point 11 : un étudiant à l'inscription suspendue ne prend pas de place à l'appariement et
      * n'est pas relancé ; les autres listes gardent toutes les inscriptions.
      */
