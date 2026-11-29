@@ -221,6 +221,34 @@ changements. À tenir à jour à chaque modification de `version.php`.
   - Commentaire de la règle « le plus d'étudiants placés » corrigé : nombre d'affectés et somme
     des rangs sont optimaux, l'ordre tiré ne garantit pas la répartition des rangs à coût égal.
   - Test `prerelease_corrections_test` (une vérification par correction).
+- Stages dont les périodes se recoupent (demande de l'auteur) :
+  - *Saisie de l'étudiant* (`student_register.php`), *enregistrement par la DEVE* (`register.php`,
+    un stage ou en masse) : une période qui recoupe celle d'un autre stage non annulé de l'étudiant,
+    quels que soient sa thématique et son organisme (un même organisme peut être écrit de deux
+    façons), n'est enregistrée qu'après confirmation. Le formulaire affiche « Ce stage recoupe :
+    … S'agit-il d'un autre stage ? » et une case à cocher, qui n'apparaissent qu'en cas de
+    recoupement ; en modification, le stage lui-même est exclu. Le recoupement est recalculé sous
+    le verrou de l'activité à l'envoi : la confirmation ne vaut que pour les stages présentés (jeton
+    lié à la session), une case forgée ne suffit pas, et la question est reposée si un stage
+    recoupant est apparu entre-temps (`classes/form/overlap_confirmation.php`). Le doublon exact
+    (même thématique, mêmes dates) reste refusé.
+  - *Import CSV simple* (`import.php`) : les lignes qui recoupent un stage existant ou une ligne
+    précédente du fichier ne sont pas importées ; elles sont présentées comme doublons probables et
+    importées seulement si la DEVE les coche, avec la prévisualisation partagée des autres imports
+    (`import_preview`).
+  - Une seule définition du recoupement (`stage_entry_overlaps_dates()`), utilisée aussi par
+    `stage_find_probable_duplicate_entries()` ; `stage_find_overlapping_entries()` en est la variante
+    restreinte aux dates.
+  - *Stages annulés* : une nouvelle saisie aux dates d'un stage annulé passe sans question ni refus
+    de doublon (formulaires de l'étudiant et de la DEVE, enregistrement en masse). À l'import (CSV,
+    StageVet, ancien suivi, export global), une ligne qui correspond à un stage annulé n'est plus ni
+    recréée ni écartée en silence : elle est signalée (« correspond à un stage annulé le … »), non
+    importée par défaut, et importée comme nouveau stage si la DEVE le demande. Avant : refusée
+    comme doublon (CSV, même thématique et mêmes dates), évaluations reportées sur le stage annulé
+    (StageVet, même thématique), écartée comme identique (ancien suivi) ou recréée en silence (CSV
+    et StageVet sur une autre thématique, export global). Un stage annulé n'est jamais rouvert.
+  - Guides de l'étudiant et de paramétrage mis à jour (sans nouvelles captures) ; test
+    `overlap_duplicates_test`.
 
 ### mod_stagesynthesis
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
