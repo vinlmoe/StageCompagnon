@@ -27,9 +27,13 @@ namespace mod_stage\local;
  *   ses préférences, mais un étudiant peut rester sans affectation alors qu'un autre ordre l'aurait
  *   placé ;
  * - **le plus d'étudiants placés** (STAGE_PLACEMENT_MODE_MAXPLACED) : parmi toutes les affectations
- *   possibles, celles qui placent le plus d'étudiants ; parmi elles, celle dont la somme des rangs
- *   de vœux est la plus petite ; à égalité, les premiers de l'ordre tiré passent devant. C'est un
- *   flot de coût minimal. Un étudiant peut y avoir intérêt à classer stratégiquement ses vœux.
+ *   possibles, celles qui placent le plus d'étudiants ; parmi elles, une de celles dont la somme des
+ *   rangs de vœux est la plus petite. Ces deux grandeurs sont toujours optimales. C'est un flot de
+ *   coût minimal. L'ordre tiré entre dans le coût pour départager les égalités : il décide surtout
+ *   de qui est placé quand tous ne peuvent pas l'être, mais il ne garantit pas, à somme des rangs
+ *   égale, que les premiers tirés obtiennent les meilleurs rangs (le coût additionne les positions
+ *   des étudiants placés, sans comparer qui a quel rang). Un étudiant peut avoir intérêt à classer
+ *   stratégiquement ses vœux.
  *
  * Dans les deux cas, une affectation porte toujours sur un vœu de l'étudiant et ne dépasse jamais
  * les places d'un organisme.
@@ -106,8 +110,11 @@ class placement_matcher {
      *
      * Le coût d'un arc étudiant → organisme vaut rang × M + position de l'étudiant dans l'ordre, M
      * dépassant la somme de toutes les positions : la somme des rangs l'emporte toujours, la position
-     * ne départage que des solutions de même somme. Les plus courts chemins successifs donnent un flot
-     * maximal de coût minimal : le nombre d'étudiants placés est d'abord le plus grand possible.
+     * ne départage que des solutions de même somme. Elle favorise alors l'ensemble des étudiants
+     * placés dont les positions sont les plus petites ; entre deux répartitions qui placent les mêmes
+     * étudiants avec la même somme des rangs, le coût est identique et le choix n'obéit pas à l'ordre
+     * tiré. Les plus courts chemins successifs donnent un flot maximal de coût minimal : le nombre
+     * d'étudiants placés est d'abord le plus grand possible.
      *
      * @param int[] $order
      * @param array $wishes
