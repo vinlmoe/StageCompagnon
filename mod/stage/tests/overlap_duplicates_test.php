@@ -67,7 +67,7 @@ final class overlap_duplicates_test extends \advanced_testcase {
     private $other;
 
     /**
-     * Activité, étudiant (camille@example.test), deux thématiques.
+     * Activité, étudiante Camille (adresse du domaine example.test), deux thématiques.
      *
      * @return void
      */
