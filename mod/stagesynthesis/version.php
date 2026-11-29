@@ -27,7 +27,7 @@ defined('MOODLE_INTERNAL') || die();
 $plugin->component = 'mod_stagesynthesis';
 $plugin->version   = 2026112900;
 $plugin->requires  = 2023100900; // Moodle 4.3+.
-$plugin->maturity  = MATURITY_BETA;
+$plugin->maturity  = MATURITY_STABLE;
 $plugin->release   = '0.2.2';
 $plugin->dependencies = [
     // Les pages appellent stage_pilotage_columns(), stage_optional_status_param() et la classe
