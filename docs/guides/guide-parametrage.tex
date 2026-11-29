@@ -37,6 +37,7 @@
 1.9 & 10 novembre 2026 & Huit types de question (cases à cocher, oui/non, nombre, date, texte court) ; changement de type d'une question déjà répondue ; export par thématique des réponses au questionnaire pré-stage ; check-list des prérequis. \\
 1.10 & 17 novembre 2026 & Thématiques à organismes proposés : liste des organismes (saisie, import Excel, reprise de stages précédents), vœux des étudiants, appariement, demande de convention préremplie, demandes hors liste avec SIRET obligatoire. \\
 1.11 & 17 novembre 2026 & Règle d'appariement au choix ; relance avant la clôture ; période d'accueil des organismes ; tour complémentaire limité aux places libres ; renoncement de l'étudiant ; historique des tours, vérifiable et exportable ; origine de la demande. \\
+1.12 & 29 novembre 2026 & Période qui recoupe un autre stage de l'étudiant : confirmation demandée à l'enregistrement et à l'import CSV ; ligne d'import qui correspond à un stage annulé. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -566,6 +567,32 @@ Export global du module & Celle de l'export \\
 \end{center}
 
 \capture{14_register}{Stages enregistrés et voies d'enregistrement.}
+
+\paragraph{Recoupements et doublons.} Un stage identique à un stage existant
+(même étudiant, même thématique, mêmes dates) est refusé. Si la période d'un
+stage recoupe celle d'un autre stage de l'étudiant, quels que soient sa
+thématique et son organisme (un même organisme peut être écrit de deux façons),
+la question \og s'agit-il d'un autre stage ?\fg{} est posée :
+\begin{itemize}
+  \item formulaire d'un stage (DEVE ou étudiant) : cochez la case de
+    confirmation affichée sous le formulaire, puis enregistrez de nouveau ;
+  \item enregistrement en masse : les étudiants concernés ne sont pas
+    enregistrés ; cochez ceux pour qui il s'agit d'un autre stage, puis
+    \bouton{Enregistrer les étudiants cochés} ;
+  \item fichier CSV : les lignes concernées (y compris celles qui recoupent une
+    ligne précédente du fichier) ne sont pas importées ; cochez
+    \bouton{Importer malgré tout} pour celles qui sont d'autres stages, puis
+    \bouton{Importer les lignes cochées}.
+\end{itemize}
+Si un stage recoupant est enregistré entre-temps, la question est posée de
+nouveau. Un stage annulé n'est jamais pris en compte pour une nouvelle saisie.
+
+\paragraph{Réimport et stages annulés.} Dans tous les imports (CSV, StageVet,
+ancien suivi, export global), une ligne qui correspond à un stage annulé du même
+étudiant est signalée (\og correspond à un stage annulé le \dots\fg{}). Par
+défaut elle n'est pas importée ; cochée (ou \bouton{Créer un nouveau stage}
+pour StageVet), elle crée un nouveau stage. Le stage annulé n'est jamais rouvert
+ni complété par l'import.
 
 \paragraph{Export StageVet.} Le \og tuteur\fg{} de l'export est l'enseignant
 référent de l'école. Il est reconnu par son adresse, puis par son nom, parmi les
