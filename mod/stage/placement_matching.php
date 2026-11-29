@@ -66,8 +66,8 @@ if ($dataformat !== '') {
     $export = $round
         ? \mod_stage\local\placement_export::round($round)
         : \mod_stage\local\placement_export::offers($theme, $students);
-    // Formats HTML et PDF : les cellules y sont écrites sans échappement par Moodle.
-    $escape = \core\dataformat::get_format_instance($dataformat)->supports_html() ? 's' : fn($value) => $value;
+    // Échappement HTML, ou garde contre les formules des tableurs : voir stage_dataformat_escaper().
+    $escape = stage_dataformat_escaper($dataformat);
     \core\dataformat::download_data(
         clean_filename(get_string(
             $round ? 'placementroundfilename' : 'placementexportfilename',

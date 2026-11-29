@@ -104,20 +104,8 @@ if ($dataformat === 'excel') {
     exit;
 }
 
-// Formats HTML et PDF : les cellules y sont écrites sans échappement par Moodle. Tableurs (CSV,
-// ODS...) : une réponse commençant par « = », « + », « - » ou « @ » serait lue comme une
-// formule ; les versions récentes de Moodle la neutralisent, pas les plus anciennes (4.3).
-$supportshtml = \core\dataformat::get_format_instance($dataformat)->supports_html();
-$coreescapes = method_exists(\core\dataformat::class, 'escape_spreadsheet_formula');
-$escape = function ($value) use ($supportshtml, $coreescapes) {
-    if (!is_string($value)) {
-        return $value;
-    }
-    if ($supportshtml) {
-        return s($value);
-    }
-    return !$coreescapes && preg_match('/^\s*[=+\-@]/', $value) ? "'" . $value : $value;
-};
+// Échappement HTML, ou garde contre les formules des tableurs : voir stage_dataformat_escaper().
+$escape = stage_dataformat_escaper($dataformat);
 \core\dataformat::download_data(
     $filename,
     $dataformat,

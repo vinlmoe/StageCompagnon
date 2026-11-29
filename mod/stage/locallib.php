@@ -1504,6 +1504,31 @@ function stage_get_uploaded_file($field) {
 }
 
 /**
+ * Échappement des cellules d'un export \core\dataformat::download_data().
+ *
+ * Formats HTML et PDF : les cellules y sont écrites sans échappement par Moodle. Tableurs (CSV,
+ * ODS...) : une valeur commençant par « = », « + », « - » ou « @ » serait lue comme une formule ;
+ * les versions récentes de Moodle la neutralisent, pas les plus anciennes (4.3), où elle est
+ * préfixée d'une apostrophe.
+ *
+ * @param string $dataformat Format d'export (csv, excel, html, pdf...).
+ * @return callable Fonction appliquée à chaque cellule ; les valeurs non textuelles sont rendues telles quelles.
+ */
+function stage_dataformat_escaper($dataformat) {
+    $supportshtml = \core\dataformat::get_format_instance($dataformat)->supports_html();
+    $coreescapes = method_exists(\core\dataformat::class, 'escape_spreadsheet_formula');
+    return function ($value) use ($supportshtml, $coreescapes) {
+        if (!is_string($value)) {
+            return $value;
+        }
+        if ($supportshtml) {
+            return s($value);
+        }
+        return !$coreescapes && preg_match('/^\s*[=+\-@]/', $value) ? "'" . $value : $value;
+    };
+}
+
+/**
  * Nom (activité, thématique, gabarit...) prêt pour une sortie qui n'est pas du HTML : courriel en
  * texte brut, PDF, classeur, nom de fichier. format_string() y laisserait ses entités (&amp;,
  * &#039;) en toutes lettres.

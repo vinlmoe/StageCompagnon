@@ -344,6 +344,19 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 10 : l'échappement partagé des exports neutralise les formules des tableurs (sur les
+     * versions de Moodle qui ne le font pas elles-mêmes) et échappe le HTML.
+     */
+    public function test_dataformat_escaper(): void {
+        $csv = stage_dataformat_escaper('csv');
+        $coreescapes = method_exists(\core\dataformat::class, 'escape_spreadsheet_formula');
+        $this->assertSame($coreescapes ? '=SUM(A1)' : "'=SUM(A1)", $csv('=SUM(A1)'));
+        $this->assertSame('Clinique', $csv('Clinique'));
+        $this->assertSame(3, $csv(3));
+        $this->assertSame('&lt;b&gt;', stage_dataformat_escaper('html')('<b>'));
+    }
+
+    /**
      * Point 11 : un étudiant à l'inscription suspendue ne prend pas de place à l'appariement et
      * n'est pas relancé ; les autres listes gardent toutes les inscriptions.
      */
