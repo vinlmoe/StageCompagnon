@@ -175,14 +175,15 @@ class placement_view {
                 $lines[] = get_string('placementofflistdone', 'mod_stage');
                 $actions[get_string('placementviewoffers', 'mod_stage')] = $wishesurl;
             } else if ($state === STAGE_PLACEMENT_OPEN) {
-                $wishcount = count(stage_placement_get_wishes($theme->id, $userid));
+                $userwishes = stage_placement_get_wishes($theme->id, $userid);
+                $wishcount = count($userwishes);
                 $lines[] = !empty($theme->placementdeadline)
                     ? get_string('placementopenuntil', 'mod_stage', userdate($theme->placementdeadline))
                     : get_string('placementopen', 'mod_stage');
                 $lines[] = $wishcount
                     ? get_string('placementwishessaved', 'mod_stage', $wishcount)
                     : get_string('placementnowishes', 'mod_stage');
-                $missing = stage_placement_missing_wishes($theme, $wishcount, count(stage_placement_wishable_offers($theme)));
+                $missing = stage_placement_missing_wishes($theme, $userwishes, stage_placement_wishable_offers($theme));
                 if ($missing) {
                     $lines[] = \html_writer::span(get_string('placementwishesmissing', 'mod_stage', $missing), 'text-danger');
                 }

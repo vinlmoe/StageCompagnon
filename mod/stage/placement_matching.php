@@ -199,10 +199,10 @@ $statelines[] = get_string('placementmatchingsummary', 'mod_stage', (object) [
     'free' => array_sum($remaining),
 ]);
 // Vœux incomplets : organismes ajoutés ou supprimés après leur enregistrement.
-$wishablecount = count(stage_placement_wishable_offers($theme));
+$wishable = stage_placement_wishable_offers($theme);
 $incomplete = 0;
 foreach (array_intersect_key($wishes, $students) as $userid => $userwishes) {
-    if (!isset($assignments[$userid]) && stage_placement_missing_wishes($theme, count($userwishes), $wishablecount)) {
+    if (!isset($assignments[$userid]) && stage_placement_missing_wishes($theme, $userwishes, $wishable)) {
         $incomplete++;
     }
 }

@@ -491,15 +491,22 @@ function stage_placement_wishable_offers(stdClass $theme) {
 
 /**
  * Nombre de vœux qui manquent à un étudiant qui en a enregistré : des organismes ont pu être
- * ajoutés depuis, ou supprimés. 0 si ses vœux sont complets, ou s'il n'en a aucun.
+ * ajoutés depuis, ou supprimés. Seuls comptent les vœux qui portent sur un organisme qu'il peut
+ * encore classer : après la réouverture des vœux, un organisme complet au premier tour n'est plus
+ * proposable, et un vœu qui le désigne ne peut plus rien donner. 0 si ses vœux sont complets, ou
+ * s'il n'en a aucun.
  *
  * @param stdClass $theme
- * @param int $wishcount Vœux enregistrés par l'étudiant.
- * @param int $offercount Organismes qu'il peut classer (voir stage_placement_wishable_offers()).
+ * @param int[] $wishes Organismes classés par l'étudiant (voir stage_placement_get_wishes()).
+ * @param array $wishable Organismes qu'il peut classer (voir stage_placement_wishable_offers()).
  * @return int
  */
-function stage_placement_missing_wishes(stdClass $theme, $wishcount, $offercount) {
-    return $wishcount > 0 ? max(0, stage_placement_required_wishes($theme, $offercount) - (int) $wishcount) : 0;
+function stage_placement_missing_wishes(stdClass $theme, array $wishes, array $wishable) {
+    if (!$wishes) {
+        return 0;
+    }
+    $valid = count(array_intersect(array_unique(array_map('intval', $wishes)), array_map('intval', array_keys($wishable))));
+    return max(0, stage_placement_required_wishes($theme, count($wishable)) - $valid);
 }
 
 /**

@@ -160,7 +160,7 @@ if (!$assignment && $state === STAGE_PLACEMENT_OPEN && $required > 0) {
     if (count($wishable) < count($offers)) {
         echo html_writer::tag('p', get_string('placementcomplementaryround', 'mod_stage'));
     }
-    $missing = stage_placement_missing_wishes($theme, count($wishes), count($wishable));
+    $missing = stage_placement_missing_wishes($theme, $wishes, $wishable);
     if ($missing) {
         echo $OUTPUT->notification(get_string('placementwishesmissing', 'mod_stage', $missing), 'warning');
     }

@@ -237,6 +237,49 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * M4 : après la réouverture des vœux, un étudiant dont tous les vœux portent sur des organismes
+     * complets est compté incomplet, relancé et averti sur sa page ; le second tour le place sur
+     * l'organisme qu'il classe ensuite.
+     */
+    public function test_reopened_campaign_flags_wishes_on_full_offers(): void {
+        global $DB, $PAGE;
+        [$stage, $theme, [$a, $b, $c], [$s1, $s2, $s3]] = $this->placement_fixture(3);
+        foreach ([$s1, $s2, $s3] as $student) {
+            stage_placement_save_wishes($theme, $student->id, [$a->id, $b->id]);
+        }
+        stage_placement_run_matching($theme, [$s1->id, $s2->id, $s3->id]);
+        $this->assertFalse(stage_placement_get_assignment($theme->id, $s3->id));
+
+        // Réouverture (voir theme_edit.php) : C seul est encore proposable.
+        $DB->set_field('stage_theme', 'placementmatchedtime', 0, ['id' => $theme->id]);
+        $theme = $this->reload_theme($theme);
+        $wishable = stage_placement_wishable_offers($theme);
+        $this->assertSame([(int) $c->id], array_keys($wishable));
+        $wishes = stage_placement_get_wishes($theme->id, $s3->id);
+        $this->assertCount(2, $wishes, 'les vœux du premier tour sont toujours enregistrés');
+        $this->assertSame(1, stage_placement_missing_wishes($theme, $wishes, $wishable));
+        $this->assertSame(0, stage_placement_missing_wishes($theme, [(int) $c->id], $wishable));
+
+        // Relance : l'étudiant est visé, les affectés non.
+        $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
+        $sink = $this->redirectEmails();
+        $this->assertSame(1, placement_notifier::reminders($stage, $cm, $theme));
+        $this->assertSame([$s3->email], array_column($sink->get_messages(), 'to'));
+
+        // Encart de sa page « Mes stages ».
+        $PAGE->set_url('/mod/stage/view.php', ['id' => $cm->id]);
+        $this->setUser($s3);
+        $html = \mod_stage\output\placement_view::student_section($stage, $cm, $s3->id);
+        $this->assertStringContainsString(get_string('placementwishesmissing', 'mod_stage', 1), $html);
+
+        // Vœux refaits : le second tour le place sur C, au rang 1 de ses vœux.
+        $this->assertNull(stage_placement_save_wishes($theme, $s3->id, [$c->id]));
+        $result = stage_placement_run_matching($theme);
+        $this->assertEquals([$s3->id => $c->id], $result->assigned);
+        $this->assertEquals(1, stage_placement_get_assignment($theme->id, $s3->id)->wishrank);
+    }
+
+    /**
      * Point 11 : un étudiant à l'inscription suspendue ne prend pas de place à l'appariement et
      * n'est pas relancé ; les autres listes gardent toutes les inscriptions.
      */

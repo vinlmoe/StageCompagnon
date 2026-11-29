@@ -1608,10 +1608,15 @@ final class placement_test extends \advanced_testcase {
         [, $theme, [$a, $b, $c], [$s1]] = $this->fixture(1, ['placementchoices' => 4]);
         // Trois organismes pour quatre vœux demandés : trois suffisent.
         $this->assertNull(stage_placement_save_wishes($theme, $s1->id, [$c->id, $a->id, $b->id]));
-        $this->assertSame(0, stage_placement_missing_wishes($theme, 3, 3));
+        $wishes = stage_placement_get_wishes($theme->id, $s1->id);
+        $this->assertSame(0, stage_placement_missing_wishes($theme, $wishes, stage_placement_wishable_offers($theme)));
         $this->getDataGenerator()->get_plugin_generator('mod_stage')->create_placement_offer($theme, ['name' => 'Clinique D']);
-        $this->assertSame(1, stage_placement_missing_wishes($theme, 3, 4));
-        $this->assertSame(0, stage_placement_missing_wishes($theme, 0, 4), 'sans vœux, rien ne « manque »');
+        $this->assertSame(1, stage_placement_missing_wishes($theme, $wishes, stage_placement_wishable_offers($theme)));
+        $this->assertSame(
+            0,
+            stage_placement_missing_wishes($theme, [], stage_placement_wishable_offers($theme)),
+            'sans vœux, rien ne « manque »'
+        );
 
         $this->assertTrue(stage_placement_delete_offer($theme->id, $a->id));
         $where = ['themeid' => $theme->id, 'userid' => $s1->id];
