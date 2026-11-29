@@ -1249,6 +1249,7 @@ $string['placementmatchagain'] = 'Run a complementary round';
 $string['placementmatchnotify'] = 'Notify students by email (sent within the next few minutes)';
 $string['placementmatchconfirm'] = 'Run the matching? Wishes will be closed and students assigned to organisations.';
 $string['placementmatchingdone'] = 'Matching done: {$a->assigned} student(s) assigned, {$a->unassigned} without assignment.';
+$string['placementmatchingstale'] = 'The matching was not run: another round has been recorded since this page was displayed (double click, or another tab). Check the result below before running a complementary round.';
 $string['placementexport'] = 'Export wishes and assignments';
 $string['placementexportfilename'] = 'assignments_{$a}';
 $string['placementwishes'] = 'Wishes';

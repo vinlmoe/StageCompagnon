@@ -264,6 +264,35 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 13 : un second lancement soumis depuis un état périmé (double clic, autre onglet) est
+     * refusé sous le verrou ; un tour complémentaire lancé en connaissant le dernier tour passe.
+     */
+    public function test_stale_matching_submission_is_refused(): void {
+        global $DB;
+        [, $theme, [$a, $b, $c], [$s1, $s2, $s3]] = $this->placement_fixture(3);
+        stage_placement_save_wishes($theme, $s1->id, [$a->id, $b->id]);
+        stage_placement_save_wishes($theme, $s2->id, [$a->id, $b->id]);
+        $this->assertSame(0, stage_placement_last_round_id($theme->id));
+
+        $first = stage_placement_run_matching($theme, null, false, get_admin()->id, true, 0);
+        $this->assertFalse($first->stale);
+        $this->assertSame($first->roundid, stage_placement_last_round_id($theme->id));
+
+        // Même formulaire envoyé une seconde fois : refusé, sans tour ni courriel supplémentaires.
+        $second = stage_placement_run_matching($theme, null, false, get_admin()->id, true, 0);
+        $this->assertTrue($second->stale);
+        $this->assertTrue($second->skipped);
+        $this->assertSame(1, $DB->count_records('stage_placement_round', ['themeid' => $theme->id]));
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(\mod_stage\task\notify_placement_results::class));
+
+        // Tour complémentaire voulu, depuis la page rechargée.
+        stage_placement_save_wishes($this->reload_theme($theme), $s3->id, [$c->id, $a->id]);
+        $third = stage_placement_run_matching($theme, null, false, get_admin()->id, false, $first->roundid);
+        $this->assertFalse($third->stale);
+        $this->assertSame(2, $DB->count_records('stage_placement_round', ['themeid' => $theme->id]));
+    }
+
+    /**
      * Point 16 : deux enregistrements du détail de convention d'une saisie n'en font qu'une ligne.
      */
     public function test_convention_detail_is_saved_once(): void {

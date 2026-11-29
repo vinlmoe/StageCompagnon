@@ -95,6 +95,10 @@ if ($action === 'verify' && $round) {
 
 if ($action === 'match' && data_submitted()) {
     require_sesskey();
+    // Dernier tour connu de la page qui a envoyé le formulaire, recontrôlé sous le verrou : un double
+    // clic, ou un envoi depuis une page restée ouverte après un autre tour, ne lance pas un second
+    // tour. Un tour complémentaire voulu part de la page rechargée, qui connaît le dernier tour.
+    $lastround = required_param('lastround', PARAM_INT);
     // Les courriels partent au prochain passage du cron, par une tâche mise en file avec le tour :
     // un par étudiant, ils ne tiendraient pas dans le délai de la page pour une promotion entière.
     $result = stage_placement_run_matching(
@@ -102,8 +106,12 @@ if ($action === 'match' && data_submitted()) {
         null,
         false,
         $USER->id,
-        (bool) optional_param('notify', 0, PARAM_BOOL)
+        (bool) optional_param('notify', 0, PARAM_BOOL),
+        $lastround
     );
+    if ($result->stale) {
+        redirect($baseurl, get_string('placementmatchingstale', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
+    }
     redirect(
         $baseurl,
         get_string('placementmatchingdone', 'mod_stage', (object) [
@@ -215,7 +223,7 @@ if ($waiting > 0 && !empty($offers)) {
     echo html_writer::div(
         html_writer::tag('p', get_string('placementmatchexplain', 'mod_stage', $waiting))
         . stage_post_form(
-            new moodle_url($baseurl, ['action' => 'match']),
+            new moodle_url($baseurl, ['action' => 'match', 'lastround' => stage_placement_last_round_id($theme->id)]),
             null,
             get_string('placementmatchconfirm', 'mod_stage'),
             $button

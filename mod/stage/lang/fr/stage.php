@@ -1270,6 +1270,7 @@ $string['placementmatchagain'] = 'Lancer un tour complémentaire';
 $string['placementmatchnotify'] = 'Prévenir les étudiants par courriel (envoi dans les minutes qui suivent)';
 $string['placementmatchconfirm'] = 'Lancer l\'appariement ? Les vœux seront clos et les étudiants affectés aux organismes.';
 $string['placementmatchingdone'] = 'Appariement fait : {$a->assigned} étudiant(s) affecté(s), {$a->unassigned} sans affectation.';
+$string['placementmatchingstale'] = 'L\'appariement n\'a pas été lancé : un autre tour a été enregistré depuis l\'affichage de cette page (double clic, ou autre onglet). Vérifiez le résultat ci-dessous avant de lancer un tour complémentaire.';
 $string['placementexport'] = 'Exporter les vœux et les affectations';
 $string['placementexportfilename'] = 'affectations_{$a}';
 $string['placementwishes'] = 'Vœux';

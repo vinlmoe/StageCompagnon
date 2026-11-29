@@ -877,24 +877,34 @@ function stage_placement_users_with_entry(stdClass $theme) {
  * @param bool $notify Annoncer le résultat aux étudiants : la tâche ponctuelle
  *        notify_placement_results est mise en file dans la transaction du tour. L'annonce ne peut
  *        ainsi ni manquer à un tour enregistré, ni partir pour un tour annulé.
- * @return stdClass {assigned: userid => offerid, unassigned: userid[], skipped: bool, roundid: int}
+ * @param int|null $expectedround Dernier tour connu de qui lance l'appariement (0 : aucun), ou null
+ *        pour ne pas le contrôler. Recontrôlé sous le verrou : un formulaire soumis deux fois, ou
+ *        depuis une page périmée, ne lance pas un second tour à l'insu de la DEVE.
+ * @return stdClass {assigned: userid => offerid, unassigned: userid[], skipped: bool, roundid: int,
+ *         stale: bool (vrai si le tour a été refusé parce que $expectedround n'est plus le dernier)}
  */
 function stage_placement_run_matching(
     stdClass $theme,
     ?array $order = null,
     $onlyifdue = false,
     $runby = null,
-    $notify = false
+    $notify = false,
+    $expectedround = null
 ) {
     global $DB;
 
-    $result = (object) ['assigned' => [], 'unassigned' => [], 'skipped' => false, 'roundid' => 0];
+    $result = (object) ['assigned' => [], 'unassigned' => [], 'skipped' => false, 'roundid' => 0, 'stale' => false];
     $lock = stage_get_activity_lock($theme->stageid);
     try {
         // Relue sous le verrou : la thématique reçue peut dater de plusieurs minutes.
         $theme = $DB->get_record('stage_theme', ['id' => $theme->id], '*', MUST_EXIST);
         if ($onlyifdue && stage_placement_state($theme) !== STAGE_PLACEMENT_CLOSED) {
             $result->skipped = true;
+            return $result;
+        }
+        if ($expectedround !== null && stage_placement_last_round_id($theme->id) !== (int) $expectedround) {
+            $result->skipped = true;
+            $result->stale = true;
             return $result;
         }
         $offers = stage_placement_get_offers($theme->id);
@@ -1009,6 +1019,18 @@ function stage_placement_replay_round($roundid) {
         }
     }
     return (object) ['identical' => !$differences, 'differences' => $differences];
+}
+
+/**
+ * Identifiant du dernier tour d'appariement d'une thématique.
+ *
+ * @param int $themeid
+ * @return int 0 si aucun tour n'a eu lieu.
+ */
+function stage_placement_last_round_id($themeid) {
+    global $DB;
+
+    return (int) $DB->get_field_sql('SELECT MAX(id) FROM {stage_placement_round} WHERE themeid = ?', [$themeid]);
 }
 
 /**
