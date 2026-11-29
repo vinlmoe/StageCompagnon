@@ -131,6 +131,7 @@ $string['importcsv_help'] = "Importez un fichier CSV (enregistré depuis Excel v
 $string['importresult'] = '{$a} stage(s) importé(s) avec succès.';
 $string['importerrorupload'] = "Le fichier n'a pas pu être téléversé. Vérifiez sa taille et réessayez.";
 $string['importerrorunknownemail'] = 'Ligne {$a->line} : aucun étudiant inscrit avec l\'adresse "{$a->email}".';
+$string['importerrorsharedemail'] = 'Ligne {$a->line} : plusieurs comptes ont l\'adresse "{$a->email}" ; la ligne n\'est pas importée.';
 $string['importerrormissing'] = 'Ligne {$a} : courriel de l\'étudiant ou thématique manquant, ligne ignorée.';
 $string['importerrormissingstudent'] = 'Ligne {$a} : courriel de l\'étudiant manquant, ligne ignorée.';
 $string['importerrorduration'] = 'Ligne {$a->line} : la durée « {$a->value} » n\'est pas un nombre entier de jours, ligne ignorée.';

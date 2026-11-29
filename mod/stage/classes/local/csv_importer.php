@@ -40,11 +40,7 @@ class csv_importer {
         require_once($CFG->libdir . '/csvlib.class.php');
         require_once($CFG->dirroot . '/mod/stage/locallib.php');
         $themes = stage_get_themes($stage->id, true);
-        $students = stage_get_enrolled_students($context);
-        $studentsbyemail = [];
-        foreach ($students as $student) {
-            $studentsbyemail[core_text::strtolower($student->email)] = $student;
-        }
+        $studentsbyemail = self::index_by_email(stage_get_enrolled_students($context));
         $themesbyname = [];
         foreach ($themes as $theme) {
             $themesbyname[core_text::strtolower(trim($theme->name))] = $theme;
@@ -97,13 +93,18 @@ class csv_importer {
                     continue;
                 }
 
-                $student = $studentsbyemail[core_text::strtolower($email)] ?? null;
-                if (!$student) {
-                    $results->errors[] = get_string('importerrorunknownemail', 'mod_stage', (object) [
-                        'line' => $linenum, 'email' => $email,
-                    ]);
+                // Une adresse portée par plusieurs comptes ne désigne personne : la ligne est refusée
+                // plutôt que d'être attribuée au dernier compte lu.
+                $matches = $studentsbyemail[core_text::strtolower($email)] ?? [];
+                if (count($matches) !== 1) {
+                    $results->errors[] = get_string(
+                        $matches ? 'importerrorsharedemail' : 'importerrorunknownemail',
+                        'mod_stage',
+                        (object) ['line' => $linenum, 'email' => $email]
+                    );
                     continue;
                 }
+                $student = reset($matches);
 
                 $theme = $themesbyname[core_text::strtolower($themename)] ?? null;
                 if (!$theme) {
@@ -211,16 +212,8 @@ class csv_importer {
         global $CFG, $DB;
         require_once($CFG->libdir . '/csvlib.class.php');
         require_once($CFG->dirroot . '/mod/stage/locallib.php');
-        $students = stage_get_enrolled_students($context);
-        $studentsbyemail = [];
-        foreach ($students as $student) {
-            $studentsbyemail[core_text::strtolower($student->email)] = $student;
-        }
-        $teachers = stage_get_potential_teachers($context);
-        $teachersbyemail = [];
-        foreach ($teachers as $teacher) {
-            $teachersbyemail[core_text::strtolower($teacher->email)] = $teacher;
-        }
+        $studentsbyemail = self::index_by_email(stage_get_enrolled_students($context));
+        $teachersbyemail = self::index_by_email(stage_get_potential_teachers($context));
 
         $results = null;
         $uploaderror = null;
@@ -254,13 +247,16 @@ class csv_importer {
                         continue;
                     }
 
-                    $student = $studentsbyemail[core_text::strtolower($studentemail)] ?? null;
-                    if (!$student) {
-                        $results->errors[] = get_string('importerrorunknownemail', 'mod_stage', (object) [
-                            'line' => $linenum, 'email' => $studentemail,
-                        ]);
+                    $matches = $studentsbyemail[core_text::strtolower($studentemail)] ?? [];
+                    if (count($matches) !== 1) {
+                        $results->errors[] = get_string(
+                            $matches ? 'importerrorsharedemail' : 'importerrorunknownemail',
+                            'mod_stage',
+                            (object) ['line' => $linenum, 'email' => $studentemail]
+                        );
                         continue;
                     }
+                    $student = reset($matches);
 
                     $teacherids = [];
                     $invalid = false;
@@ -268,15 +264,17 @@ class csv_importer {
                         if ($teacheremail === '') {
                             continue;
                         }
-                        $teacher = $teachersbyemail[core_text::strtolower($teacheremail)] ?? null;
-                        if (!$teacher) {
-                            $results->errors[] = get_string('importerrorunknownteacher', 'mod_stage', (object) [
-                                'line' => $linenum, 'email' => $teacheremail,
-                            ]);
+                        $matches = $teachersbyemail[core_text::strtolower($teacheremail)] ?? [];
+                        if (count($matches) !== 1) {
+                            $results->errors[] = get_string(
+                                $matches ? 'importerrorsharedemail' : 'importerrorunknownteacher',
+                                'mod_stage',
+                                (object) ['line' => $linenum, 'email' => $teacheremail]
+                            );
                             $invalid = true;
                             continue;
                         }
-                        $teacherids[] = $teacher->id;
+                        $teacherids[] = reset($matches)->id;
                     }
                     // Une ligne dont un référent n'est pas reconnu (faute de frappe, enseignant non
                     // inscrit) n'est pas appliquée : l'appliquer à moitié retirerait à l'étudiant le
@@ -919,6 +917,21 @@ class csv_importer {
         $lines = array_values(array_unique(array_map('intval', $lines)));
         sort($lines);
         return $lines;
+    }
+
+    /**
+     * Comptes indexés par adresse de courriel (en minuscules). Une adresse peut désigner plusieurs
+     * comptes si le site autorise les doublons : les importateurs refusent alors la ligne.
+     *
+     * @param array $users id => enregistrement user
+     * @return array Adresse => [id => enregistrement]
+     */
+    private static function index_by_email(array $users): array {
+        $byemail = [];
+        foreach ($users as $user) {
+            $byemail[core_text::strtolower(trim((string) $user->email))][$user->id] = $user;
+        }
+        return $byemail;
     }
 
     /**

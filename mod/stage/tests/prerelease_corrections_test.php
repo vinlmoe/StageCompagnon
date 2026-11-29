@@ -497,4 +497,38 @@ final class prerelease_corrections_test extends \advanced_testcase {
         $this->assertSame('2 rue B', $detail->studentaddress);
         $this->assertSame('complementaire', $detail->stagetype);
     }
+
+    /**
+     * Point 17 : une adresse portée par plusieurs comptes ne désigne personne, à l'import des stages
+     * comme à celui des référents ; la ligne est en erreur.
+     */
+    public function test_csv_imports_refuse_shared_addresses(): void {
+        global $CFG;
+        [$stage, $context, $student, $teacher, , , $course] = $this->fixture();
+        $CFG->allowaccountssameemail = 1;
+        $twin = $this->getDataGenerator()->create_user(['email' => 'student@example.com']);
+        $this->getDataGenerator()->enrol_user($twin->id, $course->id, 'student');
+
+        $result = csv_importer::entries($stage, $context, "email;theme;structure;datestart;dateend;duration\n"
+            . "student@example.com;Clinique;Clinique du Lac;2026-03-01;2026-03-05;5\n");
+        $this->assertSame(0, $result['results']->created);
+        $this->assertSame(
+            [get_string('importerrorsharedemail', 'mod_stage', (object) ['line' => 2, 'email' => 'student@example.com'])],
+            $result['results']->errors
+        );
+
+        $other = $this->getDataGenerator()->create_user(['email' => 'other@example.com']);
+        $this->getDataGenerator()->enrol_user($other->id, $course->id, 'student');
+        $teachertwin = $this->getDataGenerator()->create_user(['email' => 'teacher@example.com']);
+        $this->getDataGenerator()->enrol_user($teachertwin->id, $course->id, 'editingteacher');
+        $result = csv_importer::teachers($stage, $context, "studentemail;teacher1email;teacher2email\n"
+            . "student@example.com;;\n"
+            . "other@example.com;teacher@example.com;\n");
+        $this->assertSame(0, $result['results']->assigned);
+        $this->assertCount(2, $result['results']->errors);
+        $this->assertStringContainsString('student@example.com', $result['results']->errors[0]);
+        $this->assertStringContainsString('teacher@example.com', $result['results']->errors[1]);
+        $this->assertArrayHasKey($teacher->id, stage_get_student_teachers($stage->id, $student->id), 'attribution conservée');
+        $this->assertEmpty(stage_get_student_teachers($stage->id, $other->id));
+    }
 }

@@ -129,6 +129,7 @@ $string['importcsv_help'] = 'Import a CSV file (saved from Excel via "Save As > 
 $string['importresult'] = '{$a} internship(s) successfully imported.';
 $string['importerrorupload'] = 'The file could not be uploaded. Check its size and try again.';
 $string['importerrorunknownemail'] = 'Line {$a->line}: no enrolled student with email "{$a->email}".';
+$string['importerrorsharedemail'] = 'Line {$a->line}: several accounts have the address "{$a->email}"; the line is not imported.';
 $string['importerrormissing'] = 'Line {$a}: student email or theme missing, line ignored.';
 $string['importerrormissingstudent'] = 'Line {$a}: student email missing, line ignored.';
 $string['importerrorduration'] = 'Line {$a->line}: duration "{$a->value}" is not a whole number of days, line ignored.';
