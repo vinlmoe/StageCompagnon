@@ -95,12 +95,15 @@ if ($action === 'verify' && $round) {
 
 if ($action === 'match' && data_submitted()) {
     require_sesskey();
-    $result = stage_placement_run_matching($theme, null, false, $USER->id);
-    if (optional_param('notify', 0, PARAM_BOOL)) {
-        // Les courriels partent au prochain passage du cron : un par étudiant, ils ne tiendraient
-        // pas dans le délai de la page pour une promotion entière.
-        \mod_stage\task\notify_placement_results::queue((int) $theme->id, $result);
-    }
+    // Les courriels partent au prochain passage du cron, par une tâche mise en file avec le tour :
+    // un par étudiant, ils ne tiendraient pas dans le délai de la page pour une promotion entière.
+    $result = stage_placement_run_matching(
+        $theme,
+        null,
+        false,
+        $USER->id,
+        (bool) optional_param('notify', 0, PARAM_BOOL)
+    );
     redirect(
         $baseurl,
         get_string('placementmatchingdone', 'mod_stage', (object) [

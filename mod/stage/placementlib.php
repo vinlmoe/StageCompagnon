@@ -874,9 +874,18 @@ function stage_placement_users_with_entry(stdClass $theme) {
  *        de le faire, la thématique propose toujours des organismes, que ses vœux sont clos et
  *        qu'elle n'a pas déjà été appariée. La DEVE peut avoir repoussé la date entre-temps.
  * @param int|null $runby Membre de la DEVE qui lance le tour (null : tâche planifiée).
+ * @param bool $notify Annoncer le résultat aux étudiants : la tâche ponctuelle
+ *        notify_placement_results est mise en file dans la transaction du tour. L'annonce ne peut
+ *        ainsi ni manquer à un tour enregistré, ni partir pour un tour annulé.
  * @return stdClass {assigned: userid => offerid, unassigned: userid[], skipped: bool, roundid: int}
  */
-function stage_placement_run_matching(stdClass $theme, ?array $order = null, $onlyifdue = false, $runby = null) {
+function stage_placement_run_matching(
+    stdClass $theme,
+    ?array $order = null,
+    $onlyifdue = false,
+    $runby = null,
+    $notify = false
+) {
     global $DB;
 
     $result = (object) ['assigned' => [], 'unassigned' => [], 'skipped' => false, 'roundid' => 0];
@@ -954,6 +963,9 @@ function stage_placement_run_matching(stdClass $theme, ?array $order = null, $on
         $DB->insert_records('stage_placement_assign', $assignrows);
         if (empty($theme->placementmatchedtime)) {
             $DB->set_field('stage_theme', 'placementmatchedtime', $now, ['id' => $theme->id]);
+        }
+        if ($notify) {
+            \mod_stage\task\notify_placement_results::queue((int) $theme->id, $result);
         }
         $transaction->allow_commit();
         $result->roundid = (int) $roundid;

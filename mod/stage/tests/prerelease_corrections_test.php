@@ -200,6 +200,43 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * M3 : l'annonce d'un appariement est mise en file avec le tour, dans la même transaction ; un
+     * tour annulé n'en laisse aucune.
+     */
+    public function test_matching_queues_its_announcement_in_the_same_transaction(): void {
+        global $DB;
+        // Une vraie annulation de transaction : sans cela, celle du test l'englobe et l'annulation
+        // n'est que différée à la fin du test.
+        $this->preventResetByRollback();
+        [, $theme, [$a, $b], [$s1, $s2]] = $this->placement_fixture(2);
+        stage_placement_save_wishes($theme, $s1->id, [$a->id, $b->id]);
+        stage_placement_save_wishes($theme, $s2->id, [$a->id, $b->id]);
+        $class = \mod_stage\task\notify_placement_results::class;
+
+        // Transaction englobante annulée : ni tour, ni annonce.
+        $transaction = $DB->start_delegated_transaction();
+        stage_placement_run_matching($theme, [$s1->id, $s2->id], false, null, true);
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks($class));
+        try {
+            $transaction->rollback(new \moodle_exception('test'));
+        } catch (\moodle_exception $e) {
+            $this->assertSame('test', $e->errorcode);
+        }
+        $this->assertSame(0, $DB->count_records('stage_placement_round', ['themeid' => $theme->id]));
+        $this->assertCount(0, \core\task\manager::get_adhoc_tasks($class));
+
+        // Tour validé : l'annonce part par le cron, à chacun.
+        stage_placement_run_matching($theme, [$s1->id, $s2->id], false, null, true);
+        $tasks = \core\task\manager::get_adhoc_tasks($class);
+        $this->assertCount(1, $tasks);
+        $sink = $this->redirectEmails();
+        ob_start();
+        reset($tasks)->execute();
+        ob_end_clean();
+        $this->assertSame(2, $sink->count());
+    }
+
+    /**
      * Point 12 : la trace d'un tour garde tous les vœux, même au-delà de 255 caractères, et la
      * vérification du tour le retrouve à l'identique.
      */

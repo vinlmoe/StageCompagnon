@@ -598,7 +598,8 @@ final class placement_test extends \advanced_testcase {
 
     /**
      * La tâche planifiée apparie les thématiques dont les vœux sont clos, une seule fois, et
-     * annonce le résultat à chaque étudiant qui avait des vœux.
+     * annonce le résultat à chaque étudiant qui avait des vœux, par la tâche ponctuelle mise en
+     * file avec le tour.
      */
     public function test_task_matches_closed_themes_and_notifies(): void {
         global $DB;
@@ -617,6 +618,9 @@ final class placement_test extends \advanced_testcase {
         $DB->set_field('stage_theme', 'placementdeadline', time() - 60, ['id' => $theme->id]);
         $task->execute();
         $this->assertSame(2, $DB->count_records('stage_placement_assign', ['themeid' => $theme->id]));
+        $this->assertSame(0, $sink->count(), 'les courriels partent par la tâche ponctuelle');
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(\mod_stage\task\notify_placement_results::class));
+        $this->runAdhocTasks(\mod_stage\task\notify_placement_results::class);
         $this->assertSame(3, $sink->count());
         $bodies = implode("\n", array_map(fn($message) => quoted_printable_decode($message->body), $sink->get_messages()));
         $this->assertStringContainsString('Clinique A', $bodies);
