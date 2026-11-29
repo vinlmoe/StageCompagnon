@@ -1161,10 +1161,13 @@ function stage_get_student_progress($stageid, $userid) {
  * Retourne les étudiants inscrits au cours (rôle student) dans le contexte du module.
  *
  * @param context $context
+ * @param bool $onlyactive Ne retenir que les inscriptions actives (ni suspendues, ni hors de leurs
+ *        dates) : l'appariement des organismes proposés, qui ne doit pas donner de place à un
+ *        étudiant suspendu. Les listes de suivi gardent par défaut toutes les inscriptions.
  * @return array
  */
-function stage_get_enrolled_students(context $context) {
-    return get_enrolled_users($context, 'mod/stage:submit', 0, 'u.*', 'u.lastname, u.firstname');
+function stage_get_enrolled_students(context $context, $onlyactive = false) {
+    return get_enrolled_users($context, 'mod/stage:submit', 0, 'u.*', 'u.lastname, u.firstname', 0, 0, $onlyactive);
 }
 
 /**

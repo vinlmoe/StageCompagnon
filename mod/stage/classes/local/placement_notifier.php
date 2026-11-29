@@ -95,7 +95,8 @@ class placement_notifier {
         if (!$offercount) {
             return 0;
         }
-        $students = get_enrolled_users(\context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id');
+        // Inscriptions actives seulement, comme l'appariement : un étudiant suspendu n'est pas relancé.
+        $students = get_enrolled_users(\context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id', null, 0, 0, true);
         $wishes = stage_placement_get_all_wishes($theme->id);
         $skip = stage_placement_get_assignments($theme->id) + stage_placement_users_with_entry($theme);
         $targets = [];

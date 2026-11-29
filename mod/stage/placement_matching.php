@@ -55,7 +55,9 @@ $PAGE->set_title(format_string($stage->name) . ' - ' . get_string('placementmatc
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 
-$students = stage_get_enrolled_students($context);
+// Inscriptions actives seulement, comme l'appariement lui-même (stage_placement_run_matching()) :
+// un étudiant suspendu n'y passe pas, et n'est donc ni compté ni affecté ici.
+$students = stage_get_enrolled_students($context, true);
 
 // Tour d'appariement désigné : il doit appartenir à la thématique.
 $round = $roundid ? $DB->get_record('stage_placement_round', ['id' => $roundid, 'themeid' => $theme->id], '*', MUST_EXIST) : null;

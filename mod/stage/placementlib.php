@@ -860,7 +860,7 @@ function stage_placement_users_with_entry(stdClass $theme) {
  * Apparie les étudiants aux organismes proposés d'une thématique, selon sa règle (voir
  * \mod_stage\local\placement_matcher).
  *
- * Seuls passent les étudiants inscrits qui ont des vœux, pas encore d'affectation, et pas déjà de
+ * Seuls passent les étudiants à l'inscription active qui ont des vœux, pas encore d'affectation, et pas déjà de
  * stage en cours sur la thématique. Rejouer l'appariement ne défait rien : c'est un tour
  * complémentaire sur les places restantes.
  *
@@ -915,7 +915,9 @@ function stage_placement_run_matching(
 
         $cm = get_coursemodule_from_instance('stage', $theme->stageid, 0, false, IGNORE_MISSING);
         if ($cm) {
-            $enrolled = get_enrolled_users(context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id');
+            // Inscriptions actives seulement : un étudiant suspendu après avoir classé ses vœux ne
+            // prend pas de place.
+            $enrolled = get_enrolled_users(context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id', null, 0, 0, true);
             $wishes = array_intersect_key($wishes, $enrolled);
         }
 

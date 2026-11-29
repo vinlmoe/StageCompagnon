@@ -237,6 +237,35 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 11 : un étudiant à l'inscription suspendue ne prend pas de place à l'appariement et
+     * n'est pas relancé ; les autres listes gardent toutes les inscriptions.
+     */
+    public function test_suspended_enrolment_is_left_out_of_matching_and_reminders(): void {
+        global $DB;
+        [$stage, $theme, [$a, $b], [$s1], $course] = $this->placement_fixture(1);
+        $suspended = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($suspended->id, $course->id, 'student', 'manual', 0, 0, ENROL_USER_SUSPENDED);
+        $lazy = $this->getDataGenerator()->create_user();
+        $this->getDataGenerator()->enrol_user($lazy->id, $course->id, 'student', 'manual', 0, 0, ENROL_USER_SUSPENDED);
+        stage_placement_save_wishes($theme, $suspended->id, [$a->id, $b->id]);
+        stage_placement_save_wishes($theme, $s1->id, [$a->id, $b->id]);
+
+        $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
+        $context = \context_module::instance($cm->id);
+        $this->assertArrayHasKey($suspended->id, stage_get_enrolled_students($context));
+        $this->assertArrayNotHasKey($suspended->id, stage_get_enrolled_students($context, true));
+
+        $sink = $this->redirectEmails();
+        $this->assertSame(0, placement_notifier::reminders($stage, $cm, $theme), 'ni le suspendu sans vœux, ni les autres');
+        $sink->close();
+
+        $result = stage_placement_run_matching($theme, [$suspended->id, $s1->id]);
+        $this->assertEquals([$s1->id => $a->id], $result->assigned);
+        $this->assertSame([], $result->unassigned);
+        $this->assertFalse($DB->record_exists('stage_placement_draw', ['userid' => $suspended->id]));
+    }
+
+    /**
      * Point 12 : la trace d'un tour garde tous les vœux, même au-delà de 255 caractères, et la
      * vérification du tour le retrouve à l'identique.
      */
