@@ -2464,15 +2464,18 @@ function stage_apply_deve_validation(stdClass $entry, $deveuserid, $retaineddura
  * Validation DEVE en masse (deve.php) : valide les saisies cochées de l'activité.
  *
  * Un stage annulé ou non validé (par l'enseignant ou la DEVE) n'est pas validable en masse : il
- * doit d'abord être réinitialisé, ou validé un par un après examen. Un stage annulé entre
- * l'affichage de la liste et sa soumission est donc écarté plutôt que de faire échouer toute la
- * validation. Comme en validation unitaire, les jours effectivement cochés priment sur la durée
+ * doit d'abord être réinitialisé, ou validé un par un après examen. Un stage déjà validé par la
+ * DEVE est laissé tel quel : sa durée retenue, son commentaire, l'auteur et la date de sa
+ * validation ne sont pas réécrits, même coché dans une liste restée ouverte dans un autre onglet.
+ * Un stage annulé ou validé entre l'affichage de la liste et sa soumission est donc écarté plutôt
+ * que de faire échouer toute la validation : chaque ligne est verrouillée avant d'en relire le
+ * statut. Comme en validation unitaire, les jours effectivement cochés priment sur la durée
  * déclarée.
  *
  * @param stdClass $stage
  * @param int[] $entryids Saisies cochées ; celles d'une autre activité sont ignorées.
  * @param int $deveuserid
- * @return int Nombre de saisies validées.
+ * @return int Nombre de saisies validées par cet appel (les stages déjà validés n'y comptent pas).
  */
 function stage_bulk_validate_entries(stdClass $stage, array $entryids, $deveuserid) {
     global $DB;
@@ -2480,8 +2483,17 @@ function stage_bulk_validate_entries(stdClass $stage, array $entryids, $deveuser
     $transaction = $DB->start_delegated_transaction();
     $validated = 0;
     foreach (array_unique(array_map('intval', $entryids)) as $entryid) {
-        $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]);
-        if (!$entry || (int) $entry->status < STAGE_STATUS_ENREGISTRE) {
+        // Ligne verrouillée jusqu'à la fin de la transaction : une validation unitaire simultanée
+        // ne peut pas passer entre la lecture du statut et l'écriture.
+        $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]) ?: null;
+        if ($entry) {
+            stage_lock_entry_row($entry->id);
+            $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]);
+        }
+        if (
+            !$entry || (int) $entry->status < STAGE_STATUS_ENREGISTRE
+                || (int) $entry->status === STAGE_STATUS_VALIDE_DEVE
+        ) {
             continue;
         }
         $workdays = count(stage_get_entry_workdays($entry->id));

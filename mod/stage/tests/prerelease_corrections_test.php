@@ -175,6 +175,31 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * M2 : la validation groupée laisse intact un stage déjà validé un par un (durée retenue,
+     * commentaire, auteur, date) et ne le compte pas.
+     */
+    public function test_bulk_validation_skips_already_validated_entries(): void {
+        global $DB;
+        [$stage, , $student, $teacher, $theme, $generator] = $this->fixture();
+        $validated = $generator->create_entry($stage, $student->id, $theme, ['declaredduration' => 10]);
+        $open = $generator->create_entry($stage, $student->id, $theme, [
+            'declaredduration' => 5, 'datestart' => make_timestamp(2026, 5, 1), 'dateend' => make_timestamp(2026, 5, 7),
+        ]);
+        stage_apply_deve_validation($validated, $teacher->id, 8, 'Deux jours non retenus');
+        $DB->set_field('stage_entry', 'devetime', 1000, ['id' => $validated->id]);
+
+        $count = stage_bulk_validate_entries($stage, [$validated->id, $open->id], get_admin()->id);
+
+        $this->assertSame(1, $count);
+        $kept = $DB->get_record('stage_entry', ['id' => $validated->id], '*', MUST_EXIST);
+        $this->assertEquals(8, $kept->retainedduration);
+        $this->assertEquals('Deux jours non retenus', $kept->devecomment);
+        $this->assertEquals($teacher->id, $kept->deveuserid);
+        $this->assertEquals(1000, $kept->devetime);
+        $this->assertEquals(STAGE_STATUS_VALIDE_DEVE, $DB->get_field('stage_entry', 'status', ['id' => $open->id]));
+    }
+
+    /**
      * Point 12 : la trace d'un tour garde tous les vœux, même au-delà de 255 caractères, et la
      * vérification du tour le retrouve à l'identique.
      */
