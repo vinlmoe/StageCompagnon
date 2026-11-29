@@ -7,3 +7,6 @@
 *.log
 *.out
 *.toc
+
+# Fichiers compilés de Python (scripts des audits).
+__pycache__/
