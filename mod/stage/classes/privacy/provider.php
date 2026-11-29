@@ -52,8 +52,10 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  *   stage) ;
  * - **le personnel** (enseignant référent, responsable de thématique, DEVE), simplement *cité*
  *   dans la saisie d'un étudiant : sa suppression ne doit pas emporter le stage de l'étudiant,
- *   qui ne lui appartient pas. Ses références sont donc dissociées et les textes dont il est
- *   l'auteur effacés, la saisie de l'étudiant restant intacte.
+ *   qui ne lui appartient pas. Seules les références à son compte sont dissociées : son
+ *   appréciation, ses commentaires, les dates de validation et de signature, les motifs de refus
+ *   et d'annulation et ses réponses au questionnaire de l'enseignant font partie du dossier de
+ *   l'étudiant et y restent, sans plus désigner son compte.
  */
 class provider implements
     \core_privacy\local\metadata\provider,
@@ -891,43 +893,20 @@ class provider implements
         );
 
         // 2. En tant que personnel cité dans le stage d'un autre étudiant : le stage appartient à
-        // cet étudiant et doit survivre, seules les références à l'utilisateur supprimé sautent.
-        // Les colonnes concernées sont toutes nullable, la dissociation est donc propre.
+        // cet étudiant et doit survivre, seule la référence au compte supprimé saute. Appréciation,
+        // commentaires, dates de validation et de signature, motifs de refus et d'annulation, et
+        // réponses au questionnaire de l'enseignant restent au dossier de l'étudiant : les effacer
+        // retirerait une partie de son parcours (un stage « validé par la DEVE » sans date ni
+        // évaluation). Les colonnes de référence sont toutes nullable, la dissociation est propre.
         $staffcolumns = [
-            'teacherid' => ['teachereval', 'teachertime'],
-            'deveuserid' => ['devecomment', 'devetime'],
-            'conventionteachervalidatedby' => ['conventionteachervalidatetime'],
-            'conventionthemevalidatedby' => ['conventionthemevalidatetime'],
-            'conventioneditedby' => ['conventionedittime'],
-            'conventionsignedby' => ['conventionsigntime'],
-            'conventionrejectedby' => ['conventionrejectcomment', 'conventionrejecttime'],
-            'cancelledby' => ['cancelcomment', 'canceltime'],
+            'teacherid', 'deveuserid', 'conventionteachervalidatedby', 'conventionthemevalidatedby',
+            'conventioneditedby', 'conventionsignedby', 'conventionrejectedby', 'cancelledby',
         ];
-        foreach ($staffcolumns as $column => $authored) {
-            $affected = $DB->get_fieldset_select(
-                'stage_entry',
-                'id',
-                "stageid = :stageid AND $column $usersql",
-                $params
+        foreach ($staffcolumns as $column) {
+            $DB->execute(
+                "UPDATE {stage_entry} SET $column = NULL, timemodified = :now WHERE stageid = :stageid AND $column $usersql",
+                array_merge($params, ['now' => time()])
             );
-            foreach ($affected as $entryid) {
-                $update = (object) ['id' => $entryid, $column => null, 'timemodified' => time()];
-                // Les textes rédigés par cette personne partent avec la référence : les conserver
-                // sous une référence vide reviendrait à garder son appréciation nominative.
-                foreach ($authored as $field) {
-                    $update->$field = null;
-                }
-                $DB->update_record('stage_entry', $update);
-                // Même chose pour son évaluation par questionnaire : les réponses aux questions de
-                // l'enseignant sont les siennes, au même titre que son appréciation libre.
-                if ($column === 'teacherid') {
-                    $DB->delete_records_select(
-                        'stage_answer',
-                        "entryid = :entryid AND questionid IN (SELECT id FROM {stage_question} WHERE evaltype = :evaltype)",
-                        ['entryid' => $entryid, 'evaltype' => 'teacher']
-                    );
-                }
-            }
         }
 
         // Référent nommé dans le détail de convention : même raisonnement.

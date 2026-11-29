@@ -531,4 +531,40 @@ final class prerelease_corrections_test extends \advanced_testcase {
         $this->assertArrayHasKey($teacher->id, stage_get_student_teachers($stage->id, $student->id), 'attribution conservée');
         $this->assertEmpty(stage_get_student_teachers($stage->id, $other->id));
     }
+
+    /**
+     * M5 (décision de l'auteur) : effacer les données d'un membre de la DEVE le dissocie des stages
+     * d'autrui sans rien retirer du dossier de l'étudiant (commentaire, date de validation, motif
+     * d'annulation, date de signature).
+     */
+    public function test_privacy_staff_deletion_only_dissociates(): void {
+        global $DB;
+        [$stage, $context, $student, , $theme, $generator] = $this->fixture();
+        $deve = $this->getDataGenerator()->create_user();
+        $validated = $generator->create_entry($stage, $student->id, $theme);
+        stage_apply_deve_validation($validated, $deve->id, 0, 'Validé après examen');
+        $DB->update_record('stage_entry', (object) [
+            'id' => $validated->id, 'conventionsignedby' => $deve->id, 'conventionsigntime' => 1234,
+        ]);
+        $cancelled = $generator->create_entry($stage, $student->id, $theme, [
+            'datestart' => make_timestamp(2026, 9, 1), 'dateend' => make_timestamp(2026, 9, 5),
+        ]);
+        stage_cancel_entry($cancelled, $deve->id, 'Abandon');
+
+        privacy\provider::delete_data_for_user(
+            new \core_privacy\local\request\approved_contextlist($deve, 'mod_stage', [$context->id])
+        );
+
+        $entry = $DB->get_record('stage_entry', ['id' => $validated->id], '*', MUST_EXIST);
+        $this->assertNull($entry->deveuserid);
+        $this->assertNull($entry->conventionsignedby);
+        $this->assertEquals(STAGE_STATUS_VALIDE_DEVE, $entry->status);
+        $this->assertSame('Validé après examen', $entry->devecomment);
+        $this->assertNotEmpty($entry->devetime);
+        $this->assertEquals(1234, $entry->conventionsigntime);
+        $entry = $DB->get_record('stage_entry', ['id' => $cancelled->id], '*', MUST_EXIST);
+        $this->assertNull($entry->cancelledby);
+        $this->assertSame('Abandon', $entry->cancelcomment);
+        $this->assertNotEmpty($entry->canceltime);
+    }
 }

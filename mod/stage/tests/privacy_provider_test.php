@@ -120,8 +120,8 @@ final class privacy_provider_test extends \advanced_testcase {
 
     /**
      * Supprimer l'enseignant référent ne doit pas emporter le stage de l'étudiant, qui ne lui
-     * appartient pas : la saisie survit, dissociée de lui, et l'appréciation qu'il avait rédigée
-     * disparaît avec la référence.
+     * appartient pas : la saisie survit, dissociée de son compte. L'appréciation qu'il avait
+     * rédigée et sa date restent au dossier de l'étudiant.
      */
     public function test_delete_teacher_keeps_the_student_internship(): void {
         global $DB;
@@ -135,7 +135,8 @@ final class privacy_provider_test extends \advanced_testcase {
         $this->assertEquals($student->id, (int) $reloaded->userid);
         $this->assertEquals('Auto-évaluation', $reloaded->studentselfeval);
         $this->assertNull($reloaded->teacherid);
-        $this->assertNull($reloaded->teachereval);
+        $this->assertEquals('Appréciation du référent', $reloaded->teachereval);
+        $this->assertNotEmpty($reloaded->teachertime);
 
         $detail = $DB->get_record('stage_convention_detail', ['entryid' => $entry->id]);
         $this->assertNotFalse($detail);
