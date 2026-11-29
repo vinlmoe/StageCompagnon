@@ -249,6 +249,10 @@ changements. À tenir à jour à chaque modification de `version.php`.
     et StageVet sur une autre thématique, export global). Un stage annulé n'est jamais rouvert.
   - Guides de l'étudiant et de paramétrage mis à jour (sans nouvelles captures) ; test
     `overlap_duplicates_test`.
+- *Validation DEVE* (`deve.php`) : le filtre de statut ne propose plus « Validé DEVE ». La page ne
+  liste que les stages pas encore validés, ce choix n'affichait donc jamais rien ; une valeur
+  au-delà, venue d'un ancien lien, est ignorée. Défaut relevé par les tests de parcours sur le
+  serveur de test.
 
 ### mod_stagesynthesis
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :

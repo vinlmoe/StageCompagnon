@@ -273,10 +273,15 @@ echo html_writer::link(new moodle_url('/mod/stage/view.php', ['id' => $cm->id]),
 
 $themes = stage_get_themes($stage->id);
 
+// La liste ne contient que des stages pas encore validés par la DEVE : le filtre ne propose que
+// leurs statuts, et une valeur au-delà (lien ancien ou forgé) est ignorée.
+if ($filterstatus !== '' && (int) $filterstatus >= STAGE_STATUS_VALIDE_DEVE) {
+    $filterstatus = '';
+}
 $listurl = new moodle_url($baseurl, [
     'search' => $search, 'themeid' => $filterthemeid, 'status' => $filterstatus, 'tsort' => $tsort, 'tdir' => $tdir,
 ]);
-echo stage_render_list_filters($listurl, $themes, $search, $filterthemeid, $filterstatus);
+echo stage_render_list_filters($listurl, $themes, $search, $filterthemeid, $filterstatus, true, STAGE_STATUS_VALIDE_DEVE);
 
 [$entries, $pagingbarhtml, $entrytotal] = stage_get_filtered_entries_page(
     $stage->id,

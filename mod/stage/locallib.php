@@ -5068,9 +5068,19 @@ function stage_optional_status_param($name) {
  * @param string $status
  * @param bool $showstatus Affiche ou non le filtre par étape de validation (inutile sur une
  *                          liste déjà restreinte à un sous-ensemble de statuts, ex. saisies en attente DEVE).
+ * @param int|null $statusbelow Liste restreinte aux statuts inférieurs à celui-ci (page de validation
+ *                              DEVE) : le filtre ne propose alors que ces statuts.
  * @return string
  */
-function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, $themeid, $status, $showstatus = true) {
+function stage_render_list_filters(
+    moodle_url $baseurl,
+    array $themes,
+    $search,
+    $themeid,
+    $status,
+    $showstatus = true,
+    $statusbelow = null
+) {
     global $OUTPUT;
 
     $themeoptions = [0 => get_string('allthemes', 'mod_stage')];
@@ -5079,7 +5089,7 @@ function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, 
     }
     $selects = ['themeid' => ['options' => $themeoptions, 'selected' => $themeid]];
     if ($showstatus) {
-        $selects['status'] = ['options' => stage_status_filter_options(), 'selected' => $status];
+        $selects['status'] = ['options' => stage_status_filter_options($statusbelow), 'selected' => $status];
     }
 
     return $OUTPUT->render(new \mod_stage\output\list_filters(
@@ -5094,14 +5104,18 @@ function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, 
  * Options du filtre de statut des listes de saisies : « tous les statuts » (valeur vide), puis les
  * statuts du moins au plus avancé.
  *
+ * @param int|null $below Seulement les statuts inférieurs à celui-ci (liste déjà restreinte), ou tous.
  * @return array valeur => libellé
  */
-function stage_status_filter_options() {
+function stage_status_filter_options($below = null) {
     $options = ['' => get_string('allstatuses', 'mod_stage')];
     foreach (
         [STAGE_STATUS_ANNULE, STAGE_STATUS_NON_VALIDE, STAGE_STATUS_ENREGISTRE, STAGE_STATUS_EVAL_ETUDIANT,
             STAGE_STATUS_EVAL_ENSEIGNANT, STAGE_STATUS_VALIDE_DEVE] as $statuscode
     ) {
+        if ($below !== null && $statuscode >= (int) $below) {
+            continue;
+        }
         $options[$statuscode] = stage_status_label($statuscode);
     }
     return $options;
