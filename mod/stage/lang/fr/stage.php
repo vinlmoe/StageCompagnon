@@ -210,6 +210,7 @@ $string['historicalimportcomment'] = 'Validation reprise du suivi Excel historiq
 $string['historicalimportnodates'] = 'Dates non reconnues — texte original conservé';
 $string['historicalimportnozip'] = 'L’extension PHP ZIP nécessaire à la lecture des fichiers XLSX est indisponible.';
 $string['historicalimportinvalidfile'] = 'Le fichier ne peut pas être lu comme un classeur XLSX valide.';
+$string['historicalimporttoolarge'] = 'Le classeur est trop volumineux pour être lu : sa partie {$a->part} occupe {$a->size} une fois décompressée, au-delà de la limite de {$a->limit}.';
 $string['historicalimportnosheets'] = 'Les feuilles historiques attendues sont absentes du classeur.';
 $string['historicalimportmissingemail'] = 'Feuille « {$a} » : aucune colonne « Email » trouvée sur la ligne 2.';
 $string['historicalimportrownoemail'] = '{$a->sheet}, ligne {$a->line} ({$a->student}) : email manquant, ligne ignorée.';

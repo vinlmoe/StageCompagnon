@@ -344,6 +344,32 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
+     * Point 8 : une partie du classeur plus grande que le plafond est refusée avant d'être lue.
+     */
+    public function test_xlsx_part_size_is_capped(): void {
+        $this->resetAfterTest();
+        $path = make_request_directory() . '/bomb.xlsx';
+        $zip = new \ZipArchive();
+        $zip->open($path, \ZipArchive::CREATE);
+        $zip->addFromString('xl/sharedStrings.xml', str_repeat('0', 4096));
+        $zip->close();
+
+        $zip = new \ZipArchive();
+        $zip->open($path);
+        $method = new \ReflectionMethod(historical_importer::class, 'read_part');
+        $method->setAccessible(true);
+        $this->assertSame(4096, strlen($method->invoke(null, $zip, 'xl/sharedStrings.xml', 5000)));
+        $this->assertFalse($method->invoke(null, $zip, 'xl/absent.xml', 5000));
+        try {
+            $method->invoke(null, $zip, 'xl/sharedStrings.xml', 1000);
+            $this->fail('Une partie trop grande doit être refusée.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('historicalimporttoolarge', $e->errorcode);
+        }
+        $zip->close();
+    }
+
+    /**
      * Point 10 : l'échappement partagé des exports neutralise les formules des tableurs (sur les
      * versions de Moodle qui ne le font pas elles-mêmes) et échappe le HTML.
      */

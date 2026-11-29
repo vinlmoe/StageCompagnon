@@ -202,6 +202,7 @@ $string['historicalimportcomment'] = 'Validation carried over from the legacy Ex
 $string['historicalimportnodates'] = 'Dates not recognised — original text retained';
 $string['historicalimportnozip'] = 'The PHP ZIP extension required to read XLSX files is unavailable.';
 $string['historicalimportinvalidfile'] = 'The file cannot be read as a valid XLSX workbook.';
+$string['historicalimporttoolarge'] = 'The workbook is too large to be read: its part {$a->part} takes {$a->size} once decompressed, beyond the limit of {$a->limit}.';
 $string['historicalimportnosheets'] = 'The expected legacy sheets are missing from the workbook.';
 $string['historicalimportmissingemail'] = 'Sheet “{$a}”: no “Email” column found in row 2.';
 $string['historicalimportrownoemail'] = '{$a->sheet}, row {$a->line} ({$a->student}): missing email; row skipped.';
