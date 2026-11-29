@@ -6808,14 +6808,16 @@ function stage_convention_stagetype_options($lang = null) {
 function stage_set_entry_stagetype($entryid, $stagetype) {
     global $DB;
 
+    // Même précaution que stage_save_convention_detail() : pas de seconde ligne de détail.
+    $transaction = $DB->start_delegated_transaction();
+    stage_lock_entry_row($entryid);
     $existing = stage_get_convention_detail($entryid);
     if ($existing) {
-        if ($existing->stagetype === $stagetype) {
-            return;
+        if ($existing->stagetype !== $stagetype) {
+            $existing->stagetype = $stagetype;
+            $existing->timemodified = time();
+            $DB->update_record('stage_convention_detail', $existing);
         }
-        $existing->stagetype = $stagetype;
-        $existing->timemodified = time();
-        $DB->update_record('stage_convention_detail', $existing);
     } else {
         $DB->insert_record('stage_convention_detail', (object) [
             'entryid' => $entryid,
@@ -6825,6 +6827,7 @@ function stage_set_entry_stagetype($entryid, $stagetype) {
             'timemodified' => time(),
         ]);
     }
+    $transaction->allow_commit();
 }
 
 /**
@@ -7004,6 +7007,10 @@ function stage_validate_select_fields(\MoodleQuickForm $mform, array $data, arra
  * Enregistre (création ou mise à jour) les informations complémentaires de convention d'une
  * saisie, saisies par l'étudiant lors de sa demande.
  *
+ * La table n'a pas d'index unique sur entryid (des sites peuvent déjà contenir des doublons) : la
+ * ligne de la saisie est verrouillée avant de chercher le détail existant (voir
+ * stage_lock_entry_row()), pour qu'une double soumission du formulaire ne crée pas deux lignes.
+ *
  * @param int $entryid
  * @param stdClass $data Champs de stage_convention_detail (sans id/entryid/timecreated/timemodified).
  * @return void
@@ -7015,6 +7022,8 @@ function stage_save_convention_detail($entryid, stdClass $data) {
     $data->entryid = $entryid;
     $data->timemodified = time();
 
+    $transaction = $DB->start_delegated_transaction();
+    stage_lock_entry_row($entryid);
     $existing = stage_get_convention_detail($entryid);
     if ($existing) {
         $data->id = $existing->id;
@@ -7023,6 +7032,22 @@ function stage_save_convention_detail($entryid, stdClass $data) {
         $data->timecreated = time();
         $DB->insert_record('stage_convention_detail', $data);
     }
+    $transaction->allow_commit();
+}
+
+/**
+ * Verrouille la ligne d'une saisie jusqu'à la fin de la transaction en cours, par une mise à jour
+ * sans effet (comme stage_update_entry_if()) : deux requêtes qui écrivent ce qui dépend de la
+ * saisie (détail de la convention) passent l'une après l'autre, la seconde voyant ce que la
+ * première a écrit. À appeler dans une transaction.
+ *
+ * @param int $entryid
+ * @return void
+ */
+function stage_lock_entry_row($entryid) {
+    global $DB;
+
+    $DB->execute('UPDATE {stage_entry} SET timemodified = timemodified WHERE id = ?', [$entryid]);
 }
 
 /**

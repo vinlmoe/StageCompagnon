@@ -200,4 +200,20 @@ final class prerelease_corrections_test extends \advanced_testcase {
         $this->assertSame(implode(',', $ids), $draw->wishes);
         $this->assertTrue(stage_placement_replay_round($result->roundid)->identical);
     }
+
+    /**
+     * Point 16 : deux enregistrements du détail de convention d'une saisie n'en font qu'une ligne.
+     */
+    public function test_convention_detail_is_saved_once(): void {
+        global $DB;
+        [$stage, , $student, , $theme, $generator] = $this->fixture();
+        $entry = $generator->create_entry($stage, $student->id, $theme);
+        stage_save_convention_detail($entry->id, (object) ['studentaddress' => '1 rue A', 'yearsituation' => 'normal']);
+        stage_save_convention_detail($entry->id, (object) ['studentaddress' => '2 rue B', 'yearsituation' => 'normal']);
+        stage_set_entry_stagetype($entry->id, 'complementaire');
+        $this->assertSame(1, $DB->count_records('stage_convention_detail', ['entryid' => $entry->id]));
+        $detail = stage_get_convention_detail($entry->id);
+        $this->assertSame('2 rue B', $detail->studentaddress);
+        $this->assertSame('complementaire', $detail->stagetype);
+    }
 }
