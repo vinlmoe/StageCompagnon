@@ -25,12 +25,13 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_stagesynthesis';
-$plugin->version   = 2026110700;
+$plugin->version   = 2026112900;
 $plugin->requires  = 2023100900; // Moodle 4.3+.
 $plugin->maturity  = MATURITY_BETA;
 $plugin->release   = '0.2.2';
 $plugin->dependencies = [
-    // Version corrigeant la perte de returnurl dans convention_teacher_validate.php, dont la
-    // cohérence des allers-retours vers cette synthèse dépend directement.
-    'mod_stage' => 2026090300,
+    // Les pages appellent stage_pilotage_columns(), stage_optional_status_param() et la classe
+    // \mod_stage\output\pilotage_table (versions 2026100301 à 2026102600) : la version exigée est
+    // celle livrée avec cette synthèse.
+    'mod_stage' => 2026112900,
 ];
