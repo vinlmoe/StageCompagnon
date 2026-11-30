@@ -131,6 +131,9 @@ function stagesynthesis_set_links($synthesisid, array $stagecmids) {
 
     $stagecmids = array_filter(array_unique(array_map('intval', $stagecmids)));
 
+    // Suppression et réinsertion ensemble : une erreur en cours de route laisse les liens
+    // précédents en place au lieu de vider la liste.
+    $transaction = $DB->start_delegated_transaction();
     $DB->delete_records('stagesynthesis_link', ['synthesisid' => $synthesisid]);
 
     $now = time();
@@ -141,6 +144,7 @@ function stagesynthesis_set_links($synthesisid, array $stagecmids) {
             'timecreated' => $now,
         ]);
     }
+    $transaction->allow_commit();
 }
 
 /**

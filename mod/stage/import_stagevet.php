@@ -423,8 +423,16 @@ if ($results) {
         $dateformat = get_string('strftimedateshort', 'langconfig');
         foreach ($results->probableduplicates as $line => $duplicate) {
             // Par défaut, le rattachement au premier stage approchant : c'est le plus probable.
+            // Un stage annulé est signalé, mais ne se propose pas au rattachement : il n'est jamais
+            // rouvert. S'il n'y a que des stages annulés, la ligne n'est pas importée par défaut.
             $options = [];
+            $cancelled = [];
+            $attachable = array_flip(array_map('intval', $duplicate->attachable ?? array_keys((array) $duplicate->candidates)));
             foreach ($duplicate->candidates as $entryid => $description) {
+                if (!isset($attachable[(int) $entryid])) {
+                    $cancelled[] = $description;
+                    continue;
+                }
                 // Texte brut (voir stage_entry_short_description()) : html_writer::select() n'échappe pas les libellés.
                 $options[$entryid] = s(get_string('importstagevetduplicateattach', 'mod_stage', $description));
             }
@@ -437,10 +445,12 @@ if ($results) {
                     userdate($duplicate->start, $dateformat) . ' - ' . userdate($duplicate->end, $dateformat),
                     'text-muted'
                 ),
-                html_writer::select(
+                ($cancelled ? html_writer::alist(array_map('s', $cancelled), ['class' => 'small mb-1']) : '')
+                . html_writer::select(
                     $options,
                     'duplicatedecision[' . $line . ']',
-                    array_key_first($duplicate->candidates),
+                    // Par défaut, le premier stage rattachable ; à défaut (stages annulés seulement), ne pas importer.
+                    array_key_first(array_diff_key($options, ['new' => 1, 'skip' => 1])) ?? 'skip',
                     false,
                     ['class' => 'form-control']
                 ),

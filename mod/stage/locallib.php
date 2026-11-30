@@ -121,6 +121,20 @@ function stage_convention_is_signed($status) {
 }
 
 /**
+ * Indique si la DEVE peut générer le PDF de la convention (convention.php) : une fois la demande
+ * éditée, et encore après la signature pour en retirer un exemplaire. Pas avant (demande à
+ * relire, ou en attente de l'enseignant référent), ni pour une convention signée sur SignVet ou
+ * une dispense, qui n'ont pas de convention dans ce circuit. Les constantes STAGE_CONVENTION_* ne
+ * sont pas ordonnées : la liste est explicite.
+ *
+ * @param int $status
+ * @return bool
+ */
+function stage_convention_can_be_generated($status) {
+    return in_array((int) $status, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true);
+}
+
+/**
  * Indique si une demande de convention peut être créée ou soumise à nouveau.
  *
  * Une dispense de convention est volontairement exclue : elle ouvre l'évaluation sans passer par
@@ -1161,10 +1175,13 @@ function stage_get_student_progress($stageid, $userid) {
  * Retourne les étudiants inscrits au cours (rôle student) dans le contexte du module.
  *
  * @param context $context
+ * @param bool $onlyactive Ne retenir que les inscriptions actives (ni suspendues, ni hors de leurs
+ *        dates) : l'appariement des organismes proposés, qui ne doit pas donner de place à un
+ *        étudiant suspendu. Les listes de suivi gardent par défaut toutes les inscriptions.
  * @return array
  */
-function stage_get_enrolled_students(context $context) {
-    return get_enrolled_users($context, 'mod/stage:submit', 0, 'u.*', 'u.lastname, u.firstname');
+function stage_get_enrolled_students(context $context, $onlyactive = false) {
+    return get_enrolled_users($context, 'mod/stage:submit', 0, 'u.*', 'u.lastname, u.firstname', 0, 0, $onlyactive);
 }
 
 /**
@@ -1487,6 +1504,31 @@ function stage_get_uploaded_file($field) {
 }
 
 /**
+ * Échappement des cellules d'un export \core\dataformat::download_data().
+ *
+ * Formats HTML et PDF : les cellules y sont écrites sans échappement par Moodle. Tableurs (CSV,
+ * ODS...) : une valeur commençant par « = », « + », « - » ou « @ » serait lue comme une formule ;
+ * les versions récentes de Moodle la neutralisent, pas les plus anciennes (4.3), où elle est
+ * préfixée d'une apostrophe.
+ *
+ * @param string $dataformat Format d'export (csv, excel, html, pdf...).
+ * @return callable Fonction appliquée à chaque cellule ; les valeurs non textuelles sont rendues telles quelles.
+ */
+function stage_dataformat_escaper($dataformat) {
+    $supportshtml = \core\dataformat::get_format_instance($dataformat)->supports_html();
+    $coreescapes = method_exists(\core\dataformat::class, 'escape_spreadsheet_formula');
+    return function ($value) use ($supportshtml, $coreescapes) {
+        if (!is_string($value)) {
+            return $value;
+        }
+        if ($supportshtml) {
+            return s($value);
+        }
+        return !$coreescapes && preg_match('/^\s*[=+\-@]/', $value) ? "'" . $value : $value;
+    };
+}
+
+/**
  * Nom (activité, thématique, gabarit...) prêt pour une sortie qui n'est pas du HTML : courriel en
  * texte brut, PDF, classeur, nom de fichier. format_string() y laisserait ses entités (&amp;,
  * &#039;) en toutes lettres.
@@ -1592,19 +1634,30 @@ function stage_register_entry(
  * Tout est contrôlé côté serveur, les valeurs venant d'un formulaire HTML simple : la thématique
  * doit appartenir à l'activité et être active, les étudiants y être inscrits, la plage être
  * complète et cohérente. Un étudiant qui a déjà ce stage (mêmes thématique et dates) est écarté
- * et signalé. Rien n'est créé si le lot est invalide, et la création se fait en une transaction.
+ * et signalé. Un étudiant dont un autre stage recoupe la plage, quels que soient sa thématique et
+ * son organisme, n'est enregistré que si la DEVE a confirmé la question qui lui a été posée sur
+ * ces stages ($confirmed, voir stage_overlap_token()) ; sinon il est renvoyé dans overlaps.
+ * Rien n'est créé si le lot est invalide, et la création se fait en une transaction.
  *
  * @param stdClass $stage
  * @param context $context Contexte du module.
  * @param int[] $studentids
  * @param stdClass $fields themeid, studyyear, abroad, country, structure, datestart, dateend,
  *                         declaredduration
- * @return stdClass {created, duplicates (noms), ignored (identifiants écartés), error (texte ou null)}
+ * @param string[] $confirmed userid => jeton de la question de recoupement confirmée.
+ * @return stdClass {created, duplicates (noms), ignored (identifiants écartés), error (texte ou null),
+ *                   overlaps (userid => {name, question, token}, à confirmer)}
  */
-function stage_bulk_register_entries(stdClass $stage, context $context, array $studentids, stdClass $fields) {
+function stage_bulk_register_entries(
+    stdClass $stage,
+    context $context,
+    array $studentids,
+    stdClass $fields,
+    array $confirmed = []
+) {
     global $DB;
 
-    $results = (object) ['created' => 0, 'duplicates' => [], 'ignored' => [], 'error' => null];
+    $results = (object) ['created' => 0, 'duplicates' => [], 'ignored' => [], 'error' => null, 'overlaps' => []];
 
     $themes = stage_get_themes($stage->id, true);
     $start = $fields->datestart ?: null;
@@ -1629,7 +1682,7 @@ function stage_bulk_register_entries(stdClass $stage, context $context, array $s
     // Les doublons sont relus sous le verrou : un second envoi du même lot (double clic) les voit.
     $lock = stage_get_activity_lock($stage->id);
     try {
-        $results = stage_bulk_register_entries_locked($stage, $studentids, $fields, $enrolled, $start, $end, $results);
+        $results = stage_bulk_register_entries_locked($stage, $studentids, $fields, $enrolled, $start, $end, $results, $confirmed);
     } finally {
         $lock->release();
     }
@@ -1647,6 +1700,7 @@ function stage_bulk_register_entries(stdClass $stage, context $context, array $s
  * @param int|null $start
  * @param int|null $end
  * @param stdClass $results
+ * @param string[] $confirmed userid => jeton de la question de recoupement confirmée.
  * @return stdClass $results complété.
  */
 function stage_bulk_register_entries_locked(
@@ -1656,11 +1710,14 @@ function stage_bulk_register_entries_locked(
     array $enrolled,
     $start,
     $end,
-    stdClass $results
+    stdClass $results,
+    array $confirmed = []
 ) {
     global $DB;
 
-    $existing = stage_get_existing_theme_pairs($stage->id);
+    // Un stage annulé n'empêche pas d'enregistrer à nouveau le même stage.
+    $existing = stage_get_existing_theme_pairs($stage->id, true);
+    $themes = stage_get_themes($stage->id);
     $transaction = $DB->start_delegated_transaction();
     foreach (array_unique(array_map('intval', $studentids)) as $studentid) {
         if (!isset($enrolled[$studentid])) {
@@ -1670,6 +1727,15 @@ function stage_bulk_register_entries_locked(
         $key = stage_duplicate_key($studentid, $fields->themeid, $start, $end);
         if (isset($existing[$key])) {
             $results->duplicates[] = fullname($enrolled[$studentid]);
+            continue;
+        }
+        $overlaps = stage_find_overlapping_entries($stage->id, $studentid, $start, $end);
+        if (!stage_overlap_confirmed($overlaps, isset($confirmed[$studentid]), $confirmed[$studentid] ?? '')) {
+            $results->overlaps[$studentid] = (object) [
+                'name' => fullname($enrolled[$studentid]),
+                'question' => stage_overlap_question($overlaps, $themes),
+                'token' => stage_overlap_token($overlaps),
+            ];
             continue;
         }
         stage_register_entry(
@@ -2464,15 +2530,18 @@ function stage_apply_deve_validation(stdClass $entry, $deveuserid, $retaineddura
  * Validation DEVE en masse (deve.php) : valide les saisies cochées de l'activité.
  *
  * Un stage annulé ou non validé (par l'enseignant ou la DEVE) n'est pas validable en masse : il
- * doit d'abord être réinitialisé, ou validé un par un après examen. Un stage annulé entre
- * l'affichage de la liste et sa soumission est donc écarté plutôt que de faire échouer toute la
- * validation. Comme en validation unitaire, les jours effectivement cochés priment sur la durée
+ * doit d'abord être réinitialisé, ou validé un par un après examen. Un stage déjà validé par la
+ * DEVE est laissé tel quel : sa durée retenue, son commentaire, l'auteur et la date de sa
+ * validation ne sont pas réécrits, même coché dans une liste restée ouverte dans un autre onglet.
+ * Un stage annulé ou validé entre l'affichage de la liste et sa soumission est donc écarté plutôt
+ * que de faire échouer toute la validation : chaque ligne est verrouillée avant d'en relire le
+ * statut. Comme en validation unitaire, les jours effectivement cochés priment sur la durée
  * déclarée.
  *
  * @param stdClass $stage
  * @param int[] $entryids Saisies cochées ; celles d'une autre activité sont ignorées.
  * @param int $deveuserid
- * @return int Nombre de saisies validées.
+ * @return int Nombre de saisies validées par cet appel (les stages déjà validés n'y comptent pas).
  */
 function stage_bulk_validate_entries(stdClass $stage, array $entryids, $deveuserid) {
     global $DB;
@@ -2480,8 +2549,17 @@ function stage_bulk_validate_entries(stdClass $stage, array $entryids, $deveuser
     $transaction = $DB->start_delegated_transaction();
     $validated = 0;
     foreach (array_unique(array_map('intval', $entryids)) as $entryid) {
-        $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]);
-        if (!$entry || (int) $entry->status < STAGE_STATUS_ENREGISTRE) {
+        // Ligne verrouillée jusqu'à la fin de la transaction : une validation unitaire simultanée
+        // ne peut pas passer entre la lecture du statut et l'écriture.
+        $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]) ?: null;
+        if ($entry) {
+            stage_lock_entry_row($entry->id);
+            $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id]);
+        }
+        if (
+            !$entry || (int) $entry->status < STAGE_STATUS_ENREGISTRE
+                || (int) $entry->status === STAGE_STATUS_VALIDE_DEVE
+        ) {
             continue;
         }
         $workdays = count(stage_get_entry_workdays($entry->id));
@@ -3180,7 +3258,10 @@ function stage_parse_evaluation_text($text) {
  *   sources ne nomment pas les thématiques de la même façon) ;
  * - si l'un des deux n'a pas de dates : un stage de la même thématique, de la même année d'étude
  *   lorsque les deux la connaissent.
- * Les stages annulés ne sont pas retenus.
+ * Les stages annulés ne sont retenus que si $includecancelled : un réimport signale alors la ligne
+ * qui correspond à un stage annulé (voir stage_duplicate_candidate_description()), que la DEVE
+ * choisit de ne pas importer (par défaut) ou d'importer comme nouveau stage. Un stage annulé n'est
+ * jamais rouvert par un import.
  *
  * @param int $stageid
  * @param int $userid
@@ -3191,9 +3272,19 @@ function stage_parse_evaluation_text($text) {
  * @param array|null $entries Stages de l'étudiant dans l'activité, déjà chargés (import : un
  *                            seul chargement pour tout le fichier), ou null pour les lire en base.
  *                            Champs utiles : id, themeid, studyyear, datestart, dateend, status.
+ * @param bool $includecancelled Retenir aussi les stages annulés (imports).
  * @return array id => stage_entry
  */
-function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $start, $end, $studyyear = 0, ?array $entries = null) {
+function stage_find_probable_duplicate_entries(
+    $stageid,
+    $userid,
+    $themeid,
+    $start,
+    $end,
+    $studyyear = 0,
+    ?array $entries = null,
+    $includecancelled = false
+) {
     global $DB;
 
     $found = [];
@@ -3205,12 +3296,12 @@ function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $sta
             <=> [empty($b->datestart), (int) $b->datestart, (int) $b->id]);
     }
     foreach ($entries as $entry) {
-        if ((int) $entry->status === STAGE_STATUS_ANNULE) {
+        if (!$includecancelled && (int) $entry->status === STAGE_STATUS_ANNULE) {
             continue;
         }
         $dated = !empty($entry->datestart) && !empty($entry->dateend);
         if ($dated && !empty($start) && !empty($end)) {
-            if ($entry->datestart <= $end && $entry->dateend >= $start) {
+            if (stage_entry_overlaps_dates($entry, $start, $end)) {
                 $found[$entry->id] = $entry;
             }
         } else if ((int) $entry->themeid === (int) $themeid) {
@@ -3220,6 +3311,115 @@ function stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $sta
         }
     }
     return $found;
+}
+
+/**
+ * Seule définition du recoupement de période entre un stage existant et une période saisie (voir
+ * stage_find_probable_duplicate_entries() et stage_find_overlapping_entries()) : les deux sont
+ * datés, et la première date de l'un ne dépasse pas la dernière de l'autre. La période d'un stage
+ * est celle de sa saisie (stage_entry.datestart, dateend), de la première à la dernière date de
+ * ses plages.
+ *
+ * @param stdClass $entry Stage existant (datestart, dateend).
+ * @param int|null $start Première date de la période saisie.
+ * @param int|null $end Dernière date de la période saisie.
+ * @return bool
+ */
+function stage_entry_overlaps_dates(stdClass $entry, $start, $end) {
+    if (empty($entry->datestart) || empty($entry->dateend) || empty($start) || empty($end)) {
+        return false;
+    }
+    return (int) $entry->datestart <= (int) $end && (int) $entry->dateend >= (int) $start;
+}
+
+/**
+ * Autres stages non annulés du même étudiant dans l'activité dont la période recoupe la période
+ * saisie, quels que soient leur thématique et leur organisme (un même organisme peut être écrit
+ * de deux façons). Sert à demander, avant d'enregistrer, s'il s'agit bien d'un autre stage : saisie
+ * de l'étudiant, enregistrement par la DEVE, import CSV.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int|null $start Première date de la période saisie.
+ * @param int|null $end Dernière date de la période saisie.
+ * @param int $excludeentryid Stage à ignorer (modification de ce stage lui-même).
+ * @param array|null $entries Stages de l'étudiant déjà chargés, ou null pour les lire en base.
+ * @param bool $includecancelled Retenir aussi les stages annulés : un import les signale (une ligne
+ *        qui correspond à un stage annulé n'est ni recréée ni écartée en silence), une nouvelle
+ *        saisie les ignore.
+ * @return array id => stage_entry, par date de début.
+ */
+function stage_find_overlapping_entries(
+    $stageid,
+    $userid,
+    $start,
+    $end,
+    $excludeentryid = 0,
+    ?array $entries = null,
+    $includecancelled = false
+) {
+    global $DB;
+
+    if (empty($start) || empty($end)) {
+        return [];
+    }
+    if ($entries === null) {
+        $entries = $DB->get_records('stage_entry', ['stageid' => $stageid, 'userid' => $userid], 'datestart, id');
+    }
+    $found = [];
+    foreach ($entries as $entry) {
+        if ((int) $entry->id === (int) $excludeentryid || (!$includecancelled && (int) $entry->status === STAGE_STATUS_ANNULE)) {
+            continue;
+        }
+        if (stage_entry_overlaps_dates($entry, $start, $end)) {
+            $found[$entry->id] = $entry;
+        }
+    }
+    return $found;
+}
+
+/**
+ * Jeton de la question de recoupement présentée à l'utilisateur : il désigne les stages recoupés
+ * qui lui ont été montrés, dans sa session. À l'envoi, la confirmation ne vaut que si le jeton
+ * correspond aux stages recoupés à ce moment (relus sous le verrou) : une case cochée sans que la
+ * question ait été posée, ou un stage recoupant apparu entre-temps, fait reposer la question.
+ *
+ * @param array $entries Stages recoupés (id => stage_entry) ; seules les clés comptent.
+ * @return string Chaîne vide s'il n'y en a aucun.
+ */
+function stage_overlap_token(array $entries) {
+    if (!$entries) {
+        return '';
+    }
+    $ids = array_map('intval', array_keys($entries));
+    sort($ids);
+    return sha1('mod_stage-overlap|' . sesskey() . '|' . implode(',', $ids));
+}
+
+/**
+ * Vrai si l'enregistrement d'une période peut se faire : aucun stage ne la recoupe, ou
+ * l'utilisateur a confirmé la question portant sur exactement ces stages (voir
+ * stage_overlap_token()).
+ *
+ * @param array $entries Stages recoupés à l'instant de l'enregistrement.
+ * @param bool $confirmed Case de confirmation cochée.
+ * @param string $token Jeton de la question présentée.
+ * @return bool
+ */
+function stage_overlap_confirmed(array $entries, $confirmed, $token) {
+    return !$entries || ($confirmed && hash_equals(stage_overlap_token($entries), (string) $token));
+}
+
+/**
+ * Question posée quand une période recoupe d'autres stages de l'étudiant.
+ *
+ * @param array $entries Stages recoupés.
+ * @param array $themes id => stage_theme (thématiques de l'activité).
+ * @return string Texte brut, à échapper à l'affichage.
+ */
+function stage_overlap_question(array $entries, array $themes) {
+    $descriptions = array_map(fn($entry) => stage_entry_short_description($entry, $themes), array_values($entries));
+    return get_string('overlapquestion', 'mod_stage', implode(' ; ', $descriptions));
 }
 
 /**
@@ -3246,6 +3446,72 @@ function stage_has_validated_probable_duplicate(stdClass $entry) {
         }
     }
     return false;
+}
+
+/**
+ * Description d'un stage existant proposé comme doublon probable d'une ligne importée : celle de
+ * stage_entry_short_description(), précédée, pour un stage annulé, de sa date d'annulation.
+ *
+ * @param stdClass $entry
+ * @param array $themes id => stage_theme (thématiques de l'activité)
+ * @return string Texte brut, à échapper à l'affichage.
+ */
+function stage_duplicate_candidate_description(stdClass $entry, array $themes) {
+    $description = stage_entry_short_description($entry, $themes);
+    if ((int) $entry->status !== STAGE_STATUS_ANNULE) {
+        return $description;
+    }
+    return get_string('importcancelledmatch', 'mod_stage', (object) [
+        'date' => !empty($entry->canceltime) ? userdate($entry->canceltime, get_string('strftimedateshort', 'langconfig')) : '-',
+        'entry' => $description,
+    ]);
+}
+
+/**
+ * Doublons probables d'une ligne importée (imports historique et global), décrits pour la
+ * prévisualisation : stages existants du même étudiant, annulés compris (voir
+ * stage_find_probable_duplicate_entries()). Une ligne qui en a n'est importée que si la DEVE la
+ * coche ; elle crée alors un nouveau stage, un stage annulé n'étant jamais rouvert.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int $themeid
+ * @param int|null $start
+ * @param int|null $end
+ * @param int $studyyear
+ * @param array $themes id => stage_theme (thématiques de l'activité)
+ * @return string[] Descriptions, texte brut.
+ */
+function stage_import_duplicate_descriptions($stageid, $userid, $themeid, $start, $end, $studyyear, array $themes) {
+    $entries = stage_find_probable_duplicate_entries($stageid, $userid, $themeid, $start, $end, $studyyear, null, true);
+    return array_values(array_map(fn($entry) => stage_duplicate_candidate_description($entry, $themes), $entries));
+}
+
+/**
+ * Import historique : stage identique déjà enregistré (même étudiant, thématique, structure, année
+ * et durée), qui n'est jamais recréé. Un stage annulé n'en est pas un : la ligne qui lui correspond
+ * est signalée comme doublon probable (stage_import_duplicate_descriptions()), et la DEVE décide.
+ *
+ * @param int $stageid
+ * @param int $userid
+ * @param int $themeid
+ * @param string $structure
+ * @param int $studyyear
+ * @param int $duration Durée déclarée.
+ * @return bool
+ */
+function stage_historical_identical_exists($stageid, $userid, $themeid, $structure, $studyyear, $duration) {
+    global $DB;
+
+    return $DB->record_exists_select(
+        'stage_entry',
+        'stageid = :stageid AND userid = :userid AND themeid = :themeid AND structure = :structure
+         AND studyyear = :studyyear AND declaredduration = :duration AND status <> :cancelled',
+        [
+            'stageid' => $stageid, 'userid' => $userid, 'themeid' => $themeid, 'structure' => (string) $structure,
+            'studyyear' => (int) $studyyear, 'duration' => (int) $duration, 'cancelled' => STAGE_STATUS_ANNULE,
+        ]
+    );
 }
 
 /**
@@ -4465,14 +4731,20 @@ function stage_duplicate_key($userid, $themeid, $datestart, $dateend) {
  * dates), pour détecter les doublons lors d'un enregistrement en masse ou d'un import.
  *
  * @param int $stageid
+ * @param bool $ignorecancelled Ne pas compter les stages annulés : une nouvelle saisie du même stage
+ *        n'en est pas un doublon (enregistrement par la DEVE). Les imports les comptent à part,
+ *        comme doublons probables à arbitrer (voir stage_find_probable_duplicate_entries()).
  * @return array clé stage_duplicate_key() => true
  */
-function stage_get_existing_theme_pairs($stageid) {
+function stage_get_existing_theme_pairs($stageid, $ignorecancelled = false) {
     global $DB;
 
     $pairs = [];
-    $rows = $DB->get_records('stage_entry', ['stageid' => $stageid], '', 'id, userid, themeid, datestart, dateend');
+    $rows = $DB->get_records('stage_entry', ['stageid' => $stageid], '', 'id, userid, themeid, datestart, dateend, status');
     foreach ($rows as $row) {
+        if ($ignorecancelled && (int) $row->status === STAGE_STATUS_ANNULE) {
+            continue;
+        }
         $pairs[stage_duplicate_key($row->userid, $row->themeid, $row->datestart, $row->dateend)] = true;
     }
     return $pairs;
@@ -4796,9 +5068,19 @@ function stage_optional_status_param($name) {
  * @param string $status
  * @param bool $showstatus Affiche ou non le filtre par étape de validation (inutile sur une
  *                          liste déjà restreinte à un sous-ensemble de statuts, ex. saisies en attente DEVE).
+ * @param int|null $statusbelow Liste restreinte aux statuts inférieurs à celui-ci (page de validation
+ *                              DEVE) : le filtre ne propose alors que ces statuts.
  * @return string
  */
-function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, $themeid, $status, $showstatus = true) {
+function stage_render_list_filters(
+    moodle_url $baseurl,
+    array $themes,
+    $search,
+    $themeid,
+    $status,
+    $showstatus = true,
+    $statusbelow = null
+) {
     global $OUTPUT;
 
     $themeoptions = [0 => get_string('allthemes', 'mod_stage')];
@@ -4807,7 +5089,7 @@ function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, 
     }
     $selects = ['themeid' => ['options' => $themeoptions, 'selected' => $themeid]];
     if ($showstatus) {
-        $selects['status'] = ['options' => stage_status_filter_options(), 'selected' => $status];
+        $selects['status'] = ['options' => stage_status_filter_options($statusbelow), 'selected' => $status];
     }
 
     return $OUTPUT->render(new \mod_stage\output\list_filters(
@@ -4822,14 +5104,18 @@ function stage_render_list_filters(moodle_url $baseurl, array $themes, $search, 
  * Options du filtre de statut des listes de saisies : « tous les statuts » (valeur vide), puis les
  * statuts du moins au plus avancé.
  *
+ * @param int|null $below Seulement les statuts inférieurs à celui-ci (liste déjà restreinte), ou tous.
  * @return array valeur => libellé
  */
-function stage_status_filter_options() {
+function stage_status_filter_options($below = null) {
     $options = ['' => get_string('allstatuses', 'mod_stage')];
     foreach (
         [STAGE_STATUS_ANNULE, STAGE_STATUS_NON_VALIDE, STAGE_STATUS_ENREGISTRE, STAGE_STATUS_EVAL_ETUDIANT,
             STAGE_STATUS_EVAL_ENSEIGNANT, STAGE_STATUS_VALIDE_DEVE] as $statuscode
     ) {
+        if ($below !== null && $statuscode >= (int) $below) {
+            continue;
+        }
         $options[$statuscode] = stage_status_label($statuscode);
     }
     return $options;
@@ -5241,7 +5527,7 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
             ? new moodle_url('/mod/stage/register.php', ['id' => $cm->id, 'mode' => 'single', 'entryid' => $entry->id,
                 'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         get_string('generateconvention', 'mod_stage') =>
-            $rights->register && $conventionstatus >= STAGE_CONVENTION_EDITED
+            $rights->register && stage_convention_can_be_generated($conventionstatus)
                 ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         // L'enseignant référent (sans le droit d'enregistrement des stages) ne fait que consulter
@@ -6746,8 +7032,9 @@ function stage_convention_yearsituation_options($lang = null) {
 }
 
 /**
- * Libellé combinant l'année d'étude de la thématique (A1..A5) et la situation de l'étudiant
- * (normale, redoublant.e, dette d'UE), tel qu'affiché dans la case A de la convention.
+ * Libellé combinant une année d'étude (A1..A5) et la situation de l'étudiant (normale,
+ * redoublant.e, dette d'UE), tel qu'affiché dans la case A de la convention. Voir
+ * stage_convention_entry_year() pour l'année retenue.
  *
  * @param int $studyyear
  * @param string $yearsituation
@@ -6762,6 +7049,22 @@ function stage_convention_year_label($studyyear, $yearsituation, $lang = null) {
         return $base;
     }
     return $base . ' ' . ($situations[$yearsituation] ?? '');
+}
+
+/**
+ * Année d'étude imprimée sur la convention d'un stage : celle que l'étudiant a choisie en déclarant
+ * son stage (stage_entry.studyyear : N, N-1 pour une dette, N+1 par anticipation). À défaut (stage
+ * ancien ou créé sans année), l'année minimale de la thématique, comme avant.
+ *
+ * @param stdClass $entry
+ * @param stdClass|null $theme Thématique du stage, si elle existe encore.
+ * @return int 0 si aucune année n'est connue.
+ */
+function stage_convention_entry_year(stdClass $entry, ?stdClass $theme) {
+    if (!empty($entry->studyyear)) {
+        return (int) $entry->studyyear;
+    }
+    return $theme ? (int) $theme->minstudyyear : 0;
 }
 
 /**
@@ -6791,14 +7094,16 @@ function stage_convention_stagetype_options($lang = null) {
 function stage_set_entry_stagetype($entryid, $stagetype) {
     global $DB;
 
+    // Même précaution que stage_save_convention_detail() : pas de seconde ligne de détail.
+    $transaction = $DB->start_delegated_transaction();
+    stage_lock_entry_row($entryid);
     $existing = stage_get_convention_detail($entryid);
     if ($existing) {
-        if ($existing->stagetype === $stagetype) {
-            return;
+        if ($existing->stagetype !== $stagetype) {
+            $existing->stagetype = $stagetype;
+            $existing->timemodified = time();
+            $DB->update_record('stage_convention_detail', $existing);
         }
-        $existing->stagetype = $stagetype;
-        $existing->timemodified = time();
-        $DB->update_record('stage_convention_detail', $existing);
     } else {
         $DB->insert_record('stage_convention_detail', (object) [
             'entryid' => $entryid,
@@ -6808,6 +7113,7 @@ function stage_set_entry_stagetype($entryid, $stagetype) {
             'timemodified' => time(),
         ]);
     }
+    $transaction->allow_commit();
 }
 
 /**
@@ -6987,6 +7293,10 @@ function stage_validate_select_fields(\MoodleQuickForm $mform, array $data, arra
  * Enregistre (création ou mise à jour) les informations complémentaires de convention d'une
  * saisie, saisies par l'étudiant lors de sa demande.
  *
+ * La table n'a pas d'index unique sur entryid (des sites peuvent déjà contenir des doublons) : la
+ * ligne de la saisie est verrouillée avant de chercher le détail existant (voir
+ * stage_lock_entry_row()), pour qu'une double soumission du formulaire ne crée pas deux lignes.
+ *
  * @param int $entryid
  * @param stdClass $data Champs de stage_convention_detail (sans id/entryid/timecreated/timemodified).
  * @return void
@@ -6998,6 +7308,8 @@ function stage_save_convention_detail($entryid, stdClass $data) {
     $data->entryid = $entryid;
     $data->timemodified = time();
 
+    $transaction = $DB->start_delegated_transaction();
+    stage_lock_entry_row($entryid);
     $existing = stage_get_convention_detail($entryid);
     if ($existing) {
         $data->id = $existing->id;
@@ -7006,6 +7318,22 @@ function stage_save_convention_detail($entryid, stdClass $data) {
         $data->timecreated = time();
         $DB->insert_record('stage_convention_detail', $data);
     }
+    $transaction->allow_commit();
+}
+
+/**
+ * Verrouille la ligne d'une saisie jusqu'à la fin de la transaction en cours, par une mise à jour
+ * sans effet (comme stage_update_entry_if()) : deux requêtes qui écrivent ce qui dépend de la
+ * saisie (détail de la convention) passent l'une après l'autre, la seconde voyant ce que la
+ * première a écrit. À appeler dans une transaction.
+ *
+ * @param int $entryid
+ * @return void
+ */
+function stage_lock_entry_row($entryid) {
+    global $DB;
+
+    $DB->execute('UPDATE {stage_entry} SET timemodified = timemodified WHERE id = ?', [$entryid]);
 }
 
 /**
@@ -7614,12 +7942,15 @@ function stage_get_entries_needing_convention_reminder($days = STAGE_CONVENTION_
         'from' => $from, 'until' => $until, 'cancelled' => STAGE_STATUS_ANNULE,
     ];
 
-    // Une activité en cours de suppression (corbeille) ne relance plus personne.
+    // Une activité en cours de suppression (corbeille) ne relance plus personne, une activité
+    // masquée non plus, comme pour les invitations du maître de stage : ses stages restent à
+    // relancer, et le seront si elle est rouverte avant leur début.
     return $DB->get_records_sql(
         "SELECT e.*
            FROM {stage_entry} e
            JOIN {modules} m ON m.name = 'stage'
            JOIN {course_modules} cm ON cm.instance = e.stageid AND cm.module = m.id AND cm.deletioninprogress = 0
+                AND cm.visible = 1
           WHERE e.datestart > 0 AND e.datestart >= :from AND e.datestart <= :until
             AND e.conventionstatus $signedsql
             AND e.status <> :cancelled
@@ -8050,7 +8381,9 @@ function stage_bypass_tutor_eval(stdClass $entry) {
  *
  * Écrit à condition que le stage ne soit pas annulé et pas encore évalué par le maître de stage :
  * le formulaire, ouvert avant une annulation ou dans un second navigateur, ne doit pas enregistrer
- * une évaluation sur un lien révoqué, ni remplacer la première.
+ * une évaluation sur un lien révoqué, ni remplacer la première. Ni sur un stage dont l'évaluation
+ * du maître de stage a été contournée par la DEVE, ou déjà validé par elle (voir
+ * stage_tutor_eval_closed()) : le lien, sans expiration, ne rouvre pas un dossier clos.
  *
  * @param stdClass $entry
  * @param string|null $comment
@@ -8065,13 +8398,25 @@ function stage_apply_tutor_eval(stdClass $entry, $comment = null) {
     if ($comment !== null) {
         $update->tutoreval = $comment;
     }
-    $where = 'status <> :cancelled AND (tutortime IS NULL OR tutortime = 0)';
-    $params = ['cancelled' => STAGE_STATUS_ANNULE];
+    $where = 'status <> :cancelled AND status <> :validated AND tutorbypassed = 0 AND (tutortime IS NULL OR tutortime = 0)';
+    $params = ['cancelled' => STAGE_STATUS_ANNULE, 'validated' => STAGE_STATUS_VALIDE_DEVE];
     if (!stage_update_entry_if($update, ['tutortime', 'tutoreval', 'timemodified'], $where, $params)) {
         return false;
     }
     stage_trigger_entry_event(\mod_stage\event\entry_tutor_evaluated::class, $entry->id);
     return true;
+}
+
+/**
+ * Vrai si le maître de stage ne peut plus évaluer le stage, sans l'avoir fait : la DEVE a
+ * contourné son évaluation, ou a validé le stage.
+ *
+ * @param stdClass $entry
+ * @return bool
+ */
+function stage_tutor_eval_closed(stdClass $entry) {
+    return empty($entry->tutortime)
+        && (!empty($entry->tutorbypassed) || (int) $entry->status === STAGE_STATUS_VALIDE_DEVE);
 }
 
 /**
@@ -9839,7 +10184,14 @@ function stage_build_convention_pdf(stdClass $stage, stdClass $entry, context $c
             'signatory' => $establishmentinfo->signatory,
         ],
         'hoststructure' => (string) $entry->structure,
-        'yearlabel' => $theme ? stage_convention_year_label($theme->minstudyyear, $detail->yearsituation, $conventionlang)
+        // Année de l'étudiant pour ce stage, pas la borne basse de la thématique (A2 pour une
+        // thématique ouverte de A2 à A4, quelle que soit l'année de l'étudiant).
+        'yearlabel' => $theme || !empty($entry->studyyear)
+            ? stage_convention_year_label(
+                stage_convention_entry_year($entry, $theme ?: null),
+                $detail->yearsituation,
+                $conventionlang
+            )
             : '-',
         'stagetypelabel' => stage_convention_stagetype_options($conventionlang)[$detail->stagetype] ?? $detail->stagetype,
         'host' => [

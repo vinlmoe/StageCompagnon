@@ -170,6 +170,98 @@ changements. À tenir à jour à chaque modification de `version.php`.
   est refusée par la validation, sur son champ, au lieu de disparaître des données et de faire
   échouer l'enregistrement sur la contrainte NOT NULL de `stage_convention_detail`
   (`stage_validate_select_fields()`, test `select_validation_test`).
+- Corrections de la relecture avant mise en production
+  (`docs/audit/relecture-avant-production.tex`), version `2026112900` (étape de mise à jour :
+  `stage_placement_draw.wishes` passe en texte) ; maturité `MATURITY_STABLE` :
+  - *Convention* : la case A imprime l'année d'étude que l'étudiant a choisie pour son stage
+    (`stage_entry.studyyear`), et non l'année minimale de la thématique ; celle-ci ne sert plus
+    que pour un stage sans année (`stage_convention_entry_year()`).
+  - *Validation DEVE groupée* : un stage déjà validé par la DEVE n'est plus revalidé ; sa durée
+    retenue, son commentaire, l'auteur et la date de sa validation restent ceux de la validation
+    unitaire, et il n'entre plus dans le nombre de stages validés annoncé. Chaque ligne est
+    verrouillée avant d'en relire le statut.
+  - *Appariement automatique* : l'annonce des résultats part par la tâche ponctuelle
+    `notify_placement_results`, mise en file dans la transaction du tour, comme pour un
+    appariement lancé par la DEVE ; un envoi en échec n'est plus perdu. Une relance en échec ne
+    prive plus les thématiques suivantes de la leur.
+  - *Campagne rouverte* : un vœu qui porte sur un organisme qui n'est plus proposable (complet au
+    tour précédent) ne compte plus comme vœu valide. L'étudiant est relancé, averti sur sa page et
+    compté parmi les vœux incomplets de la page *Vœux et appariement*.
+  - *Double clic sur « Lancer l'appariement »* : le formulaire transmet le dernier tour connu,
+    recontrôlé sous le verrou ; un second envoi depuis une page périmée est refusé avec un
+    message, un tour complémentaire lancé depuis la page rechargée reste possible.
+  - *Inscriptions suspendues* : l'appariement, les relances de vœux et la page *Vœux et
+    appariement* ne retiennent que les inscriptions actives (`stage_get_enrolled_students()`
+    prend un paramètre `$onlyactive`, faux par défaut pour les autres listes).
+  - *Trace du tirage* : les vœux de chaque étudiant sont gardés en entier (champ texte au lieu de
+    255 caractères) ; la vérification d'un tour ne compare plus de listes tronquées.
+  - *Évaluation du maître de stage* : refusée sur un stage validé par la DEVE ou dont
+    l'évaluation a été contournée ; le lien affiche alors que le dossier est clos.
+  - *Bouton « Générer la convention »* : proposé seulement pour une convention éditée ou signée
+    (`stage_convention_can_be_generated()`, les constantes n'étant pas ordonnées), et contrôlé
+    côté serveur dans `convention.php`, courriel « convention prête » compris.
+  - *Import de classeurs XLSX* : une partie du classeur de plus de 128 Mo une fois décompressée
+    est refusée avant lecture, avec un message.
+  - *Capacités* : risques déclarés (`RISK_PERSONAL`, `RISK_DATALOSS`, `RISK_SPAM`) ; les rôles par
+    défaut ne changent pas.
+  - *Export de l'appariement* : même garde contre les formules que l'export du questionnaire de
+    demande (`stage_dataformat_escaper()`, partagé).
+  - *Relances de convention* : rien ne part pour une activité masquée.
+  - *Détail de convention* : la ligne du stage est verrouillée avant de chercher le détail
+    existant ; une double soumission ne crée plus deux lignes.
+  - *Import CSV des stages et des référents* : une adresse portée par plusieurs comptes met la
+    ligne en erreur au lieu de l'attribuer au dernier compte lu.
+  - *Données personnelles* : l'effacement des données d'un personnel (enseignant, DEVE) cité dans
+    le stage d'un autre étudiant ne fait plus que dissocier son compte ; son appréciation, ses
+    commentaires, les dates de validation et de signature, les motifs de refus et d'annulation et
+    ses réponses au questionnaire de l'enseignant restent au dossier de l'étudiant (décision de
+    l'auteur). Registre complété (`stage_placement_offer`, coordonnées de tiers, et les champs
+    manquants de `stage_entry` et `stage_convention_detail`) ; l'export ajoute les dates du
+    circuit de convention, d'annulation et de modification, et rend lisibles celles du détail.
+  - Commentaire de la règle « le plus d'étudiants placés » corrigé : nombre d'affectés et somme
+    des rangs sont optimaux, l'ordre tiré ne garantit pas la répartition des rangs à coût égal.
+  - Test `prerelease_corrections_test` (une vérification par correction).
+- Stages dont les périodes se recoupent (demande de l'auteur) :
+  - *Saisie de l'étudiant* (`student_register.php`), *enregistrement par la DEVE* (`register.php`,
+    un stage ou en masse) : une période qui recoupe celle d'un autre stage non annulé de l'étudiant,
+    quels que soient sa thématique et son organisme (un même organisme peut être écrit de deux
+    façons), n'est enregistrée qu'après confirmation. Le formulaire affiche « Ce stage recoupe :
+    … S'agit-il d'un autre stage ? » et une case à cocher, qui n'apparaissent qu'en cas de
+    recoupement ; en modification, le stage lui-même est exclu. Le recoupement est recalculé sous
+    le verrou de l'activité à l'envoi : la confirmation ne vaut que pour les stages présentés (jeton
+    lié à la session), une case forgée ne suffit pas, et la question est reposée si un stage
+    recoupant est apparu entre-temps (`classes/form/overlap_confirmation.php`). Le doublon exact
+    (même thématique, mêmes dates) reste refusé.
+  - *Import CSV simple* (`import.php`) : les lignes qui recoupent un stage existant ou une ligne
+    précédente du fichier ne sont pas importées ; elles sont présentées comme doublons probables et
+    importées seulement si la DEVE les coche, avec la prévisualisation partagée des autres imports
+    (`import_preview`).
+  - Une seule définition du recoupement (`stage_entry_overlaps_dates()`), utilisée aussi par
+    `stage_find_probable_duplicate_entries()` ; `stage_find_overlapping_entries()` en est la variante
+    restreinte aux dates.
+  - *Stages annulés* : une nouvelle saisie aux dates d'un stage annulé passe sans question ni refus
+    de doublon (formulaires de l'étudiant et de la DEVE, enregistrement en masse). À l'import (CSV,
+    StageVet, ancien suivi, export global), une ligne qui correspond à un stage annulé n'est plus ni
+    recréée ni écartée en silence : elle est signalée (« correspond à un stage annulé le … »), non
+    importée par défaut, et importée comme nouveau stage si la DEVE le demande. Avant : refusée
+    comme doublon (CSV, même thématique et mêmes dates), évaluations reportées sur le stage annulé
+    (StageVet, même thématique), écartée comme identique (ancien suivi) ou recréée en silence (CSV
+    et StageVet sur une autre thématique, export global). Un stage annulé n'est jamais rouvert.
+  - Guides de l'étudiant et de paramétrage mis à jour (sans nouvelles captures) ; test
+    `overlap_duplicates_test`.
+- *Validation DEVE* (`deve.php`) : le filtre de statut ne propose plus « Validé DEVE ». La page ne
+  liste que les stages pas encore validés, ce choix n'affichait donc jamais rien ; une valeur
+  au-delà, venue d'un ancien lien, est ignorée. Défaut relevé par les tests de parcours sur le
+  serveur de test.
+
+### mod_stagesynthesis
+- Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
+  les pages appellent des fonctions arrivées avec les versions `2026100301` à `2026102600`.
+- Les liens vers les activités « Gestion des stages » sont remplacés dans une transaction : une
+  erreur en cours de route ne vide plus la liste.
+
+### Dépôt
+- Fichier compilé de Python (`docs/audit/questions/__pycache__`) retiré du suivi et ignoré.
 
 ## mod_stage 0.6.0 et mod_stagesynthesis 0.2.2 — 2026-11-07
 

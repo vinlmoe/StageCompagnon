@@ -24,6 +24,11 @@
 
 defined('MOODLE_INTERNAL') || die();
 
+// Risques déclarés (riskbitmask) : RISK_PERSONAL pour les capacités qui ouvrent les dossiers des
+// étudiants (identité, coordonnées, stages, évaluations) ; RISK_DATALOSS pour celles qui
+// permettent des suppressions ou des remplacements en masse (suppression groupée de stages,
+// imports, transfert, suppression de thématiques et d'organismes) ; RISK_SPAM pour la gestion
+// des thématiques, qui comprend l'édition des courriels envoyés à toute la promotion.
 $capabilities = [
 
     // Ajouter une instance de l'activité dans un cours.
@@ -61,6 +66,7 @@ $capabilities = [
 
     // Enseignant référent : évaluer les stages des étudiants qui lui sont attribués.
     'mod/stage:evaluateteacher' => [
+        'riskbitmask' => RISK_PERSONAL,
         'captype' => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [
@@ -71,6 +77,7 @@ $capabilities = [
 
     // DEVE : enregistrer les stages des étudiants (création, en masse ou unitaire).
     'mod/stage:registerstages' => [
+        'riskbitmask' => RISK_PERSONAL | RISK_DATALOSS,
         'captype' => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [
@@ -81,6 +88,7 @@ $capabilities = [
 
     // DEVE : gérer les thématiques obligatoires et valider (masse ou unitaire).
     'mod/stage:managethemes' => [
+        'riskbitmask' => RISK_PERSONAL | RISK_SPAM | RISK_DATALOSS,
         'captype' => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [
@@ -90,6 +98,7 @@ $capabilities = [
     ],
 
     'mod/stage:validatedeve' => [
+        'riskbitmask' => RISK_PERSONAL | RISK_DATALOSS,
         'captype' => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [
@@ -100,6 +109,7 @@ $capabilities = [
 
     // Voir tous les étudiants et tous les stages (DEVE / gestion).
     'mod/stage:viewall' => [
+        'riskbitmask' => RISK_PERSONAL,
         'captype' => 'read',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [
@@ -110,6 +120,7 @@ $capabilities = [
 
     // Gérer l'attribution des enseignants référents aux étudiants.
     'mod/stage:manageteachers' => [
+        'riskbitmask' => RISK_PERSONAL,
         'captype' => 'write',
         'contextlevel' => CONTEXT_MODULE,
         'archetypes' => [

@@ -37,6 +37,14 @@ class historical_importer {
     const COMPLEMENTARY_SHEET = 'stage ep validation er';
 
     /**
+     * @var int Taille décompressée maximale d'une partie du classeur (feuille, chaînes partagées),
+     * en octets. Un export global de 8 000 stages en reste loin ; au-delà, le fichier est refusé
+     * avant d'être décompressé en mémoire (un classeur de quelques kilooctets peut se décompresser
+     * en plusieurs gigaoctets).
+     */
+    const MAX_PART_SIZE = 128 * 1024 * 1024;
+
+    /**
      * Lit les deux feuilles de stages du classeur.
      *
      * @param string $filepath
@@ -369,13 +377,45 @@ class historical_importer {
     }
 
     /**
+     * Contenu décompressé d'une partie du classeur, après contrôle de sa taille annoncée dans
+     * l'archive : une partie plus grande que $limit est refusée sans être lue.
+     *
+     * @param \ZipArchive $zip Classeur ouvert.
+     * @param string $name Chemin de la partie dans l'archive.
+     * @param int $limit Taille décompressée maximale, en octets.
+     * @return string|false Contenu, ou false si la partie n'existe pas.
+     */
+    private static function read_part(\ZipArchive $zip, string $name, int $limit = self::MAX_PART_SIZE) {
+        $stat = $zip->statName($name);
+        if ($stat === false) {
+            return false;
+        }
+        $toolarge = function (int $size) use ($name, $limit) {
+            return new \moodle_exception('historicalimporttoolarge', 'mod_stage', '', (object) [
+                'part' => $name,
+                'size' => display_size($size),
+                'limit' => display_size($limit),
+            ]);
+        };
+        if ((int) $stat['size'] > $limit) {
+            throw $toolarge((int) $stat['size']);
+        }
+        // La taille annoncée par l'archive peut mentir : la lecture elle-même est bornée.
+        $content = $zip->getFromName($name, $limit + 1);
+        if ($content !== false && strlen($content) > $limit) {
+            throw $toolarge(strlen($content));
+        }
+        return $content;
+    }
+
+    /**
      * Table des chaînes partagées du classeur (xl/sharedStrings.xml).
      *
      * @param \ZipArchive $zip Classeur ouvert.
      * @return array Chaînes, indexées par leur position.
      */
     private static function read_shared_strings(\ZipArchive $zip): array {
-        $xml = $zip->getFromName('xl/sharedStrings.xml');
+        $xml = self::read_part($zip, 'xl/sharedStrings.xml');
         if ($xml === false) {
             return [];
         }
@@ -400,8 +440,8 @@ class historical_importer {
      * @return array Nom de feuille => chemin dans l'archive.
      */
     private static function read_workbook_sheets(\ZipArchive $zip): array {
-        $workbook = self::xml($zip->getFromName('xl/workbook.xml'));
-        $relations = self::xml($zip->getFromName('xl/_rels/workbook.xml.rels'));
+        $workbook = self::xml(self::read_part($zip, 'xl/workbook.xml'));
+        $relations = self::xml(self::read_part($zip, 'xl/_rels/workbook.xml.rels'));
         $relmap = [];
         foreach ($relations->documentElement->childNodes as $relation) {
             if ($relation instanceof \DOMElement) {
@@ -434,7 +474,7 @@ class historical_importer {
      * @return array Une entrée par ligne, chacune indexée par numéro de colonne.
      */
     private static function read_sheet(\ZipArchive $zip, string $path, array $sharedstrings): array {
-        $xml = $zip->getFromName($path);
+        $xml = self::read_part($zip, $path);
         if ($xml === false) {
             return [];
         }

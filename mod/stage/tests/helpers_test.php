@@ -364,5 +364,13 @@ final class helpers_test extends \advanced_testcase {
         $nostatus = stage_render_list_filters($listurl, $themes, '', 0, '', false);
         $this->assertStringNotContainsString('name="status"', $nostatus);
         $this->assertStringContainsString('name="themeid"', $nostatus);
+
+        // Page de validation DEVE : la liste ne contient que des stages pas encore validés, le filtre ne
+        // propose donc pas « Validé DEVE », qui n'afficherait jamais rien.
+        $pending = stage_render_list_filters($listurl, $themes, '', 0, '', true, STAGE_STATUS_VALIDE_DEVE);
+        $this->assertStringNotContainsString('<option value="' . STAGE_STATUS_VALIDE_DEVE . '"', $pending);
+        $this->assertStringContainsString('<option value="' . STAGE_STATUS_EVAL_ENSEIGNANT . '"', $pending);
+        $this->assertArrayNotHasKey(STAGE_STATUS_VALIDE_DEVE, stage_status_filter_options(STAGE_STATUS_VALIDE_DEVE));
+        $this->assertArrayHasKey(STAGE_STATUS_VALIDE_DEVE, stage_status_filter_options());
     }
 }

@@ -55,7 +55,9 @@ $PAGE->set_title(format_string($stage->name) . ' - ' . get_string('placementmatc
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 
-$students = stage_get_enrolled_students($context);
+// Inscriptions actives seulement, comme l'appariement lui-même (stage_placement_run_matching()) :
+// un étudiant suspendu n'y passe pas, et n'est donc ni compté ni affecté ici.
+$students = stage_get_enrolled_students($context, true);
 
 // Tour d'appariement désigné : il doit appartenir à la thématique.
 $round = $roundid ? $DB->get_record('stage_placement_round', ['id' => $roundid, 'themeid' => $theme->id], '*', MUST_EXIST) : null;
@@ -64,8 +66,8 @@ if ($dataformat !== '') {
     $export = $round
         ? \mod_stage\local\placement_export::round($round)
         : \mod_stage\local\placement_export::offers($theme, $students);
-    // Formats HTML et PDF : les cellules y sont écrites sans échappement par Moodle.
-    $escape = \core\dataformat::get_format_instance($dataformat)->supports_html() ? 's' : fn($value) => $value;
+    // Échappement HTML, ou garde contre les formules des tableurs : voir stage_dataformat_escaper().
+    $escape = stage_dataformat_escaper($dataformat);
     \core\dataformat::download_data(
         clean_filename(get_string(
             $round ? 'placementroundfilename' : 'placementexportfilename',
@@ -95,11 +97,22 @@ if ($action === 'verify' && $round) {
 
 if ($action === 'match' && data_submitted()) {
     require_sesskey();
-    $result = stage_placement_run_matching($theme, null, false, $USER->id);
-    if (optional_param('notify', 0, PARAM_BOOL)) {
-        // Les courriels partent au prochain passage du cron : un par étudiant, ils ne tiendraient
-        // pas dans le délai de la page pour une promotion entière.
-        \mod_stage\task\notify_placement_results::queue((int) $theme->id, $result);
+    // Dernier tour connu de la page qui a envoyé le formulaire, recontrôlé sous le verrou : un double
+    // clic, ou un envoi depuis une page restée ouverte après un autre tour, ne lance pas un second
+    // tour. Un tour complémentaire voulu part de la page rechargée, qui connaît le dernier tour.
+    $lastround = required_param('lastround', PARAM_INT);
+    // Les courriels partent au prochain passage du cron, par une tâche mise en file avec le tour :
+    // un par étudiant, ils ne tiendraient pas dans le délai de la page pour une promotion entière.
+    $result = stage_placement_run_matching(
+        $theme,
+        null,
+        false,
+        $USER->id,
+        (bool) optional_param('notify', 0, PARAM_BOOL),
+        $lastround
+    );
+    if ($result->stale) {
+        redirect($baseurl, get_string('placementmatchingstale', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
     }
     redirect(
         $baseurl,
@@ -186,10 +199,10 @@ $statelines[] = get_string('placementmatchingsummary', 'mod_stage', (object) [
     'free' => array_sum($remaining),
 ]);
 // Vœux incomplets : organismes ajoutés ou supprimés après leur enregistrement.
-$wishablecount = count(stage_placement_wishable_offers($theme));
+$wishable = stage_placement_wishable_offers($theme);
 $incomplete = 0;
 foreach (array_intersect_key($wishes, $students) as $userid => $userwishes) {
-    if (!isset($assignments[$userid]) && stage_placement_missing_wishes($theme, count($userwishes), $wishablecount)) {
+    if (!isset($assignments[$userid]) && stage_placement_missing_wishes($theme, $userwishes, $wishable)) {
         $incomplete++;
     }
 }
@@ -212,7 +225,7 @@ if ($waiting > 0 && !empty($offers)) {
     echo html_writer::div(
         html_writer::tag('p', get_string('placementmatchexplain', 'mod_stage', $waiting))
         . stage_post_form(
-            new moodle_url($baseurl, ['action' => 'match']),
+            new moodle_url($baseurl, ['action' => 'match', 'lastround' => stage_placement_last_round_id($theme->id)]),
             null,
             get_string('placementmatchconfirm', 'mod_stage'),
             $button

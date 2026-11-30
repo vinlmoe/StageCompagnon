@@ -29,6 +29,8 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class deve_entry_form extends \moodleform {
+    use overlap_confirmation;
+
     /**
      * Defines the form fields.
      */
@@ -127,9 +129,22 @@ class deve_entry_form extends \moodleform {
     }
 
     /**
+     * Activité, étudiant et stage exclu du contrôle de recoupement. En modification, l'étudiant et le
+     * stage viennent de la page (customdata), pas des champs envoyés.
+     *
+     * @param array $data
+     * @return array [int $stageid, int $userid, int $excludeentryid]
+     */
+    protected function overlap_context(array $data): array {
+        $userid = !empty($this->_customdata['entryuserid'])
+            ? (int) $this->_customdata['entryuserid'] : (int) ($data['userid'] ?? 0);
+        return [(int) $this->_customdata['stageid'], $userid, (int) ($this->_customdata['entryid'] ?? 0)];
+    }
+
+    /**
      * Server-side validation : vérifie la cohérence des plages de dates (au moins une, sans
-     * chevauchement) et empêche la création d'un doublon (même étudiant, même thématique, mêmes
-     * dates).
+     * chevauchement), empêche la création d'un doublon (même étudiant, même thématique, mêmes
+     * dates) et demande confirmation si la période recoupe un autre stage de l'étudiant.
      *
      * @param array $data
      * @param array $files
@@ -159,10 +174,15 @@ class deve_entry_form extends \moodleform {
             $data['themeid'],
             min(array_column($periods, 'datestart')),
             max(array_column($periods, 'dateend')),
-            $this->_customdata['entryid'] ?? 0
+            $this->_customdata['entryid'] ?? 0,
+            // Un stage annulé n'empêche pas d'enregistrer à nouveau le même stage.
+            true
         );
         if ($duplicate) {
             $errors['themeid'] = get_string('errorduplicateentry', 'mod_stage');
+        } else {
+            // Autre stage de l'étudiant sur une période qui recoupe celle-ci : la question est posée.
+            $errors += $this->validate_overlap($data);
         }
 
         return $errors;

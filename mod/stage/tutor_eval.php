@@ -74,7 +74,7 @@ $questions = stage_get_questions($entry->themeid, 'tutor');
 $submitted = [];
 $submittedcomment = '';
 $submiterror = null;
-if (empty($entry->tutortime) && data_submitted() && confirm_sesskey()) {
+if (empty($entry->tutortime) && !stage_tutor_eval_closed($entry) && data_submitted() && confirm_sesskey()) {
     $submitted = stage_read_submitted_answers($questions);
     $submittedcomment = optional_param('tutoreval', '', PARAM_TEXT);
     $submiterror = stage_submit_tutor_eval($entry, $questions, $submitted, $submittedcomment, $lang);
@@ -113,6 +113,14 @@ echo $OUTPUT->heading(get_string_manager()->get_string('tutorevalpagetitle', 'mo
 // avoir circulé (courriel transféré, boîte partagée).
 if (!empty($entry->tutortime)) {
     echo $OUTPUT->notification(get_string_manager()->get_string('tutorevalalreadysubmitted', 'mod_stage', null, $lang), 'success');
+    echo $OUTPUT->footer();
+    exit;
+}
+
+// Évaluation contournée par la DEVE, ou stage déjà validé : le dossier est clos, le formulaire
+// n'est plus proposé. Rien du stage n'est réaffiché, pour la même raison.
+if (stage_tutor_eval_closed($entry)) {
+    echo $OUTPUT->notification(get_string_manager()->get_string('tutorevalclosed', 'mod_stage', null, $lang), 'info');
     echo $OUTPUT->footer();
     exit;
 }

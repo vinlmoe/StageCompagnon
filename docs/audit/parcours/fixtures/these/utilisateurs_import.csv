@@ -1,0 +1,4 @@
+username,password,firstname,lastname,email,course1,role1
+e2eimp1,Test1234!,Iris,Importée,e2eimp1@example.org,THESES,student
+e2eimp2,Test1234!,Ivan,Importé,e2eimp2@example.org,THESES,student
+e2eimp3,Test1234!,Inès,Importée,e2eimp3@example.org,THESES,student

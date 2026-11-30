@@ -56,14 +56,16 @@ final class csv_importer_test extends \advanced_testcase {
         global $DB;
         [$stage, $context, $student, , $theme] = $this->fixture();
         foreach ([';', ','] as $index => $separator) {
-            $day = $index + 1;
+            // Un mois par passage : deux stages du même étudiant aux périodes qui se recoupent
+            // seraient soumis à la DEVE au lieu d'être importés (voir overlap_duplicates_test).
+            $month = $index + 3;
             $csv = implode($separator, ['email', 'theme', 'structure', 'datestart', 'dateend', 'duration']) . "\n";
-            $csv .= implode($separator, ['STUDENT@EXAMPLE.COM', 'CLINIQUE', 'Clinique A', "2026-03-0$day", '2026-03-10', 5]);
+            $csv .= implode($separator, ['STUDENT@EXAMPLE.COM', 'CLINIQUE', 'Clinique A', "2026-0$month-01", "2026-0$month-10", 5]);
             $result = csv_importer::entries($stage, $context, $csv);
             $this->assertNull($result['error']);
             $this->assertSame(1, $result['results']->created);
             $this->assertEmpty($result['results']->errors);
-            $entry = $DB->get_record('stage_entry', ['stageid' => $stage->id, 'datestart' => strtotime("2026-03-0$day")]);
+            $entry = $DB->get_record('stage_entry', ['stageid' => $stage->id, 'datestart' => strtotime("2026-0$month-01")]);
             $this->assertEquals($student->id, $entry->userid);
             $this->assertEquals($theme->id, $entry->themeid);
             $this->assertSame('Clinique A', $entry->structure);

@@ -91,17 +91,20 @@ class placement_notifier {
         // Notée d'abord : un échec d'envoi ne doit pas faire relancer toute la promotion à chaque heure.
         $DB->set_field('stage_theme', 'placementremindertime', time(), ['id' => $theme->id]);
 
-        $offercount = count(stage_placement_wishable_offers($theme));
-        if (!$offercount) {
+        $wishable = stage_placement_wishable_offers($theme);
+        if (!$wishable) {
             return 0;
         }
-        $students = get_enrolled_users(\context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id');
+        // Inscriptions actives seulement, comme l'appariement : un étudiant suspendu n'est pas relancé.
+        $students = get_enrolled_users(\context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id', null, 0, 0, true);
         $wishes = stage_placement_get_all_wishes($theme->id);
         $skip = stage_placement_get_assignments($theme->id) + stage_placement_users_with_entry($theme);
         $targets = [];
         foreach (array_keys($students) as $userid) {
-            $count = count($wishes[$userid] ?? []);
-            if (!isset($skip[$userid]) && (!$count || stage_placement_missing_wishes($theme, $count, $offercount))) {
+            $userwishes = $wishes[$userid] ?? [];
+            // Vœux incomplets, ou portant sur des organismes qui ne sont plus proposables (complets
+            // au tour précédent) : ils ne compteraient pas dans l'appariement.
+            if (!isset($skip[$userid]) && (!$userwishes || stage_placement_missing_wishes($theme, $userwishes, $wishable))) {
                 $targets[] = (int) $userid;
             }
         }

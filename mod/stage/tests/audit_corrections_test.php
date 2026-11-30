@@ -477,9 +477,11 @@ final class audit_corrections_test extends \advanced_testcase {
 
     /**
      * E2, E3 : l'export d'un étudiant contient ses jours effectifs et ses référents ; la
-     * suppression d'un enseignant emporte ses réponses au questionnaire de l'enseignant.
+     * suppression d'un enseignant le dissocie du stage, mais ses réponses au questionnaire de
+     * l'enseignant restent au dossier de l'étudiant (décision de l'auteur, relecture avant
+     * production, M5).
      */
-    public function test_privacy_exports_workdays_and_deletes_teacher_answers(): void {
+    public function test_privacy_exports_workdays_and_keeps_teacher_answers(): void {
         global $DB;
         [$stage, $context, $student, $teacher, $theme, $generator] = $this->fixture();
         $entry = $generator->create_entry($stage, $student->id, $theme);
@@ -502,6 +504,6 @@ final class audit_corrections_test extends \advanced_testcase {
         );
         $this->assertTrue($DB->record_exists('stage_entry', ['id' => $entry->id]));
         $this->assertNull($DB->get_field('stage_entry', 'teacherid', ['id' => $entry->id]));
-        $this->assertFalse($DB->record_exists('stage_answer', ['entryid' => $entry->id, 'questionid' => $teacherq->id]));
+        $this->assertTrue($DB->record_exists('stage_answer', ['entryid' => $entry->id, 'questionid' => $teacherq->id]));
     }
 }

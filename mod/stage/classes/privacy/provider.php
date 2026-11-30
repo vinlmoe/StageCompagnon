@@ -52,8 +52,10 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  *   stage) ;
  * - **le personnel** (enseignant référent, responsable de thématique, DEVE), simplement *cité*
  *   dans la saisie d'un étudiant : sa suppression ne doit pas emporter le stage de l'étudiant,
- *   qui ne lui appartient pas. Ses références sont donc dissociées et les textes dont il est
- *   l'auteur effacés, la saisie de l'étudiant restant intacte.
+ *   qui ne lui appartient pas. Seules les références à son compte sont dissociées : son
+ *   appréciation, ses commentaires, les dates de validation et de signature, les motifs de refus
+ *   et d'annulation et ses réponses au questionnaire de l'enseignant font partie du dossier de
+ *   l'étudiant et y restent, sans plus désigner son compte.
  */
 class provider implements
     \core_privacy\local\metadata\provider,
@@ -94,6 +96,22 @@ class provider implements
             'cancelledby' => 'privacy:metadata:stage_entry:cancelledby',
             'tutortoken' => 'privacy:metadata:stage_entry:tutortoken',
             'timecreated' => 'privacy:metadata:stage_entry:timecreated',
+            'abroad' => 'privacy:metadata:stage_entry:abroad',
+            'declaredduration' => 'privacy:metadata:stage_entry:declaredduration',
+            'retainedduration' => 'privacy:metadata:stage_entry:retainedduration',
+            'teachertime' => 'privacy:metadata:stage_entry:teachertime',
+            'tutortime' => 'privacy:metadata:stage_entry:tutortime',
+            'tutorbypassed' => 'privacy:metadata:stage_entry:tutorbypassed',
+            'devetime' => 'privacy:metadata:stage_entry:devetime',
+            'conventionrequesttime' => 'privacy:metadata:stage_entry:conventionrequesttime',
+            'conventionrejecttime' => 'privacy:metadata:stage_entry:conventionrejecttime',
+            'conventionteachervalidatetime' => 'privacy:metadata:stage_entry:conventionteachervalidatetime',
+            'conventionthemevalidatetime' => 'privacy:metadata:stage_entry:conventionthemevalidatetime',
+            'conventionedittime' => 'privacy:metadata:stage_entry:conventionedittime',
+            'conventionsigntime' => 'privacy:metadata:stage_entry:conventionsigntime',
+            'conventionremindertime' => 'privacy:metadata:stage_entry:conventionremindertime',
+            'canceltime' => 'privacy:metadata:stage_entry:canceltime',
+            'timemodified' => 'privacy:metadata:stage_entry:timemodified',
         ], 'privacy:metadata:stage_entry');
 
         $collection->add_database_table('stage_convention_detail', [
@@ -112,7 +130,36 @@ class provider implements
             'hostemail' => 'privacy:metadata:stage_convention_detail:hostemail',
             'hostaddress' => 'privacy:metadata:stage_convention_detail:hostaddress',
             'siret' => 'privacy:metadata:stage_convention_detail:siret',
+            'yearsituation' => 'privacy:metadata:stage_convention_detail:yearsituation',
+            'stagetype' => 'privacy:metadata:stage_convention_detail:stagetype',
+            'hostservice' => 'privacy:metadata:stage_convention_detail:hostservice',
+            'hostlocation' => 'privacy:metadata:stage_convention_detail:hostlocation',
+            'nightpresence' => 'privacy:metadata:stage_convention_detail:nightpresence',
+            'sundaypresence' => 'privacy:metadata:stage_convention_detail:sundaypresence',
+            'holidaypresence' => 'privacy:metadata:stage_convention_detail:holidaypresence',
+            'homebased' => 'privacy:metadata:stage_convention_detail:homebased',
+            'othermodality' => 'privacy:metadata:stage_convention_detail:othermodality',
+            'hasleave' => 'privacy:metadata:stage_convention_detail:hasleave',
+            'leavedays' => 'privacy:metadata:stage_convention_detail:leavedays',
+            'leavemodalities' => 'privacy:metadata:stage_convention_detail:leavemodalities',
+            'paperrequestedbystudent' => 'privacy:metadata:stage_convention_detail:paperrequestedbystudent',
+            'paperrequestedbyteacher' => 'privacy:metadata:stage_convention_detail:paperrequestedbyteacher',
         ], 'privacy:metadata:stage_convention_detail');
+
+        // Organismes proposés : leurs coordonnées (représentant, maître de stage) sont celles de
+        // tiers sans compte Moodle. Aucune ne se rattache à un utilisateur : rien à exporter ni à
+        // effacer pour un utilisateur, la table est déclarée pour le registre.
+        $collection->add_database_table('stage_placement_offer', [
+            'representative' => 'privacy:metadata:stage_placement_offer:representative',
+            'representativetitle' => 'privacy:metadata:stage_placement_offer:representativetitle',
+            'phone' => 'privacy:metadata:stage_placement_offer:phone',
+            'email' => 'privacy:metadata:stage_placement_offer:email',
+            'address' => 'privacy:metadata:stage_placement_offer:address',
+            'tutorname' => 'privacy:metadata:stage_placement_offer:tutorname',
+            'tutorfunction' => 'privacy:metadata:stage_placement_offer:tutorfunction',
+            'tutorphone' => 'privacy:metadata:stage_placement_offer:tutorphone',
+            'tutoremail' => 'privacy:metadata:stage_placement_offer:tutoremail',
+        ], 'privacy:metadata:stage_placement_offer');
 
         $collection->add_database_table('stage_entry_period', [
             'datestart' => 'privacy:metadata:stage_entry_period:datestart',
@@ -471,7 +518,18 @@ class provider implements
                     'tutorbypassed' => transform::yesno($entry->tutorbypassed),
                     'devetime' => $entry->devetime ? transform::datetime($entry->devetime) : null,
                     'cancelcomment' => $entry->cancelcomment,
+                    'conventionrejecttime' => $entry->conventionrejecttime
+                        ? transform::datetime($entry->conventionrejecttime) : null,
+                    'conventionteachervalidatetime' => $entry->conventionteachervalidatetime
+                        ? transform::datetime($entry->conventionteachervalidatetime) : null,
+                    'conventionthemevalidatetime' => $entry->conventionthemevalidatetime
+                        ? transform::datetime($entry->conventionthemevalidatetime) : null,
+                    'conventionedittime' => $entry->conventionedittime ? transform::datetime($entry->conventionedittime) : null,
+                    'conventionremindertime' => $entry->conventionremindertime
+                        ? transform::datetime($entry->conventionremindertime) : null,
+                    'canceltime' => $entry->canceltime ? transform::datetime($entry->canceltime) : null,
                     'timecreated' => transform::datetime($entry->timecreated),
+                    'timemodified' => $entry->timemodified ? transform::datetime($entry->timemodified) : null,
                 ];
                 writer::with_context($context)->export_data($subcontext, $data);
 
@@ -484,6 +542,10 @@ class provider implements
                         $detail->referentteacher = $referent ? fullname($referent) : '';
                     }
                     unset($detail->referentteacherid);
+                    // Dates lisibles, pas des horodatages bruts.
+                    $detail->studentbirthdate = $detail->studentbirthdate ? transform::date($detail->studentbirthdate) : null;
+                    $detail->timecreated = $detail->timecreated ? transform::datetime($detail->timecreated) : null;
+                    $detail->timemodified = $detail->timemodified ? transform::datetime($detail->timemodified) : null;
                     writer::with_context($context)->export_data(
                         array_merge($subcontext, [get_string('conventiondetails', 'mod_stage')]),
                         $detail
@@ -891,43 +953,20 @@ class provider implements
         );
 
         // 2. En tant que personnel cité dans le stage d'un autre étudiant : le stage appartient à
-        // cet étudiant et doit survivre, seules les références à l'utilisateur supprimé sautent.
-        // Les colonnes concernées sont toutes nullable, la dissociation est donc propre.
+        // cet étudiant et doit survivre, seule la référence au compte supprimé saute. Appréciation,
+        // commentaires, dates de validation et de signature, motifs de refus et d'annulation, et
+        // réponses au questionnaire de l'enseignant restent au dossier de l'étudiant : les effacer
+        // retirerait une partie de son parcours (un stage « validé par la DEVE » sans date ni
+        // évaluation). Les colonnes de référence sont toutes nullable, la dissociation est propre.
         $staffcolumns = [
-            'teacherid' => ['teachereval', 'teachertime'],
-            'deveuserid' => ['devecomment', 'devetime'],
-            'conventionteachervalidatedby' => ['conventionteachervalidatetime'],
-            'conventionthemevalidatedby' => ['conventionthemevalidatetime'],
-            'conventioneditedby' => ['conventionedittime'],
-            'conventionsignedby' => ['conventionsigntime'],
-            'conventionrejectedby' => ['conventionrejectcomment', 'conventionrejecttime'],
-            'cancelledby' => ['cancelcomment', 'canceltime'],
+            'teacherid', 'deveuserid', 'conventionteachervalidatedby', 'conventionthemevalidatedby',
+            'conventioneditedby', 'conventionsignedby', 'conventionrejectedby', 'cancelledby',
         ];
-        foreach ($staffcolumns as $column => $authored) {
-            $affected = $DB->get_fieldset_select(
-                'stage_entry',
-                'id',
-                "stageid = :stageid AND $column $usersql",
-                $params
+        foreach ($staffcolumns as $column) {
+            $DB->execute(
+                "UPDATE {stage_entry} SET $column = NULL, timemodified = :now WHERE stageid = :stageid AND $column $usersql",
+                array_merge($params, ['now' => time()])
             );
-            foreach ($affected as $entryid) {
-                $update = (object) ['id' => $entryid, $column => null, 'timemodified' => time()];
-                // Les textes rédigés par cette personne partent avec la référence : les conserver
-                // sous une référence vide reviendrait à garder son appréciation nominative.
-                foreach ($authored as $field) {
-                    $update->$field = null;
-                }
-                $DB->update_record('stage_entry', $update);
-                // Même chose pour son évaluation par questionnaire : les réponses aux questions de
-                // l'enseignant sont les siennes, au même titre que son appréciation libre.
-                if ($column === 'teacherid') {
-                    $DB->delete_records_select(
-                        'stage_answer',
-                        "entryid = :entryid AND questionid IN (SELECT id FROM {stage_question} WHERE evaltype = :evaltype)",
-                        ['entryid' => $entryid, 'evaltype' => 'teacher']
-                    );
-                }
-            }
         }
 
         // Référent nommé dans le détail de convention : même raisonnement.

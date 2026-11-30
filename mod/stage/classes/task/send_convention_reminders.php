@@ -69,7 +69,9 @@ class send_convention_reminders extends \core\task\scheduled_task {
             }
             $stage = $stages[$entry->stageid];
             $cm = $cms[$entry->stageid];
-            if (!$stage || !$cm) {
+            // Activité masquée (entre la requête et ce passage) : rien ne part tant qu'elle n'est pas
+            // rouverte, comme pour les invitations du maître de stage.
+            if (!$stage || !$cm || empty($cm->visible)) {
                 continue;
             }
 

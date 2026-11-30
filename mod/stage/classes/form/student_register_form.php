@@ -36,11 +36,17 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  * demande refusée à corriger) : mêmes champs, mais la saisie existante est mise à jour plutôt que
  * dupliquée.
  *
+ * Une période qui recoupe un autre stage de l'étudiant, quels que soient sa thématique et son
+ * organisme, n'est acceptée qu'après confirmation qu'il s'agit d'un autre stage (voir
+ * overlap_confirmation).
+ *
  * @package   mod_stage
  * @copyright 2026 Sébastien Lefebvre
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class student_register_form extends \moodleform {
+    use overlap_confirmation;
+
     /** @var string[] Listes déroulantes obligatoires, dont la valeur doit figurer parmi les options. */
     const SELECT_FIELDS = [
         'themeid', 'studyyear', 'conventionlang', 'conventiontemplateid', 'referentteacherid', 'yearsituation', 'stagetype',
@@ -284,6 +290,21 @@ class student_register_form extends \moodleform {
     }
 
     /**
+     * Activité, étudiant et stage exclu du contrôle de recoupement : ceux de la page, jamais ceux
+     * envoyés par le navigateur.
+     *
+     * @param array $data
+     * @return array [int $stageid, int $userid, int $excludeentryid]
+     */
+    protected function overlap_context(array $data): array {
+        return [
+            (int) $this->_customdata['stageid'],
+            (int) $this->_customdata['userid'],
+            (int) ($this->_customdata['excludeentryid'] ?? 0),
+        ];
+    }
+
+    /**
      * Validation serveur : vérifie que chaque liste déroulante a une valeur parmi ses options et
      * la cohérence des plages de dates, refuse un doublon (même thématique et mêmes dates pour
      * l'étudiant connecté) et vérifie que le gabarit sélectionné est dans la langue choisie.
@@ -321,10 +342,15 @@ class student_register_form extends \moodleform {
             $data['themeid'],
             min(array_column($periods, 'datestart')),
             max(array_column($periods, 'dateend')),
-            $this->_customdata['excludeentryid'] ?? 0
+            $this->_customdata['excludeentryid'] ?? 0,
+            // Un stage annulé n'empêche pas de saisir à nouveau le même stage.
+            true
         );
         if ($duplicate) {
             $errors['themeid'] = get_string('errorduplicateentry', 'mod_stage');
+        } else {
+            // Autre stage de l'étudiant sur une période qui recoupe celle-ci : la question est posée.
+            $errors += $this->validate_overlap($data);
         }
 
         if (!isset($errors['conventionlang']) && !isset($errors['conventiontemplateid'])) {

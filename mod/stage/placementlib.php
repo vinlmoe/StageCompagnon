@@ -491,15 +491,22 @@ function stage_placement_wishable_offers(stdClass $theme) {
 
 /**
  * Nombre de vœux qui manquent à un étudiant qui en a enregistré : des organismes ont pu être
- * ajoutés depuis, ou supprimés. 0 si ses vœux sont complets, ou s'il n'en a aucun.
+ * ajoutés depuis, ou supprimés. Seuls comptent les vœux qui portent sur un organisme qu'il peut
+ * encore classer : après la réouverture des vœux, un organisme complet au premier tour n'est plus
+ * proposable, et un vœu qui le désigne ne peut plus rien donner. 0 si ses vœux sont complets, ou
+ * s'il n'en a aucun.
  *
  * @param stdClass $theme
- * @param int $wishcount Vœux enregistrés par l'étudiant.
- * @param int $offercount Organismes qu'il peut classer (voir stage_placement_wishable_offers()).
+ * @param int[] $wishes Organismes classés par l'étudiant (voir stage_placement_get_wishes()).
+ * @param array $wishable Organismes qu'il peut classer (voir stage_placement_wishable_offers()).
  * @return int
  */
-function stage_placement_missing_wishes(stdClass $theme, $wishcount, $offercount) {
-    return $wishcount > 0 ? max(0, stage_placement_required_wishes($theme, $offercount) - (int) $wishcount) : 0;
+function stage_placement_missing_wishes(stdClass $theme, array $wishes, array $wishable) {
+    if (!$wishes) {
+        return 0;
+    }
+    $valid = count(array_intersect(array_unique(array_map('intval', $wishes)), array_map('intval', array_keys($wishable))));
+    return max(0, stage_placement_required_wishes($theme, count($wishable)) - $valid);
 }
 
 /**
@@ -860,7 +867,7 @@ function stage_placement_users_with_entry(stdClass $theme) {
  * Apparie les étudiants aux organismes proposés d'une thématique, selon sa règle (voir
  * \mod_stage\local\placement_matcher).
  *
- * Seuls passent les étudiants inscrits qui ont des vœux, pas encore d'affectation, et pas déjà de
+ * Seuls passent les étudiants à l'inscription active qui ont des vœux, pas encore d'affectation, et pas déjà de
  * stage en cours sur la thématique. Rejouer l'appariement ne défait rien : c'est un tour
  * complémentaire sur les places restantes.
  *
@@ -874,18 +881,37 @@ function stage_placement_users_with_entry(stdClass $theme) {
  *        de le faire, la thématique propose toujours des organismes, que ses vœux sont clos et
  *        qu'elle n'a pas déjà été appariée. La DEVE peut avoir repoussé la date entre-temps.
  * @param int|null $runby Membre de la DEVE qui lance le tour (null : tâche planifiée).
- * @return stdClass {assigned: userid => offerid, unassigned: userid[], skipped: bool, roundid: int}
+ * @param bool $notify Annoncer le résultat aux étudiants : la tâche ponctuelle
+ *        notify_placement_results est mise en file dans la transaction du tour. L'annonce ne peut
+ *        ainsi ni manquer à un tour enregistré, ni partir pour un tour annulé.
+ * @param int|null $expectedround Dernier tour connu de qui lance l'appariement (0 : aucun), ou null
+ *        pour ne pas le contrôler. Recontrôlé sous le verrou : un formulaire soumis deux fois, ou
+ *        depuis une page périmée, ne lance pas un second tour à l'insu de la DEVE.
+ * @return stdClass {assigned: userid => offerid, unassigned: userid[], skipped: bool, roundid: int,
+ *         stale: bool (vrai si le tour a été refusé parce que $expectedround n'est plus le dernier)}
  */
-function stage_placement_run_matching(stdClass $theme, ?array $order = null, $onlyifdue = false, $runby = null) {
+function stage_placement_run_matching(
+    stdClass $theme,
+    ?array $order = null,
+    $onlyifdue = false,
+    $runby = null,
+    $notify = false,
+    $expectedround = null
+) {
     global $DB;
 
-    $result = (object) ['assigned' => [], 'unassigned' => [], 'skipped' => false, 'roundid' => 0];
+    $result = (object) ['assigned' => [], 'unassigned' => [], 'skipped' => false, 'roundid' => 0, 'stale' => false];
     $lock = stage_get_activity_lock($theme->stageid);
     try {
         // Relue sous le verrou : la thématique reçue peut dater de plusieurs minutes.
         $theme = $DB->get_record('stage_theme', ['id' => $theme->id], '*', MUST_EXIST);
         if ($onlyifdue && stage_placement_state($theme) !== STAGE_PLACEMENT_CLOSED) {
             $result->skipped = true;
+            return $result;
+        }
+        if ($expectedround !== null && stage_placement_last_round_id($theme->id) !== (int) $expectedround) {
+            $result->skipped = true;
+            $result->stale = true;
             return $result;
         }
         $offers = stage_placement_get_offers($theme->id);
@@ -896,7 +922,9 @@ function stage_placement_run_matching(stdClass $theme, ?array $order = null, $on
 
         $cm = get_coursemodule_from_instance('stage', $theme->stageid, 0, false, IGNORE_MISSING);
         if ($cm) {
-            $enrolled = get_enrolled_users(context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id');
+            // Inscriptions actives seulement : un étudiant suspendu après avoir classé ses vœux ne
+            // prend pas de place.
+            $enrolled = get_enrolled_users(context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id', null, 0, 0, true);
             $wishes = array_intersect_key($wishes, $enrolled);
         }
 
@@ -931,7 +959,8 @@ function stage_placement_run_matching(stdClass $theme, ?array $order = null, $on
                 'roundid' => $roundid,
                 'userid' => $userid,
                 'position' => $index + 1,
-                'wishes' => core_text::substr(implode(',', $wishes[$userid]), 0, 255),
+                // Liste complète, sans troncature (champ texte) : la vérification du tour la relit telle quelle.
+                'wishes' => implode(',', $wishes[$userid]),
                 'offerid' => $offerid,
                 'wishrank' => $rank,
             ];
@@ -953,6 +982,9 @@ function stage_placement_run_matching(stdClass $theme, ?array $order = null, $on
         $DB->insert_records('stage_placement_assign', $assignrows);
         if (empty($theme->placementmatchedtime)) {
             $DB->set_field('stage_theme', 'placementmatchedtime', $now, ['id' => $theme->id]);
+        }
+        if ($notify) {
+            \mod_stage\task\notify_placement_results::queue((int) $theme->id, $result);
         }
         $transaction->allow_commit();
         $result->roundid = (int) $roundid;
@@ -996,6 +1028,18 @@ function stage_placement_replay_round($roundid) {
         }
     }
     return (object) ['identical' => !$differences, 'differences' => $differences];
+}
+
+/**
+ * Identifiant du dernier tour d'appariement d'une thématique.
+ *
+ * @param int $themeid
+ * @return int 0 si aucun tour n'a eu lieu.
+ */
+function stage_placement_last_round_id($themeid) {
+    global $DB;
+
+    return (int) $DB->get_field_sql('SELECT MAX(id) FROM {stage_placement_round} WHERE themeid = ?', [$themeid]);
 }
 
 /**

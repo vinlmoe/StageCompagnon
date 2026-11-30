@@ -253,7 +253,7 @@ final class request_validation_test extends \advanced_testcase {
 
     /**
      * Une nouvelle demande efface la validation du responsable de la thématique, et la suppression
-     * de son compte l'en dissocie.
+     * de son compte l'en dissocie : la date de sa validation reste au dossier de l'étudiant.
      */
     public function test_theme_validation_reset_and_privacy(): void {
         global $DB;
@@ -267,7 +267,7 @@ final class request_validation_test extends \advanced_testcase {
         );
         $fresh = $DB->get_record('stage_entry', ['id' => $entry->id]);
         $this->assertNull($fresh->conventionthemevalidatedby);
-        $this->assertNull($fresh->conventionthemevalidatetime);
+        $this->assertNotEmpty($fresh->conventionthemevalidatetime);
 
         $DB->set_field('stage_entry', 'conventionthemevalidatedby', $themeteacher->id, ['id' => $entry->id]);
         $DB->set_field('stage_entry', 'conventionstatus', STAGE_CONVENTION_REJECTED, ['id' => $entry->id]);

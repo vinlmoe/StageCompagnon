@@ -267,23 +267,20 @@ if (data_submitted() && optional_param('previewimport', 0, PARAM_INT) && confirm
                     $detail['siret'] = '';
                 }
                 // Stage déjà enregistré qui pourrait être le même sous une autre forme (autre
-                // thématique aux mêmes dates, stage sans dates d'un suivi historique) : signalé, et
-                // restauré seulement sur demande expresse.
-                $probables = stage_find_probable_duplicate_entries(
-                    $stage->id,
-                    $student->id,
-                    $theme->id,
-                    $raw->datestart ?: null,
-                    $raw->dateend ?: null,
-                    $studyyear
-                );
+                // thématique aux mêmes dates, stage sans dates d'un suivi historique, stage annulé) :
+                // signalé, et restauré seulement sur demande expresse.
                 $records[] = ['entry' => $entry, 'detail' => $detail, 'periods' => $raw->periods ?? [],
                     'student' => fullname($student),
                     'theme' => format_string($theme->name),
-                    'probableduplicates' => array_values(array_map(
-                        fn($existing) => stage_entry_short_description($existing, $allthemes),
-                        $probables
-                    ))];
+                    'probableduplicates' => stage_import_duplicate_descriptions(
+                        $stage->id,
+                        $student->id,
+                        $theme->id,
+                        $raw->datestart ?: null,
+                        $raw->dateend ?: null,
+                        $studyyear,
+                        $allthemes
+                    )];
             }
             $preview = $records;
             // La prévisualisation est gardée dans un fichier temporaire (voir import_preview), comme

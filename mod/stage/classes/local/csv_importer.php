@@ -30,21 +30,40 @@ class csv_importer {
     /**
      * Importe le CSV après contrôle des droits et du fichier par la page appelante.
      *
+     * Une ligne qui recoupe un stage existant du même étudiant (quels que soient sa thématique et son
+     * organisme, voir stage_find_probable_duplicate_entries()), y compris un stage annulé, ou une
+     * ligne précédente du fichier, n'est pas importée : elle est remontée dans
+     * $results->probableduplicates, avec les stages qu'elle recoupe. La page la présente à la DEVE,
+     * puis rappelle cette méthode avec le même contenu pour les seules lignes en attente
+     * ($onlylines) : une ligne n'est alors importée que si la DEVE l'a cochée ($forced) et qu'elle ne
+     * recoupe rien d'autre que ce qui lui a été présenté ($presented), sinon elle est de nouveau
+     * remontée. Un stage annulé n'est jamais rouvert : la ligne crée un nouveau stage.
+     *
      * @param \stdClass $stage Activité cible.
      * @param \context $context Contexte de l'activité cible.
      * @param string $content Contenu UTF-8 du CSV.
+     * @param int[]|null $onlylines Numéros des seules lignes à traiter, ou null pour tout le fichier.
+     * @param array $forced Numéro de ligne => cochée par la DEVE pour être importée malgré tout.
+     * @param array $presented Numéro de ligne => clés des recoupements présentés à la DEVE (voir
+     *        $results->probableduplicates[...]->candidates).
+     * @param array $createdlines Identifiant de stage => numéro de la ligne du fichier qui l'a créé,
+     *        aux passes précédentes (voir $results->createdlines).
      * @return array Résultats par ligne et erreur de lecture éventuelle.
      */
-    public static function entries(\stdClass $stage, \context $context, string $content): array {
+    public static function entries(
+        \stdClass $stage,
+        \context $context,
+        string $content,
+        ?array $onlylines = null,
+        array $forced = [],
+        array $presented = [],
+        array $createdlines = []
+    ): array {
         global $CFG, $DB;
         require_once($CFG->libdir . '/csvlib.class.php');
         require_once($CFG->dirroot . '/mod/stage/locallib.php');
         $themes = stage_get_themes($stage->id, true);
-        $students = stage_get_enrolled_students($context);
-        $studentsbyemail = [];
-        foreach ($students as $student) {
-            $studentsbyemail[core_text::strtolower($student->email)] = $student;
-        }
+        $studentsbyemail = self::index_by_email(stage_get_enrolled_students($context));
         $themesbyname = [];
         foreach ($themes as $theme) {
             $themesbyname[core_text::strtolower(trim($theme->name))] = $theme;
@@ -59,12 +78,15 @@ class csv_importer {
             $uploaderror = $cir->get_error();
             $cir->cleanup(true);
         } else {
-            $results = (object) ['created' => 0, 'errors' => []];
+            $results = (object) ['created' => 0, 'skipped' => 0, 'errors' => [], 'probableduplicates' => [], 'createdlines' => []];
             $records = [];
+            $onlylines = $onlylines === null ? null : array_flip(array_map('intval', $onlylines));
 
-            // Doublons détectés contre les stages déjà enregistrés, et entre les lignes
-            // du fichier lui-même (un même étudiant répété deux fois sur la même thématique).
-            $existingpairs = stage_get_existing_theme_pairs($stage->id);
+            // Doublons exacts détectés contre les stages déjà enregistrés, et entre les lignes
+            // du fichier lui-même (un même étudiant répété deux fois sur la même thématique). Un stage
+            // annulé n'en est pas un : la ligne qui lui correspond est signalée plus bas, comme
+            // doublon probable, pour que la DEVE décide.
+            $existingpairs = stage_get_existing_theme_pairs($stage->id, true);
 
             foreach (self::csv_rows($cir) as $linenum => $row) {
                 // Colonnes attendues : email, theme, structure, datestart, dateend, duration, et
@@ -85,6 +107,10 @@ class csv_importer {
                 if (self::row_is_empty($row) || core_text::strtolower($email) === 'email') {
                     continue;
                 }
+                // Passe de confirmation : seules les lignes restées en attente sont reprises.
+                if ($onlylines !== null && !isset($onlylines[$linenum])) {
+                    continue;
+                }
                 if ($email === '' || $themename === '') {
                     $results->errors[] = get_string('importerrormissing', 'mod_stage', $linenum);
                     continue;
@@ -97,13 +123,18 @@ class csv_importer {
                     continue;
                 }
 
-                $student = $studentsbyemail[core_text::strtolower($email)] ?? null;
-                if (!$student) {
-                    $results->errors[] = get_string('importerrorunknownemail', 'mod_stage', (object) [
-                        'line' => $linenum, 'email' => $email,
-                    ]);
+                // Une adresse portée par plusieurs comptes ne désigne personne : la ligne est refusée
+                // plutôt que d'être attribuée au dernier compte lu.
+                $matches = $studentsbyemail[core_text::strtolower($email)] ?? [];
+                if (count($matches) !== 1) {
+                    $results->errors[] = get_string(
+                        $matches ? 'importerrorsharedemail' : 'importerrorunknownemail',
+                        'mod_stage',
+                        (object) ['line' => $linenum, 'email' => $email]
+                    );
                     continue;
                 }
+                $student = reset($matches);
 
                 $theme = $themesbyname[core_text::strtolower($themename)] ?? null;
                 if (!$theme) {
@@ -151,6 +182,9 @@ class csv_importer {
                 $existingpairs[$pairkey] = true;
 
                 $records[] = (object) [
+                    'line' => $linenum,
+                    'student' => fullname($student),
+                    'theme' => $themename,
                     'userid' => $student->id,
                     'themeid' => $theme->id,
                     'structure' => $structure,
@@ -169,15 +203,45 @@ class csv_importer {
                 // enregistrement simultané a pu créer les mêmes stages depuis l'analyse du fichier.
                 $lock = stage_get_activity_lock($stage->id);
                 try {
-                    $existingpairs = stage_get_existing_theme_pairs($stage->id);
+                    $existingpairs = stage_get_existing_theme_pairs($stage->id, true);
+                    $allthemes = stage_get_themes($stage->id);
+                    // Lignes retenues pour arbitrage, par étudiant : une ligne suivante qui les recoupe
+                    // l'est aussi.
+                    $heldlines = [];
                     $transaction = $DB->start_delegated_transaction();
                     foreach ($records as $record) {
                         $pairkey = stage_duplicate_key($record->userid, $record->themeid, $record->datestart, $record->dateend);
                         if (isset($existingpairs[$pairkey])) {
                             continue;
                         }
+                        $candidates = self::overlap_candidates($stage->id, $record, $allthemes, $createdlines, $heldlines);
+                        $confirmed = !empty($forced[$record->line])
+                            && !array_diff(array_keys($candidates), (array) ($presented[$record->line] ?? []));
+                        if ($candidates && $onlylines !== null && empty($forced[$record->line])) {
+                            // Passe de confirmation, ligne laissée décochée : elle n'est pas importée.
+                            $results->skipped++;
+                            continue;
+                        }
+                        if ($candidates && !$confirmed) {
+                            // Première passe, ou ligne cochée qui recoupe désormais autre chose que ce
+                            // qui a été présenté : la question est (re)posée.
+                            $results->probableduplicates[$record->line] = (object) [
+                                'line' => $record->line,
+                                'student' => $record->student,
+                                'theme' => $record->theme,
+                                'start' => $record->datestart,
+                                'end' => $record->dateend,
+                                'candidates' => $candidates,
+                            ];
+                            $heldlines[$record->userid][] = (object) [
+                                'id' => 'line:' . $record->line, 'line' => $record->line, 'themeid' => $record->themeid,
+                                'studyyear' => $record->studyyear, 'datestart' => $record->datestart,
+                                'dateend' => $record->dateend, 'status' => STAGE_STATUS_ENREGISTRE,
+                            ];
+                            continue;
+                        }
                         $existingpairs[$pairkey] = true;
-                        stage_register_entry(
+                        $entryid = stage_register_entry(
                             $stage->id,
                             $record->userid,
                             $record->themeid,
@@ -187,6 +251,7 @@ class csv_importer {
                             $record->declaredduration,
                             $record->studyyear
                         );
+                        $createdlines[$entryid] = $record->line;
                         $results->created++;
                     }
                     $transaction->allow_commit();
@@ -196,7 +261,56 @@ class csv_importer {
             }
         }
 
+        if ($results) {
+            $results->createdlines = $createdlines;
+        }
         return ['results' => $results, 'error' => $uploaderror];
+    }
+
+    /**
+     * Stages et lignes du fichier que recoupe une ligne de l'import CSV (voir entries()) : stages
+     * existants de l'étudiant, annulés compris (stage_find_probable_duplicate_entries()), et lignes
+     * précédentes du fichier, créées ou retenues. Un stage créé par une ligne du fichier est désigné
+     * par cette ligne, à la passe qui l'a créé comme aux suivantes : la clé présentée à la DEVE ne
+     * change pas entre la prévisualisation et la confirmation.
+     *
+     * @param int $stageid
+     * @param \stdClass $record Ligne analysée (line, userid, themeid, studyyear, datestart, dateend).
+     * @param array $allthemes Thématiques de l'activité.
+     * @param array $createdlines Identifiant de stage => ligne du fichier qui l'a créé.
+     * @param array $heldlines userid => lignes retenues pour arbitrage (pseudo-stages).
+     * @return array Clé (« entry:id » ou « line:n ») => description, texte brut.
+     */
+    private static function overlap_candidates(
+        int $stageid,
+        \stdClass $record,
+        array $allthemes,
+        array $createdlines,
+        array $heldlines
+    ): array {
+        global $DB;
+
+        $existing = $DB->get_records(
+            'stage_entry',
+            ['stageid' => $stageid, 'userid' => $record->userid],
+            'datestart, id',
+            'id, userid, themeid, studyyear, structure, datestart, dateend, status, canceltime'
+        );
+        $candidates = [];
+        $args = [$stageid, $record->userid, $record->themeid, $record->datestart, $record->dateend, $record->studyyear];
+        foreach (stage_find_probable_duplicate_entries(...array_merge($args, [$existing, true])) as $entry) {
+            if (isset($createdlines[$entry->id])) {
+                $line = $createdlines[$entry->id];
+                $candidates['line:' . $line] = get_string('importcsvlinecandidate', 'mod_stage', $line);
+            } else {
+                $candidates['entry:' . $entry->id] = stage_duplicate_candidate_description($entry, $allthemes);
+            }
+        }
+        $held = stage_find_probable_duplicate_entries(...array_merge($args, [$heldlines[$record->userid] ?? [], false]));
+        foreach ($held as $heldline) {
+            $candidates['line:' . $heldline->line] = get_string('importcsvlinecandidate', 'mod_stage', $heldline->line);
+        }
+        return $candidates;
     }
 
     /**
@@ -211,16 +325,8 @@ class csv_importer {
         global $CFG, $DB;
         require_once($CFG->libdir . '/csvlib.class.php');
         require_once($CFG->dirroot . '/mod/stage/locallib.php');
-        $students = stage_get_enrolled_students($context);
-        $studentsbyemail = [];
-        foreach ($students as $student) {
-            $studentsbyemail[core_text::strtolower($student->email)] = $student;
-        }
-        $teachers = stage_get_potential_teachers($context);
-        $teachersbyemail = [];
-        foreach ($teachers as $teacher) {
-            $teachersbyemail[core_text::strtolower($teacher->email)] = $teacher;
-        }
+        $studentsbyemail = self::index_by_email(stage_get_enrolled_students($context));
+        $teachersbyemail = self::index_by_email(stage_get_potential_teachers($context));
 
         $results = null;
         $uploaderror = null;
@@ -254,13 +360,16 @@ class csv_importer {
                         continue;
                     }
 
-                    $student = $studentsbyemail[core_text::strtolower($studentemail)] ?? null;
-                    if (!$student) {
-                        $results->errors[] = get_string('importerrorunknownemail', 'mod_stage', (object) [
-                            'line' => $linenum, 'email' => $studentemail,
-                        ]);
+                    $matches = $studentsbyemail[core_text::strtolower($studentemail)] ?? [];
+                    if (count($matches) !== 1) {
+                        $results->errors[] = get_string(
+                            $matches ? 'importerrorsharedemail' : 'importerrorunknownemail',
+                            'mod_stage',
+                            (object) ['line' => $linenum, 'email' => $studentemail]
+                        );
                         continue;
                     }
+                    $student = reset($matches);
 
                     $teacherids = [];
                     $invalid = false;
@@ -268,15 +377,17 @@ class csv_importer {
                         if ($teacheremail === '') {
                             continue;
                         }
-                        $teacher = $teachersbyemail[core_text::strtolower($teacheremail)] ?? null;
-                        if (!$teacher) {
-                            $results->errors[] = get_string('importerrorunknownteacher', 'mod_stage', (object) [
-                                'line' => $linenum, 'email' => $teacheremail,
-                            ]);
+                        $matches = $teachersbyemail[core_text::strtolower($teacheremail)] ?? [];
+                        if (count($matches) !== 1) {
+                            $results->errors[] = get_string(
+                                $matches ? 'importerrorsharedemail' : 'importerrorunknownteacher',
+                                'mod_stage',
+                                (object) ['line' => $linenum, 'email' => $teacheremail]
+                            );
                             $invalid = true;
                             continue;
                         }
-                        $teacherids[] = $teacher->id;
+                        $teacherids[] = reset($matches)->id;
                     }
                     // Une ligne dont un référent n'est pas reconnu (faute de frappe, enseignant non
                     // inscrit) n'est pas appliquée : l'appliquer à moitié retirerait à l'étudiant le
@@ -513,9 +624,13 @@ class csv_importer {
                     // (stage_find_probable_duplicate_entries()) sans relire la base à chaque ligne.
                     $existingbyuser = [];
                     $existingfields = 'id, userid, themeid, studyyear, structure, datestart, dateend, status, conventionstatus, '
-                        . 'studentselfeval, tutoreval, tutortime, tutortoken';
+                        . 'studentselfeval, tutoreval, tutortime, tutortoken, canceltime';
                     foreach ($DB->get_records('stage_entry', ['stageid' => $stage->id], 'id ASC', $existingfields) as $existing) {
-                        $existingbykey[$existing->userid . '-' . $existing->themeid][$existing->id] = $existing;
+                        // Un stage annulé ne reçoit pas les évaluations d'une ligne : il n'est jamais
+                        // rouvert. La ligne qui lui correspond est signalée comme doublon probable.
+                        if ((int) $existing->status !== STAGE_STATUS_ANNULE) {
+                            $existingbykey[$existing->userid . '-' . $existing->themeid][$existing->id] = $existing;
+                        }
                         $existingbyuser[$existing->userid][$existing->id] = $existing;
                     }
                     // Doublons à l'intérieur du fichier lui-même : même stage répété à l'identique, ou
@@ -666,8 +781,11 @@ class csv_importer {
                                 $start,
                                 $end,
                                 self::parse_studyyear($getcol($row, 'studentyear', 'studyyear')),
-                                $existingbyuser[$student->id] ?? []
+                                $existingbyuser[$student->id] ?? [],
+                                true
                             );
+                            // Stages annulés : signalés, jamais proposés au rattachement.
+                            $attachable = array_filter($probables, fn($entry) => (int) $entry->status !== STAGE_STATUS_ANNULE);
                             $decision = $duplicateresolutions[$linenum] ?? null;
                             if ($probables && $decision === null) {
                                 $results->probableduplicates[$linenum] = (object) [
@@ -677,9 +795,10 @@ class csv_importer {
                                     'start' => $start,
                                     'end' => $end,
                                     'candidates' => array_map(
-                                        fn($entry) => stage_entry_short_description($entry, $allthemes),
+                                        fn($entry) => stage_duplicate_candidate_description($entry, $allthemes),
                                         $probables
                                     ),
+                                    'attachable' => array_map('intval', array_keys($attachable)),
                                 ];
                                 continue;
                             }
@@ -687,7 +806,11 @@ class csv_importer {
                                 continue;
                             }
                             if ($probables && isset($probables[(int) $decision])) {
-                                $matches = [$probables[(int) $decision]];
+                                if (!isset($attachable[(int) $decision])) {
+                                    // Rattachement à un stage annulé (valeur forgée) : la ligne n'est pas importée.
+                                    continue;
+                                }
+                                $matches = [$attachable[(int) $decision]];
                             }
                         }
                         if ($matches) {
@@ -919,6 +1042,21 @@ class csv_importer {
         $lines = array_values(array_unique(array_map('intval', $lines)));
         sort($lines);
         return $lines;
+    }
+
+    /**
+     * Comptes indexés par adresse de courriel (en minuscules). Une adresse peut désigner plusieurs
+     * comptes si le site autorise les doublons : les importateurs refusent alors la ligne.
+     *
+     * @param array $users id => enregistrement user
+     * @return array Adresse => [id => enregistrement]
+     */
+    private static function index_by_email(array $users): array {
+        $byemail = [];
+        foreach ($users as $user) {
+            $byemail[core_text::strtolower(trim((string) $user->email))][$user->id] = $user;
+        }
+        return $byemail;
     }
 
     /**

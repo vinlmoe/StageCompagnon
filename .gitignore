@@ -7,3 +7,9 @@
 *.log
 *.out
 *.toc
+
+# Fichiers compilés de Python (scripts des audits).
+__pycache__/
+
+# Résultats des tests des parcours.
+docs/audit/parcours/out/

@@ -1,0 +1,5 @@
+title;lastname;firstname;email;status;institution
+Dr;VALIDE;Paul;pvalide@example.org;mcf;VetAgro Sup
+Mme;TITRE;Faux;titre@example.org;mcf;VetAgro Sup
+Dr;STATUT;Faux;statut@example.org;doyen;VetAgro Sup
+Dr;ADRESSE;Fausse;pas-une-adresse;mcf;VetAgro Sup

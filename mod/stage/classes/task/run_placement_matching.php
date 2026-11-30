@@ -19,7 +19,9 @@ namespace mod_stage\task;
 /**
  * Tâche planifiée des organismes proposés : relance, quelques jours avant la clôture, les étudiants
  * sans vœux complets ; apparie les étudiants des thématiques dont les vœux viennent d'être clos (voir
- * stage_placement_run_matching()), et annonce à chacun le résultat.
+ * stage_placement_run_matching()), et annonce à chacun le résultat. L'annonce part par la tâche
+ * ponctuelle notify_placement_results, mise en file avec l'enregistrement du tour : un envoi en
+ * échec est repris par le cron, alors qu'une thématique appariée n'est plus jamais resélectionnée.
  *
  * @package   mod_stage
  * @copyright 2026 Sébastien Lefebvre
@@ -53,7 +55,14 @@ class run_placement_matching extends \core\task\scheduled_task {
             if (!$cm || empty($theme->visible)) {
                 continue;
             }
-            $sent = \mod_stage\local\placement_notifier::reminders($stage, $cm, $theme);
+            // Une relance en échec ne prive ni les thématiques suivantes de la leur, ni l'activité de
+            // son appariement.
+            try {
+                $sent = \mod_stage\local\placement_notifier::reminders($stage, $cm, $theme);
+            } catch (\Throwable $e) {
+                mtrace("mod_stage : relance de la thématique {$theme->id} en échec : " . $e->getMessage());
+                continue;
+            }
             mtrace("mod_stage : thématique {$theme->id}, relance avant la clôture des vœux, $sent courriel(s).");
         }
 
@@ -68,7 +77,7 @@ class run_placement_matching extends \core\task\scheduled_task {
             try {
                 // La thématique est relue et recontrôlée sous le verrou : la DEVE peut avoir repoussé
                 // la date ou désactivé l'option pendant le traitement des thématiques précédentes.
-                $result = stage_placement_run_matching($theme, null, true);
+                $result = stage_placement_run_matching($theme, null, true, null, true);
             } catch (\Throwable $e) {
                 mtrace("mod_stage : appariement de la thématique {$theme->id} en échec : " . $e->getMessage());
                 continue;
@@ -76,13 +85,11 @@ class run_placement_matching extends \core\task\scheduled_task {
             if ($result->skipped) {
                 continue;
             }
-            $sent = \mod_stage\local\placement_notifier::results($stage, $cm, $theme, $result);
             mtrace(sprintf(
-                'mod_stage : thématique %d appariée, %d affecté(s), %d sans affectation, %d courriel(s).',
+                'mod_stage : thématique %d appariée, %d affecté(s), %d sans affectation, annonce mise en file.',
                 $theme->id,
                 count($result->assigned),
-                count($result->unassigned),
-                $sent
+                count($result->unassigned)
             ));
         }
     }
