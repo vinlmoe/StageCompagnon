@@ -339,6 +339,10 @@ if ($mode === 'single') {
             $duplicate = !$entry && stage_entry_is_duplicate($stage->id, $userid, $data->themeid, $datestart, $dateend, 0, true);
             $overlaps = stage_find_overlapping_entries($stage->id, $userid, $datestart, $dateend, $entry ? (int) $entry->id : 0);
             $reask = !$duplicate && !$mform->overlap_confirmed($data, $overlaps);
+            // Le stage, ses plages, sa dispense de convention et son type sont écrits ensemble : une
+            // requête interrompue (délai d'exécution, erreur de la base) ne laisse ni stage sans
+            // plage, ni dates qui ne correspondent plus aux plages.
+            $transaction = $DB->start_delegated_transaction();
             if (!$reask && $entry) {
                 // Le droit et l'état sont contrôlés côté serveur : un champ forgé ne peut pas changer
                 // la durée retenue d'une saisie qui n'a pas encore été validée par la DEVE.
@@ -384,6 +388,7 @@ if ($mode === 'single') {
                     stage_set_entry_stagetype($newentryid, $data->stagetype);
                 }
             }
+            $transaction->allow_commit();
         } finally {
             $lock->release();
         }
