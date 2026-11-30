@@ -35,6 +35,9 @@ class import_preview {
     /** @var int Durée de validité d'une prévisualisation, en secondes. */
     const LIFETIME = DAYSECS;
 
+    /** @var string[] Identifiant de la prévisualisation lue ou écrite dans cette requête, par type et activité. */
+    private static $ids = [];
+
     /**
      * Lit la prévisualisation de l'utilisateur courant pour une activité.
      *
@@ -52,7 +55,38 @@ class import_preview {
             return null;
         }
         $data = json_decode((string) file_get_contents($path), true);
-        return is_array($data) ? $data : null;
+        if (!is_array($data)) {
+            return null;
+        }
+        self::$ids["$kind-$stageid"] = (string) ($data['previewid'] ?? '');
+        return $data;
+    }
+
+    /**
+     * Identifiant de la prévisualisation lue ou écrite dans cette requête, à placer dans le formulaire
+     * qui la confirme (champ « previewid »).
+     *
+     * L'utilisateur n'a qu'une prévisualisation par activité et par type d'import : analyser un second
+     * fichier dans un autre onglet remplace la première. Sans cet identifiant, « Confirmer » dans le
+     * premier onglet importait le second fichier, pas celui affiché.
+     *
+     * @param string $kind
+     * @param int $stageid
+     * @return string Vide si aucune prévisualisation n'a été lue ni écrite.
+     */
+    public static function id(string $kind, int $stageid): string {
+        return self::$ids["$kind-$stageid"] ?? '';
+    }
+
+    /**
+     * Vrai si la prévisualisation relue est celle que le formulaire envoyé affichait.
+     *
+     * @param array|null $pending Prévisualisation lue par get().
+     * @param string $submitted Identifiant envoyé par le formulaire.
+     * @return bool
+     */
+    public static function matches(?array $pending, string $submitted): bool {
+        return $pending !== null && $submitted !== '' && hash_equals((string) ($pending['previewid'] ?? ''), $submitted);
     }
 
     /**
@@ -64,6 +98,12 @@ class import_preview {
      * @return void
      */
     public static function set(string $kind, int $stageid, array $data): void {
+        // Identifiant gardé quand la prévisualisation est complétée (correspondance des thématiques),
+        // nouveau pour chaque fichier analysé (voir id()).
+        if (empty($data['previewid'])) {
+            $data['previewid'] = random_string(20);
+        }
+        self::$ids["$kind-$stageid"] = $data['previewid'];
         $path = self::path($kind, $stageid);
         // Écriture dans un fichier voisin puis renommage : une lecture concurrente ne voit jamais
         // un fichier à moitié écrit.

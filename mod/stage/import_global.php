@@ -60,7 +60,13 @@ if (optional_param('confirmimport', 0, PARAM_INT) && confirm_sesskey()) {
     core_php_time_limit::raise();
     raise_memory_limit(MEMORY_HUGE);
     $pending = import_preview::get('global', $stage->id);
-    import_preview::delete('global', $stage->id);
+    if ($pending && !import_preview::matches($pending, optional_param('previewid', '', PARAM_ALPHANUM))) {
+        // Autre fichier analysé depuis (autre onglet) : celui-là reste à confirmer sur sa propre page,
+        // rien n'est restauré ici.
+        $pending = null;
+    } else {
+        import_preview::delete('global', $stage->id);
+    }
     if (!$pending || empty($pending['records'])) {
         $error = get_string('globalimportexpired', 'mod_stage');
     } else {
@@ -321,6 +327,8 @@ if ($preview !== null) {
         echo html_writer::start_tag('form', ['method' => 'post', 'action' => $url]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'confirmimport', 'value' => 1]);
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+            'value' => import_preview::id('global', $stage->id)]);
         $table = new html_table();
         $table->head = [get_string('student', 'mod_stage'), get_string('theme', 'mod_stage'),
             get_string('datestart', 'mod_stage'), get_string('status', 'mod_stage'),

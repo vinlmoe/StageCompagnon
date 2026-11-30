@@ -27,6 +27,11 @@ def hidden_inputs(html, formmarker):
             fields[n.group(1)] = v.group(1) if v else ''
     return fields
 
+def preview_id(html):
+    # Identifiant de la prévisualisation affichée, que la confirmation doit renvoyer.
+    m = re.search(r'name="previewid" value="([^"]*)"', html)
+    return m.group(1) if m else ''
+
 def historical(user, site, path, barrier=None, log=print):
     s = login(user, 'Deve1!xx') if user != 'admin' else login('admin', 'Admin1!x')
     cm = site['cmid']; url = f'/mod/stage/import_historical.php?id={cm}'
@@ -36,7 +41,7 @@ def historical(user, site, path, barrier=None, log=print):
     ok = 'confirmimport' in r.text
     log(json.dumps({'flow': 'historical-preview', 'user': user, 'sec': round(dt, 2), 'status': r.status_code, 'confirmform': ok, 'errs': errs}))
     if barrier: barrier.wait()
-    r, dt, errs = page_post(s, url, {'confirmimport': 1})
+    r, dt, errs = page_post(s, url, {'confirmimport': 1, 'previewid': preview_id(r.text)})
     msg = re.search(r'(\d+) (?:internship|stage)[^<]{0,80}', r.text)
     alert = re.findall(r'class="alert[^"]*"[^>]*>(.*?)</div>', r.text, re.S)
     log(json.dumps({'flow': 'historical-confirm', 'user': user, 'sec': round(dt, 2), 'status': r.status_code, 'errs': errs,
@@ -51,7 +56,7 @@ def globalimport(user, site, path, barrier=None, log=print, force=False):
     log(json.dumps({'flow': 'global-preview', 'user': user, 'sec': round(dt, 2), 'status': r.status_code,
                     'confirmform': fields is not None, 'kb': len(r.content)//1024, 'errs': errs}))
     if barrier: barrier.wait()
-    data = {'confirmimport': 1}
+    data = {'confirmimport': 1, 'previewid': preview_id(r.text)}
     if force:
         for m in re.finditer(r'name="(forceimport\[\d+\])"', r.text):
             data[m.group(1)] = 1

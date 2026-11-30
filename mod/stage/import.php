@@ -62,7 +62,16 @@ $pending = null;
 // imports ; la confirmation recontrôle les recoupements sous le verrou (csv_importer::entries()).
 if (optional_param('confirmimport', 0, PARAM_INT) && data_submitted() && confirm_sesskey()) {
     $pending = \mod_stage\local\import_preview::get('csv', $stage->id);
-    \mod_stage\local\import_preview::delete('csv', $stage->id);
+    if (
+        $pending
+            && !\mod_stage\local\import_preview::matches($pending, optional_param('previewid', '', PARAM_ALPHANUM))
+    ) {
+        // Autre fichier analysé depuis (autre onglet) : celui-là reste à confirmer sur sa propre page,
+        // rien n'est importé ici.
+        $pending = null;
+    } else {
+        \mod_stage\local\import_preview::delete('csv', $stage->id);
+    }
     if (!$pending || empty($pending['lines'])) {
         $uploaderror = get_string('importcsvexpired', 'mod_stage');
         $pending = null;
@@ -128,6 +137,8 @@ if ($results && !empty($results->probableduplicates)) {
     echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'confirmimport', 'value' => 1]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+        'value' => \mod_stage\local\import_preview::id('csv', $stage->id)]);
     $table = new html_table();
     $table->head = [
         get_string('importstagevetresolvelines', 'mod_stage'),
