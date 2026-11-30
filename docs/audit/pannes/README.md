@@ -68,7 +68,7 @@ reprennent les sessions et les actions de `../concurrence/actors.py` : copier ic
 ## Journaux
 
 `logs/` garde les sorties des campagnes du rapport : `parcours-trace.jsonl` (écritures des pages de
-`mod_stage` pendant les parcours), `circuit-arret.log` et `circuit-erreur-base.log` (coupures du
+`mod_stage` pendant les parcours), `circuit-arret.txt` et `circuit-erreur-base.txt` (coupures du
 circuit du stage, par arrêt du script puis par erreur de la base), `charge-1200x96.json` et
 `charge-1200x96-invariants.json` (vague de `../organismes/load.py` à 1 200 étudiants et 96 clients
 sur le code corrigé, et ses invariants).
