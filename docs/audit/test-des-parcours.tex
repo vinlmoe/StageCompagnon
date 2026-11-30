@@ -1,0 +1,215 @@
+% Test général des quatre modules sur un serveur de test : mise à niveau, PHPUnit, parcours joués
+% dans un navigateur. Le même rapport figure dans StageCompagnon (docs/audit) et ThesisManager
+% (docs/qualite).
+% Compilation : pdflatex test-des-parcours.tex (deux passes), paquets TeX Live latex-recommended,
+% latex-extra, lang-french.
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\setlist[itemize]{itemsep=2pt,topsep=3pt}
+\sloppy
+\setlength{\emergencystretch}{3em}
+\expandafter\def\expandafter\UrlBreaks\expandafter{\UrlBreaks\do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m\do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z}
+\DeclareUrlCommand\code{\urlstyle{tt}}
+\Urlmuskip=0mu plus 2mu
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\ok}{\textcolor{green!45!black}{\textbf{OK}}}
+\newcommand{\ko}{\textcolor{red!70!black}{\textbf{échec}}}
+
+\title{Test général sur un serveur de test\\
+  \large \texttt{mod\_stage}, \texttt{mod\_stagesynthesis}, \texttt{mod\_these} et
+  \texttt{mod\_thesesynthesis} (2026112900)}
+\author{Sébastien Lefebvre}
+\date{30 novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section*{Synthèse}
+
+Les quatre modules ont été installés sur un serveur de test, dans leur version de \code{main}, sur
+un site rempli de données à toutes les étapes. Le site a ensuite été mis à niveau vers les versions
+corrigées après la relecture avant production (\code{2026112900}, maturité \code{MATURITY_STABLE}).
+Tous les processus ont été joués dans un navigateur, avant et après la mise à niveau, avec le
+compte de chaque rôle.
+
+\begin{itemize}
+  \item \textbf{Mise à niveau} : réussie sur le site rempli ; le contrôle du schéma de Moodle
+    déclare la structure de la base correcte.
+  \item \textbf{Parcours} : sur les versions corrigées, les \textbf{189 étapes} des 19 processus
+    passent, sur deux exécutions successives depuis le même état. Sur \code{main}, 164 étapes sur
+    166 passaient.
+  \item \textbf{Défauts trouvés par ces tests} : deux sur \code{main}, dont un déjà corrigé par la
+    relecture ; et \textbf{une régression introduite par les corrections} elle-même, la
+    signature sur place des thèses. Les deux défauts restants sont corrigés
+    (§\ref{sec:defauts}).
+  \item \textbf{Tests unitaires} : PHPUnit passe sur les quatre modules (§\ref{sec:unitaires}).
+\end{itemize}
+
+\section{Méthode}
+
+\subsection{Serveur de test}
+
+Moodle~4.5 sur PostgreSQL~16, servi par le serveur web intégré de PHP, avec les courriels
+désactivés et le fuseau horaire forcé sur Europe/Paris. Le site a été rempli par les jeux de
+données des guides : 45 comptes, trois promotions de stages avec 15 stages, conventions et
+organismes proposés, et 19 dossiers de thèse amenés chacun à une étape du circuit par les fonctions
+du module. Deux sauvegardes de la base et des fichiers permettent de remettre le site à l'état de
+départ avant chaque exécution :
+
+\begin{itemize}
+  \item \textbf{état \code{main}} : les modules dans leur version publiée sur \code{main}
+    (\code{mod_stage} \code{2026111701}, \code{mod_stagesynthesis} \code{2026110700},
+    \code{mod_these} et \code{mod_thesesynthesis} \code{2026103100}) ;
+  \item \textbf{état \code{branch}} : le même site après mise à niveau vers \code{2026112900}.
+\end{itemize}
+
+\subsection{Parcours}
+
+Un outil Playwright, conservé dans \code{docs/audit/parcours/} de StageCompagnon avec son mode
+d'emploi, joue chaque processus par l'interface : connexion avec le compte du rôle, clics,
+formulaires, dépôt de fichiers PDF, CSV, Excel et JSON. Chaque étape vérifie un effet visible : un
+statut, un message, une ligne de tableau, un document téléchargeable, ou une page refusée à un rôle
+qui ne doit pas y accéder. Une étape échoue aussi si la page affiche un avertissement PHP ou un
+message de débogage. Les tâches planifiées (appariement, relances, demandes d'évaluation) sont
+lancées en ligne de commande. Les jetons sans compte sont pris en base pour le maître de stage, et
+régénérés par la fonction du bouton « Envoyer le lien » pour les signataires des thèses, dont le
+jeton n'est conservé que haché.
+
+\section{Résultats}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{Yrr}
+\toprule
+Processus & \code{main} & \code{branch} \\
+\midrule
+Stages 1 --- inscription, modification, annulation & 6/6 & 6/6 \\
+Stages 2 --- convention : demande, validation, édition, PDF, signature, refus & 9/9 & 9/9 \\
+Stages 3 --- évaluations, maître de stage par lien, validation DEVE & \ko{} 10/11 & 11/11 \\
+Stages 4 --- organismes proposés : vœux, appariement, tour complémentaire, tâche & 16/16 & 16/16 \\
+Stages 5 --- synthèse du référent & 5/5 & 5/5 \\
+Stages 6 --- export, suppression en lot, restauration & 4/4 & 4/4 \\
+Stages 7 --- contrôles d'accès de l'étudiant & 12/12 & 12/12 \\
+Stages 8 --- les huit imports & 18/18 & 18/18 \\
+Stages 9 --- comportements corrigés & --- & 15/15 \\
+\midrule
+Thèses 1 --- sujet : dépôt, renvoi, validations, signatures & 9/9 & 9/9 \\
+Thèses 2 --- soutenance : renvoi, nouvelle date, jury, programmation & \ko{} 11/12 & 13/13 \\
+Thèses 3 --- signatures : compte, lien, sur place, agents & 8/8 & 8/8 \\
+Thèses 4 --- procès-verbal : admis, corrections, ajourné & 12/12 & 12/12 \\
+Thèses 5 --- confidentialité et embargo & 9/9 & 9/9 \\
+Thèses 6 --- effacement RGPD & 5/5 & 5/5 \\
+Thèses 7 --- suivi : pagination, recherche, planning, exports & 6/6 & 6/6 \\
+Thèses 8 --- contrôles d'accès & 13/13 & 13/13 \\
+Thèses 9 --- imports : dossiers, A6, annuaire, transfert de paramètres & 11/11 & 11/11 \\
+Thèses 10 --- comportements corrigés & --- & 7/7 \\
+\midrule
+\textbf{Total} & \textbf{164/166} & \textbf{189/189} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Une exécution complète dure environ neuf minutes, remise à zéro comprise. Thèses~2 compte une étape
+de plus sur \code{branch} : un signataire y signe aussi par son lien.
+
+\subsection{Comportements corrigés vérifiés dans le navigateur}
+
+\textbf{Stages~9.}
+\begin{itemize}
+  \item \textbf{Recoupement de périodes} : un stage dont les dates recoupent un autre stage de
+    l'étudiant, avec un autre organisme et une autre thématique, fait poser la question « S'agit-il
+    d'un autre stage ? ». Sans confirmation rien n'est enregistré ; avec, le stage l'est. C'est
+    vrai pour la saisie de l'étudiant, celle de la DEVE et l'enregistrement en masse.
+  \item \textbf{Stage annulé} : une nouvelle saisie aux mêmes dates passe sans question. Un CSV et
+    un fichier StageVet qui contiennent la ligne du stage annulé la signalent ; elle n'est importée
+    que si la DEVE la coche, et le stage annulé n'est pas rouvert. Deux lignes d'un CSV qui se
+    recoupent sont soumises à la DEVE.
+  \item \textbf{Vœux} : une requête forgée qui répète un organisme est refusée, aucun vœu n'est
+    enregistré.
+  \item \textbf{Appariement} : un second lancement depuis une page restée ouverte est refusé, un
+    seul tour est enregistré.
+  \item \textbf{Convention} : la case~A du PDF porte l'année d'étude de l'étudiant (texte extrait
+    du PDF).
+  \item \textbf{Validation DEVE groupée} : un stage déjà validé, glissé dans le lot, garde sa durée
+    retenue et son commentaire.
+  \item \textbf{Maître de stage} : son lien sur un stage validé affiche « Le dossier de ce stage
+    est clos », sans formulaire.
+\end{itemize}
+
+\textbf{Thèses~10.}
+\begin{itemize}
+  \item \textbf{Liaison d'un suivi} : un agent de la bibliothèque, enseignant éditeur d'un autre
+    cours, ne voit pas l'activité dans la liste des activités à lier ; la DEVE la voit.
+  \item \textbf{Modification par la DEVE} : changer le titre d'un dossier signé affiche la liste
+    des signatures annulées.
+  \item \textbf{Document modifié pendant une signature} : rien n'est signé, la page présente les
+    documents à jour, puis la nouvelle signature est acceptée.
+  \item \textbf{Jury} : l'adresse de l'étudiant comme membre de son propre jury est refusée.
+  \item \textbf{Recherche} : quinze mots donnent un avertissement de troncature, sans erreur ; des
+    recherches contenant « ( » ne provoquent pas d'erreur.
+\end{itemize}
+
+\section{Défauts trouvés}\label{sec:defauts}
+
+\begin{enumerate}[label=\textbf{D\arabic*},leftmargin=*]
+  \item \textbf{Date de soutenance après un renvoi} (\code{main}). Après un renvoi et un nouveau
+    dépôt à une autre date, la page de validation de la DEVE proposait la date du premier dépôt.
+    Le défaut avait été relevé par la relecture et corrigé avant ce test (commit \code{91447aa} de
+    ThesisManager) ; sur \code{branch}, la DEVE voit la date du dernier dépôt.
+  \item \textbf{Filtre « Validé DEVE » de la page de validation} (\code{main}). La page ne liste
+    que les stages pas encore validés, mais son filtre proposait ce statut, qui n'affichait donc
+    jamais rien. Corrigé : le filtre ne propose plus que les statuts de la liste, et une valeur
+    au-delà est ignorée (commit \code{58eb34b} de StageCompagnon).
+  \item \textbf{Signature sur place} (régression des corrections). L'envoi de la signature sur
+    place, du président du jury comme du président du CCEM, s'arrêtait sur un avertissement
+    « Undefined variable \$pending » à \code{sign.php:229}, et rien n'était signé. Une
+    correction de la relecture (commit \code{d576d16}) lisait à l'envoi l'adresse de l'invitation,
+    définie seulement pour la signature par lien. Ni PHPUnit ni les scénarios Behat de la CI ne
+    couvraient ce chemin. Corrigé (commit \code{4105459} de ThesisManager) ; les deux étapes
+    passent depuis.
+\end{enumerate}
+
+\section{Mise à niveau et tests unitaires}\label{sec:unitaires}
+
+\begin{itemize}
+  \item \textbf{Mise à niveau} : depuis l'état \code{main} rempli, \code{admin/cli/upgrade.php}
+    réussit pour les quatre modules, et \code{check_database_schema.php} répond « Database
+    structure is ok ». Le champ \code{stage_placement_draw.wishes} passe en \code{text}, les risques
+    des capacités sont mis à jour.
+  \item \textbf{PHPUnit}, Moodle~4.5, PostgreSQL~16, sur le dernier état de chaque branche :
+    \code{mod_stage} 372 tests, \code{mod_stagesynthesis} 8, \code{mod_these} 334,
+    \code{mod_thesesynthesis} 37, tous passants.
+  \item \textbf{Intégration continue} : verte sur les deux demandes de fusion avant les deux
+    dernières corrections. Elle joue en plus MariaDB, Moodle~4.1, 4.3 et 5.0 et les scénarios
+    Behat (18 pour \code{mod_stage}).
+\end{itemize}
+
+\section{Limites}
+
+\begin{itemize}
+  \item Les scénarios Behat n'ont pas pu être joués sur le serveur de test : le pilote de
+    navigateur disponible ne correspond pas à la version de Chrome. Ils le sont par la CI.
+  \item La mise à niveau n'a été jouée que sur PostgreSQL ; MariaDB ne l'est que par les tests
+    unitaires de la CI, sur une installation neuve.
+  \item Les courriels étant désactivés, leur contenu et leurs destinataires ne sont pas vérifiés
+    par les parcours ; ils le sont par les tests unitaires.
+  \item Non couverts par les parcours : la relance des conventions non signées, le renvoi de la
+    soutenance par la DEVE et la demande d'une autre date, le circuit avec un directeur extérieur,
+    et la validation de la convention par le responsable de thématique (le jeu de données règle la
+    validation sur le référent seul).
+  \item La détection des avertissements PHP a été éprouvée par une vraie erreur, celle du défaut
+    D3.
+\end{itemize}
+
+\end{document}

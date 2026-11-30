@@ -1,0 +1,4 @@
+email;theme;structure;datestart;dateend;duration;studyyear
+lgirard@env-demo.example.com;Thème libre;Import E2E Ligne valide;2027-05-03;2027-05-07;5;5
+inconnu@example.com;Thème libre;Import E2E Adresse inconnue;2027-05-03;2027-05-07;5;5
+nlambert@env-demo.example.com;Thème libre;Import E2E Date invalide;2027-02-31;2027-13-07;5;5

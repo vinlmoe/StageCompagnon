@@ -1,0 +1,4 @@
+Email étudiant;Thème;Organisme;Début stage;Fin stage;Jours effectifs
+cleroy@env-demo.example.com;Thème libre;StageVet E2E Ligne valide;07/06/2027;11/06/2027;5
+cleroy@env-demo.example.com;Thème libre;StageVet E2E Sans dates;pas de date;;5
+efournier@env-demo.example.com;Thématique inexistante;StageVet E2E Thème inconnu;07/06/2027;11/06/2027;5
