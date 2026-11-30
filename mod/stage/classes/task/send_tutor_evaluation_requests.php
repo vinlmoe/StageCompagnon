@@ -121,7 +121,15 @@ class send_tutor_evaluation_requests extends \core\task\scheduled_task {
             // stage_maybe_request_tutor_evaluation() revérifie elle-même l'éligibilité (activation,
             // coordonnées, invitation déjà envoyée) : la requête SQL n'est qu'un premier filtre.
             // Un refus d'envoi est marqué et n'est pas retenté automatiquement.
-            if (stage_maybe_request_tutor_evaluation($stage, $cm, $entry)) {
+            // Une saisie qui lève une exception est marquée en échec comme un envoi refusé : sans cela
+            // elle arrêtait le passage, à chaque passage, pour toutes les saisies placées après elle.
+            try {
+                $requested = stage_maybe_request_tutor_evaluation($stage, $cm, $entry);
+            } catch (\Throwable $e) {
+                mtrace("mod_stage : invitation du maître de stage de la saisie {$entry->id} en échec : " . $e->getMessage());
+                $requested = false;
+            }
+            if ($requested) {
                 $sent++;
             } else if (empty($entry->tutorrequesttime)) {
                 stage_mark_tutor_request_failed($entry);

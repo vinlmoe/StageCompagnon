@@ -95,8 +95,14 @@ class send_convention_reminders extends \core\task\scheduled_task {
                 $themes[$entry->themeid] = $DB->get_record('stage_theme', ['id' => $entry->themeid]) ?: null;
             }
 
-            if (stage_notify_student_convention_reminder($stage, $cm, $entry, $student, $themes[$entry->themeid])) {
-                $sent++;
+            // Une saisie qui lève une exception n'arrête pas le passage pour les suivantes ; sa relance,
+            // non notée, est retentée au passage suivant.
+            try {
+                if (stage_notify_student_convention_reminder($stage, $cm, $entry, $student, $themes[$entry->themeid])) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                mtrace("mod_stage : relance de convention de la saisie {$entry->id} en échec : " . $e->getMessage());
             }
         }
 

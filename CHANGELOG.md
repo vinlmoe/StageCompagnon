@@ -270,6 +270,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
     réinitialisation du cours, l'effacement de données personnelles et la suppression de
     l'activité, qui pouvaient laisser des stages vidés de leur demande de convention ou de leurs
     plages.
+  - *Relance avant la clôture des vœux* : la relance est notée et les envois sont mis en file dans
+    une même transaction, par paquets de cinquante étudiants (nouvelle tâche ponctuelle
+    `send_placement_reminders`). Avant, les courriels partaient dans la foulée, relance déjà
+    notée : un passage interrompu ne relançait jamais les étudiants restants.
+  - *Annonce du résultat de l'appariement* : répartie en tâches de cinquante étudiants. Une tâche en
+    échec, reprise par le cron, ne renvoie plus l'annonce à toute la promotion ; un étudiant dont
+    l'envoi échoue n'arrête plus les suivants.
+  - *Invitations des maîtres de stage et relances de convention* (tâches planifiées) : une saisie
+    qui lève une exception est tracée et n'arrête plus le passage pour les saisies suivantes.
+  - Tests `interrupted_procedures_test` et `import_preview_test` ; une base de données de test qui
+    échoue à sa k-ième écriture (`tests/fixtures/failing_database.php`) vérifie qu'une procédure
+    interrompue ne laisse rien.
+  - Version `2026113000` (nouvelle classe de tâche : la montée de version rafraîchit le cache des
+    classes). Pas de changement de schéma.
 
 ### mod_stagesynthesis
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :

@@ -264,6 +264,9 @@ final class prerelease_corrections_test extends \advanced_testcase {
         $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
         $sink = $this->redirectEmails();
         $this->assertSame(1, placement_notifier::reminders($stage, $cm, $theme));
+        ob_start();
+        $this->runAdhocTasks(\mod_stage\task\send_placement_reminders::class);
+        ob_end_clean();
         $this->assertSame([$s3->email], array_column($sink->get_messages(), 'to'));
 
         // Encart de sa page « Mes stages ».

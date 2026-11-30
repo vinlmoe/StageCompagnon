@@ -72,18 +72,18 @@ Moodle~4.5.16, PHP~8.3, PostgreSQL~16.
   l'activité interrompus : stages vidés de leur demande de convention mais conservés
   & corrigé \\
 \grav{gray} & Relance des vœux : marquée faite avant l'envoi des courriels ; interrompue, le reste
-  de la promotion n'est jamais relancé & piste \\
+  de la promotion n'est jamais relancé & corrigé \\
 \grav{gray} & Annonce du résultat de l'appariement : relancée en entier après un échec, les
-  premiers étudiants reçoivent le courriel deux fois & piste \\
+  premiers étudiants reçoivent le courriel à chaque tentative & corrigé \\
 \grav{gray} & Tâches planifiées des invitations et des relances de convention : une saisie qui
-  lève une exception arrête le passage pour toutes les suivantes & piste \\
+  lève une exception arrête le passage pour toutes les suivantes & corrigé \\
 \bottomrule
 \end{tabularx}
 \end{center}
 
 \noindent\grav{red}~données fausses sans panne, par un usage plausible ;
 \grav{orange}~état incohérent après un arrêt en cours de requête ;
-\grav{gray}~robustesse, lu dans le code, non reproduit.
+\grav{gray}~robustesse des envois en nombre, lue dans le code.
 
 \medskip
 Ce qui tient est au moins aussi instructif : sur le circuit du stage, douze actions sur treize sont
@@ -198,28 +198,36 @@ l'appelant quand il en a une.
 \textbf{Second passage.} Processus tué à la 3\textsuperscript{e}, à la 9\textsuperscript{e} puis à la
 14\textsuperscript{e} écriture : rien n'est supprimé ; la réinitialisation relancée supprime tout.
 
-\subsection{Pistes non corrigées}
+\subsection{Envois en nombre et tâches planifiées}
 
-Ces trois points sont lus dans le code et n'ont pas été reproduits : les envois de courriels
-n'écrivent rien en base, le pilote ne peut pas les couper. Ils demandent un choix plutôt qu'une
-correction mécanique.
+Ces trois points sont lus dans le code : les envois de courriels n'écrivent rien en base, le pilote
+ne peut pas les couper.
 
 \begin{itemize}
   \item \textbf{Relance avant la clôture des vœux}
-    (\code{placement_notifier::reminders()}). La date de relance de la thématique est écrite
-    avant la boucle d'envoi : c'est ce qui garantit qu'un étudiant n'est pas relancé deux fois.
-    En contrepartie, un passage interrompu au milieu de la promotion ne relance jamais les
-    étudiants restants. Piste : envoyer par paquets dans une tâche ad hoc, qui retient les
-    étudiants déjà servis.
+    (\code{placement_notifier::reminders()}). La date de relance de la thématique était écrite
+    avant la boucle d'envoi, pour qu'un étudiant ne soit pas relancé deux fois ; en contrepartie,
+    un passage interrompu au milieu de la promotion ne relançait jamais les étudiants restants.
+    \emph{Correction} : la relance est notée et les envois sont mis en file dans une même
+    transaction, par paquets de cinquante étudiants (tâche ponctuelle
+    \code{send_placement_reminders}). Un paquet interrompu est repris par le cron ; les autres
+    ne sont pas touchés.
   \item \textbf{Annonce du résultat de l'appariement} (\code{notify_placement_results}). La tâche
-    ad hoc porte toute la liste. Si elle échoue en cours de route, Moodle la relance en entier :
-    les étudiants du début de liste reçoivent l'annonce à chaque tentative. Même piste.
+    ponctuelle portait toute la promotion : en échec en cours de route, Moodle la relançait en
+    entier, et les étudiants du début de liste recevaient l'annonce à chaque tentative.
+    \emph{Correction} : même découpage en paquets de cinquante, mis en file avec le tour ; un
+    étudiant dont l'envoi lève une exception est tracé et n'arrête plus les suivants.
   \item \textbf{Tâches \code{send_tutor_evaluation_requests} et
-    \code{send_convention_reminders}.} Le marqueur de chaque saisie est bien posé saisie par
-    saisie, mais la boucle n'isole pas les erreurs : une saisie qui lève une exception arrête le
-    passage, à ce passage et aux suivants, pour toutes les saisies placées après elle. Piste :
-    un \code{try}/\code{catch} par saisie avec trace dans le journal de la tâche.
+    \code{send_convention_reminders}.} Le marqueur de chaque saisie est posé saisie par saisie,
+    mais la boucle n'isolait pas les erreurs : une saisie qui lève une exception arrêtait le
+    passage, à ce passage et aux suivants, pour toutes les saisies placées après elle.
+    \emph{Correction} : chaque saisie est isolée. Une invitation du maître de stage en exception
+    est marquée en échec, comme un envoi refusé, et reste à relancer par la DEVE ; une relance de
+    convention en exception est tracée et retentée au passage suivant.
 \end{itemize}
+
+Ce qui reste vrai : un paquet repris après un arrêt brutal renvoie le courriel aux étudiants de ce
+paquet déjà servis, cinquante au plus. L'éviter demanderait de noter chaque envoi en base.
 
 \section{Ce qui tient}
 \label{sec:tient}
@@ -314,8 +322,9 @@ Appariement de la promotion & non lancé & 2,6~s \\
 \begin{itemize}
   \item Les reproductions des constats, rejouées sur le code corrigé, donnent les seconds passages
     décrits plus haut.
-  \item Suites PHPUnit : 374 tests de \code{mod_stage}, dont deux nouveaux sur la prévisualisation
-    (\code{import_preview_test}), et 8 de \code{mod_stagesynthesis} passent. \code{phpcs} ne
+  \item Suites PHPUnit : 378 tests de \code{mod_stage}, dont six nouveaux
+    (\code{import_preview_test}, \code{interrupted_procedures_test}), et 8 de
+    \code{mod_stagesynthesis} passent. \code{phpcs} ne
     signale rien sur les fichiers modifiés.
   \item Parcours par l'interface (les dix-neuf processus des deux dépôts, imports à
     prévisualisation compris) : 179 étapes passent sur le code corrigé comme sur \code{main}. Les
@@ -325,8 +334,12 @@ Appariement de la promotion & non lancé & 2,6~s \\
     faute d'accès à \code{download.moodle.org}, affiche en anglais.
 \end{itemize}
 
-L'atomicité elle-même n'est pas couverte par un test automatique : un test PHPUnit s'exécute dans
-une transaction et ne peut pas l'observer. Elle est vérifiée par le banc de pannes.
+L'atomicité est désormais couverte par des tests automatiques
+(\code{interrupted_procedures_test}) : une base de données de test qui échoue à sa $k$-ième écriture
+(\code{tests/fixtures/failing_database.php}) est placée devant la vraie le temps d'un appel, et le
+test vérifie que rien n'a été écrit. Les tests de la réinitialisation et de la suppression échouent
+sur le code d'avant correction. Seul l'enregistrement par la DEVE, écrit dans la page
+\code{register.php} et non dans une fonction, n'est vérifié que par le banc de pannes.
 
 Limite de la correction de \code{stage_delete_entries()} : le contenu des fichiers supprimés
 (conventions signées, rapports) part à la corbeille de Moodle avant la validation de la
