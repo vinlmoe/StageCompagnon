@@ -1,0 +1,319 @@
+{
+ "threads": 96,
+ "étudiants": 1200,
+ "organismes": 275,
+ "places": 1071,
+ "connexions_s": 105.1,
+ "phases_s": {
+  "0 import Excel": 7.6,
+  "1 vœux": 142.1,
+  "2 clôture": 11.3,
+  "3 dernière place": 4.6,
+  "4 demandes": 127.6
+ },
+ "requêtes": 8476,
+ "erreurs": 0,
+ "actions": {
+  "Mes stages (page)": {
+   "n": 1200,
+   "p50": 1.982,
+   "p95": 3.499,
+   "max": 7.029,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "affectation manuelle (envoi)": {
+   "n": 20,
+   "p50": 0.338,
+   "p95": 0.473,
+   "max": 0.516,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "appariement (envoi)": {
+   "n": 3,
+   "p50": 2.636,
+   "p95": 2.636,
+   "max": 3.591,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "demande hors liste (page)": {
+   "n": 660,
+   "p50": 2.866,
+   "p95": 3.958,
+   "max": 5.17,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "demande préremplie (double clic)": {
+   "n": 290,
+   "p50": 4.844,
+   "p95": 7.11,
+   "max": 10.077,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "demande préremplie (envoi)": {
+   "n": 725,
+   "p50": 4.912,
+   "p95": 7.339,
+   "max": 10.907,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "demande préremplie (page)": {
+   "n": 870,
+   "p50": 2.652,
+   "p95": 3.711,
+   "max": 6.976,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "export des affectations (DEVE)": {
+   "n": 46,
+   "p50": 1.49,
+   "p95": 3.012,
+   "max": 3.72,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "hors liste avec SIRET (envoi)": {
+   "n": 244,
+   "p50": 4.424,
+   "p95": 6.528,
+   "max": 8.169,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "hors liste non autorisé (envoi)": {
+   "n": 330,
+   "p50": 3.044,
+   "p95": 3.96,
+   "max": 6.137,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "hors liste sans SIRET (envoi)": {
+   "n": 330,
+   "p50": 2.782,
+   "p95": 4.149,
+   "max": 4.99,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "hors liste à l'étranger (envoi)": {
+   "n": 86,
+   "p50": 4.181,
+   "p95": 6.824,
+   "max": 8.027,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import de 2 000 lignes": {
+   "n": 1,
+   "p50": 1.808,
+   "p95": 1.808,
+   "max": 1.808,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import de lignes en erreur": {
+   "n": 22,
+   "p50": 2.853,
+   "p95": 3.815,
+   "max": 4.012,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import du modèle inchangé": {
+   "n": 1,
+   "p50": 0.485,
+   "p95": 0.485,
+   "max": 0.485,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import mixte (ajouts et mises à jour)": {
+   "n": 1,
+   "p50": 0.166,
+   "p95": 0.166,
+   "max": 0.166,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import refusé (colonne manquante)": {
+   "n": 1,
+   "p50": 0.112,
+   "p95": 0.112,
+   "max": 0.112,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import refusé (fichier illisible)": {
+   "n": 1,
+   "p50": 0.094,
+   "p95": 0.094,
+   "max": 0.094,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "import simultané (deux DEVE)": {
+   "n": 2,
+   "p50": 0.29,
+   "p95": 0.191,
+   "max": 0.388,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "modèle Excel (téléchargement)": {
+   "n": 1,
+   "p50": 0.738,
+   "p95": 0.738,
+   "max": 0.738,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "organismes (DEVE)": {
+   "n": 47,
+   "p50": 1.908,
+   "p95": 3.496,
+   "max": 4.214,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "organismes et vœux (page)": {
+   "n": 1200,
+   "p50": 1.956,
+   "p95": 3.492,
+   "max": 6.174,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "réimport de 2 000 lignes": {
+   "n": 1,
+   "p50": 3.512,
+   "p95": 3.512,
+   "max": 3.512,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "réimport pendant les vœux": {
+   "n": 22,
+   "p50": 4.588,
+   "p95": 5.093,
+   "max": 5.431,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux (double clic)": {
+   "n": 242,
+   "p50": 4.742,
+   "p95": 7.438,
+   "max": 9.612,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux (envoi)": {
+   "n": 1135,
+   "p50": 4.05,
+   "p95": 6.624,
+   "max": 10.054,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux (modification)": {
+   "n": 385,
+   "p50": 4.286,
+   "p95": 7.082,
+   "max": 9.856,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux (retrait)": {
+   "n": 56,
+   "p50": 3.848,
+   "p95": 6.545,
+   "max": 7.447,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux et appariement (DEVE)": {
+   "n": 47,
+   "p50": 3.129,
+   "p95": 5.782,
+   "max": 6.289,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux invalides (envoi)": {
+   "n": 219,
+   "p50": 4.08,
+   "p95": 6.531,
+   "max": 9.049,
+   "erreurs": 0,
+   "exemples": []
+  },
+  "vœux pendant la clôture (envoi)": {
+   "n": 288,
+   "p50": 3.216,
+   "p95": 5.323,
+   "max": 6.959,
+   "erreurs": 0,
+   "exemples": []
+  }
+ },
+ "requêtes_par_s": 28.9,
+ "issues": {
+  "Mes stages (page) : ok": 1200,
+  "affectation manuelle (envoi) : ok": 10,
+  "affectation manuelle (envoi) : organisme complet": 10,
+  "appariement (envoi) : 860 affectés, 340 sans affectation": 1,
+  "appariement (envoi) : tour déjà lancé depuis une autre page": 2,
+  "demande hors liste (page) : ok": 660,
+  "demande préremplie (double clic) : affectation déjà utilisée": 5,
+  "demande préremplie (double clic) : enregistrée": 145,
+  "demande préremplie (double clic) : sans message (affiché sur l'autre réponse)": 140,
+  "demande préremplie (envoi) : enregistrée": 725,
+  "demande préremplie (page) : ok": 870,
+  "export des affectations (DEVE) : ok": 46,
+  "hors liste avec SIRET (envoi) : enregistrée": 244,
+  "hors liste non autorisé (envoi) : hors liste refusé": 330,
+  "hors liste sans SIRET (envoi) : SIRET exigé": 330,
+  "hors liste à l'étranger (envoi) : enregistrée": 86,
+  "import de 2 000 lignes : 2000 ajoutés, 0 mis à jour, 0 lignes en erreur": 1,
+  "import de lignes en erreur : 0 ajoutés, 0 mis à jour, 40 lignes en erreur": 22,
+  "import du modèle inchangé : 0 ajoutés, 240 mis à jour, 0 lignes en erreur": 1,
+  "import mixte (ajouts et mises à jour) : 20 ajoutés, 10 mis à jour, 0 lignes en erreur": 1,
+  "import refusé (colonne manquante) : colonne du nom absente": 1,
+  "import refusé (fichier illisible) : fichier illisible": 1,
+  "import simultané (deux DEVE) : 0 ajoutés, 15 mis à jour, 0 lignes en erreur": 1,
+  "import simultané (deux DEVE) : 15 ajoutés, 0 mis à jour, 0 lignes en erreur": 1,
+  "modèle Excel (téléchargement) : ok": 1,
+  "organismes (DEVE) : ok": 47,
+  "organismes et vœux (page) : ok": 1200,
+  "réimport de 2 000 lignes : 0 ajoutés, 2000 mis à jour, 0 lignes en erreur": 1,
+  "réimport pendant les vœux : 0 ajoutés, 275 mis à jour, 0 lignes en erreur": 22,
+  "vœux (double clic) : ok": 242,
+  "vœux (envoi) : ok": 1135,
+  "vœux (modification) : ok": 385,
+  "vœux (retrait) : ok": 56,
+  "vœux et appariement (DEVE) : ok": 47,
+  "vœux invalides (envoi) : organisme inconnu": 73,
+  "vœux invalides (envoi) : vœux en doublon": 73,
+  "vœux invalides (envoi) : vœux incomplets": 73,
+  "vœux pendant la clôture (envoi) : ok": 261,
+  "vœux pendant la clôture (envoi) : vœux clos": 27
+ },
+ "final": {
+  "étudiants avec vœux avant la clôture": 1200,
+  "affectations": 870,
+  "courses à la dernière place": 10,
+  "affectations manuelles": 10,
+  "stages déposés": 1200,
+  "stages rattachés à une affectation": 870,
+  "organismes importés en volume": 2000
+ },
+ "base": "PostgreSQL",
+ "règle": "draw"
+}

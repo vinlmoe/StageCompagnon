@@ -1,0 +1,345 @@
+% Test de pannes de mod_stage : procédures interrompues en cours de route, et montée en charge.
+% Compilation : latexmk -pdf test-de-pannes.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,booktabs,tabularx,xcolor,hyperref}
+\usepackage[margin=2.2cm]{geometry}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\grav}[1]{\textbf{\textcolor{#1}{\textbullet}}}
+\title{Test de pannes de \code{mod_stage} : procédures interrompues et forte charge}
+\author{Sébastien Lefebvre}
+\date{30 novembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Question posée}
+
+Les audits précédents ont éprouvé le module quand tout va au bout : beaucoup de données
+(\code{test-de-charge.tex}), beaucoup d'acteurs en même temps (\code{test-de-concurrence.tex}),
+tous les parcours par l'interface (\code{test-des-parcours.tex}). Celui-ci pose la question
+inverse : que reste-t-il en base quand une procédure \emph{ne va pas au bout} ? Une requête peut
+s'arrêter au milieu pour des raisons banales : délai d'exécution dépassé, mémoire épuisée, serveur
+redémarré, erreur de la base, onglet fermé puis procédure reprise ailleurs. La seconde partie
+remonte la charge au-delà des campagnes précédentes.
+
+Version testée : branche \code{main}, commit \code{81c546f} (\code{mod_stage} 2026111701), sur
+Moodle~4.5.16, PHP~8.3, PostgreSQL~16.
+
+\section{Méthode}
+
+\begin{itemize}
+  \item \textbf{Pilote d'injection.} Un pilote de base de données dérivé de celui de Moodle
+    (\code{pannes/faulty_native_moodle_database.php}) compte les écritures de chaque requête,
+    note si une transaction est ouverte, et peut arrêter le traitement juste avant la
+    $k$-ième écriture : processus tué (\code{SIGKILL}), script terminé comme par un délai
+    d'exécution dépassé, ou erreur d'écriture renvoyée au code appelant. Le module n'est pas
+    modifié pour le test.
+  \item \textbf{Carte des écritures.} Les neuf parcours \code{stage1} à \code{stage9} du test des
+    parcours (Playwright, par l'interface) ont été rejoués avec la trace activée : 96 requêtes qui
+    écrivent, sur 29 pages, 483 écritures. Une page dont les écritures dans les tables du module se
+    font en plusieurs temps est une candidate. Une lecture statique complète la trace pour les
+    pages que les parcours ne visitent pas (\code{pannes/static_scan.php} : fonctions à plusieurs
+    écritures sans transaction, appelants remontés à la main).
+  \item \textbf{Coupures.} Chaque procédure est rejouée autant de fois qu'elle a d'écritures, sur
+    un stage neuf amené à l'état voulu, et coupée à la première écriture, puis à la deuxième, etc.
+    L'état du stage (ligne, réponses, plages, jours effectifs, demande de convention, check-list)
+    est comparé avant et après : toute différence est une écriture validée par une procédure qui
+    ne s'est pas terminée.
+  \item \textbf{Critère.} Une procédure est \emph{atomique} si, coupée n'importe où, elle ne laisse
+    rien. Elle est \emph{reprenable} si, coupée, elle laisse un état partiel que la même action
+    relancée termine. Un constat est retenu quand l'état partiel est visible par un utilisateur ou
+    faux, et que relancer ne le répare pas.
+\end{itemize}
+
+\section{Synthèse}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+& \textbf{Constat} & \textbf{État} \\
+\midrule
+\grav{red} & Import prévisualisé dans un onglet, autre fichier analysé dans un second :
+  «~Confirmer~» dans le premier importe le second fichier (594 stages créés, 1\,200 affichés)
+  & corrigé \\
+\grav{orange} & Enregistrement d'un stage par la DEVE interrompu : stage sans plage, ou avec une
+  seule plage qui englobe l'intervalle entre deux périodes, ou sans son type ; le renvoi du
+  formulaire propose un doublon & corrigé \\
+\grav{orange} & Réinitialisation d'un stage interrompue : stage redevenu «~Enregistré~», réponses
+  de l'enseignant de l'ancien circuit toujours affichées à la DEVE & corrigé \\
+\grav{orange} & Réinitialisation du cours, effacement de données personnelles ou suppression de
+  l'activité interrompus : stages vidés de leur demande de convention mais conservés
+  & corrigé \\
+\grav{gray} & Relance des vœux : marquée faite avant l'envoi des courriels ; interrompue, le reste
+  de la promotion n'est jamais relancé & piste \\
+\grav{gray} & Annonce du résultat de l'appariement : relancée en entier après un échec, les
+  premiers étudiants reçoivent le courriel deux fois & piste \\
+\grav{gray} & Tâches planifiées des invitations et des relances de convention : une saisie qui
+  lève une exception arrête le passage pour toutes les suivantes & piste \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\noindent\grav{red}~données fausses sans panne, par un usage plausible ;
+\grav{orange}~état incohérent après un arrêt en cours de requête ;
+\grav{gray}~robustesse, lu dans le code, non reproduit.
+
+\medskip
+Ce qui tient est au moins aussi instructif : sur le circuit du stage, douze actions sur treize sont
+atomiques ; les six imports et enregistrements en lot, tués à cinq endroits chacun, ne laissent
+jamais rien ; l'inscription par l'étudiant, la demande de convention, sa validation, sa revue, sa
+signature, les vœux et l'appariement s'écrivent chacun en une transaction
+(section~\ref{sec:tient}).
+
+\section{Constats}
+
+\subsection{Import confirmé dans un onglet après une autre prévisualisation}
+\label{sec:onglets}
+
+Les imports à prévisualisation (suivi historique, restauration d'un export global, import CSV avec
+recoupements) gardent le fichier analysé côté serveur, dans un fichier temporaire propre à
+l'utilisateur et à l'activité (\code{classes/local/import_preview.php}). Le formulaire de
+confirmation n'envoyait que \code{confirmimport=1} : rien ne le liait à ce que l'écran montrait.
+
+\textbf{Reproduction} (\code{pannes/deux_onglets.py}). Un membre de la DEVE analyse le classeur~A
+dans un onglet (1\,200 stages annoncés), le laisse ouvert, puis analyse le classeur~B dans un
+second onglet (594 stages annoncés). De retour dans le premier, il clique sur «~Confirmer~» :
+594 stages sont créés, ceux du classeur~B. Le message final donne le bon nombre, mais la liste
+relue et approuvée n'est pas celle qui a été importée. Avec la restauration d'un export global, le
+second fichier peut être un export plus ancien.
+
+C'est une procédure faite à moitié au sens propre : une prévisualisation abandonnée, reprise après
+qu'une autre l'a remplacée. Aucune panne n'est nécessaire.
+
+\textbf{Correction.} Chaque prévisualisation reçoit un identifiant aléatoire, placé dans le
+formulaire de confirmation et comparé à la prévisualisation relue
+(\code{import_preview::id()}, \code{import_preview::matches()}). Un formulaire qui ne correspond
+plus est refusé avec le message d'expiration existant, sans toucher à la prévisualisation en
+cours, qui reste confirmable dans son propre onglet. Pages concernées :
+\code{import_historical.php} (confirmation et correspondance des thématiques),
+\code{import_global.php}, \code{import.php}. L'import StageVet n'est pas modifié : ses arbitrages
+sont envoyés avec le libellé de l'étudiant ou du tuteur, pas avec un numéro de ligne, et un libellé
+absent de l'autre fichier est ignoré.
+
+\textbf{Second passage.} Onglet~1 : «~La prévisualisation a expiré~», aucun stage créé.
+Onglet~2 : 594 stages créés.
+
+\subsection{Enregistrement d'un stage par la DEVE}
+
+\code{register.php} (formulaire unitaire de la DEVE) écrivait en quatre temps, sous le verrou de
+l'activité mais sans transaction commune : le stage, une plage unique couvrant toutes ses dates,
+puis, dans une transaction, les plages saisies, et enfin le type de stage. La modification d'un
+stage suivait le même schéma (champs du stage, puis plages, puis dispense, puis type).
+L'inscription par l'étudiant (\code{student_register.php}) est, elle, en une transaction.
+
+\textbf{Reproduction} (\code{pannes/reg_cut.py}). Stage en deux plages (du 1\textsuperscript{er}
+au 5 et du 15 au 19 mars), de type «~complémentaire~», coupé à chacune de ses huit écritures :
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+\textbf{Coupure avant l'écriture} & \textbf{État laissé} \\
+\midrule
+1 & rien \\
+2 & stage enregistré, sans aucune plage \\
+3 à 7 & stage avec une seule plage du 1\textsuperscript{er} au 19 mars : les neuf jours entre les
+  deux périodes comptent comme du stage \\
+8 & plages justes, type de stage absent (la convention le dira «~obligatoire~») \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Dans les sept cas partiels, la DEVE voit une page d'erreur et renvoie le formulaire : le module
+répond que le stage en recoupe un autre et demande s'il s'agit d'un stage différent. Répondre oui
+crée un second stage ; le premier reste tel quel.
+
+\textbf{Correction.} Création et modification s'écrivent dans une transaction, ouverte sous le
+verrou de l'activité.
+
+\textbf{Second passage.} Les huit coupures ne laissent rien ; le renvoi du formulaire enregistre le
+stage complet (deux plages, type «~complémentaire~»).
+
+\subsection{Réinitialisation d'un stage}
+
+\code{stage_reset_entry()} remettait le stage à «~Enregistré~» et effaçait l'avis de l'enseignant
+référent, puis supprimait ses réponses au questionnaire, en deux écritures indépendantes.
+
+\textbf{Reproduction} (\code{pannes/stage_cut.py}, \code{pannes/reset_cut.py}). Stage validé par la
+DEVE, thématique à questionnaires, réinitialisation coupée avant la seconde écriture, par arrêt du
+script comme par erreur de la base : le stage est «~Enregistré~», sans avis de l'enseignant, mais
+ses trois réponses sont toujours là. La page de l'enseignant les préremplit, et la page de la DEVE
+les affiche comme l'évaluation de l'enseignant, y compris après une nouvelle auto-évaluation de
+l'étudiant. C'est l'affichage que le commentaire de la fonction dit vouloir éviter. Relancer la
+réinitialisation répare, à condition de savoir qu'il le faut : rien ne signale l'état partiel.
+
+\textbf{Correction.} Les deux écritures sont dans une transaction.
+
+\textbf{Second passage.} La réinitialisation coupée ne change rien : le stage reste validé, avis et
+réponses compris.
+
+\subsection{Suppression de stages hors transaction}
+
+\code{stage_delete_entries()} supprime, par paquets, les fichiers, les réponses, les demandes de
+convention, les plages, les jours effectifs et la check-list des stages, puis les stages. La
+suppression en lot par la DEVE l'appelle dans une transaction ; la réinitialisation du cours
+(\code{stage_reset_userdata()}), l'effacement de données personnelles et la suppression de
+l'activité l'appelaient sans.
+
+\textbf{Reproduction} (\code{pannes/reset_cours.php}). Réinitialisation d'un cours de 1\,100
+stages, processus tué à la troisième écriture : les 1\,100 stages existent toujours, 100 des 200
+demandes de convention ont disparu. Coupée plus tard, la même procédure laisse des stages sans
+plage ni réponse. Relancer termine la suppression ; entre-temps les pages montrent des stages
+vidés.
+
+\textbf{Correction.} La fonction ouvre sa propre transaction, qui s'imbrique dans celle de
+l'appelant quand il en a une.
+
+\textbf{Second passage.} Processus tué à la 3\textsuperscript{e}, à la 9\textsuperscript{e} puis à la
+14\textsuperscript{e} écriture : rien n'est supprimé ; la réinitialisation relancée supprime tout.
+
+\subsection{Pistes non corrigées}
+
+Ces trois points sont lus dans le code et n'ont pas été reproduits : les envois de courriels
+n'écrivent rien en base, le pilote ne peut pas les couper. Ils demandent un choix plutôt qu'une
+correction mécanique.
+
+\begin{itemize}
+  \item \textbf{Relance avant la clôture des vœux}
+    (\code{placement_notifier::reminders()}). La date de relance de la thématique est écrite
+    avant la boucle d'envoi : c'est ce qui garantit qu'un étudiant n'est pas relancé deux fois.
+    En contrepartie, un passage interrompu au milieu de la promotion ne relance jamais les
+    étudiants restants. Piste : envoyer par paquets dans une tâche ad hoc, qui retient les
+    étudiants déjà servis.
+  \item \textbf{Annonce du résultat de l'appariement} (\code{notify_placement_results}). La tâche
+    ad hoc porte toute la liste. Si elle échoue en cours de route, Moodle la relance en entier :
+    les étudiants du début de liste reçoivent l'annonce à chaque tentative. Même piste.
+  \item \textbf{Tâches \code{send_tutor_evaluation_requests} et
+    \code{send_convention_reminders}.} Le marqueur de chaque saisie est bien posé saisie par
+    saisie, mais la boucle n'isole pas les erreurs : une saisie qui lève une exception arrête le
+    passage, à ce passage et aux suivants, pour toutes les saisies placées après elle. Piste :
+    un \code{try}/\code{catch} par saisie avec trace dans le journal de la tâche.
+\end{itemize}
+
+\section{Ce qui tient}
+\label{sec:tient}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}X r r@{}}
+\toprule
+\textbf{Procédure} & \textbf{Coupures} & \textbf{États partiels} \\
+\midrule
+Circuit du stage, arrêt du script : auto-évaluation, jours effectifs (étudiant, enseignant, DEVE),
+  maître de stage, avis et refus de l'enseignant, validation, refus, contournement, annulation
+  & 27 & 0 \\
+Les mêmes, erreur d'écriture renvoyée par la base & 27 & 0 \\
+Réinitialisation (stage validé, stage annulé), les deux modes & 8 & 4 \\
+Imports CSV des stages et des référents, import StageVet, mobilités d'études, service web
+  (300 stages), enregistrement en masse (200 stages) : processus tué à la 1\textsuperscript{re},
+  2\textsuperscript{e}, 7\textsuperscript{e}, 150\textsuperscript{e} et 399\textsuperscript{e}
+  écriture & 30 & 0 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Après chaque import tué, les invariants du banc de concurrence sont relus (stages, plages,
+attributions, mobilités, lignes orphelines) : rien n'a été écrit, le verrou de l'activité est
+rendu par PostgreSQL à la fermeture de la connexion, et le même import relancé aboutit.
+
+Sur les 29 pages tracées par les parcours, une seule écrit dans les tables du module en plusieurs
+temps : \code{register.php}. Les autres, dont l'inscription par l'étudiant, la demande de
+convention et sa validation, la revue et la signature, les vœux, l'appariement, l'import des
+organismes, les imports et la suppression en lot, écrivent en une transaction.
+
+Le banc multi-acteurs (\code{concurrence/actors.py}), rejoué sur \code{main} avec 146 sessions et
+24 clients simultanés, 4\,320 requêtes, ne relève aucune erreur. Son audit signale une évaluation
+du maître de stage journalisée après une annulation, à la même seconde ; l'état enregistré montre
+que l'évaluation a été écrite avant l'annulation, sous condition de statut. C'est l'inversion
+d'ordre du journal déjà décrite dans \code{test-de-concurrence.tex}, pas une écriture sur un stage
+annulé.
+
+\section{Forte charge}
+
+Le banc des organismes proposés (\code{organismes/load.py}) a été rejoué au-delà de la campagne
+précédente (1\,000 étudiants, 48 clients) : une promotion de 1\,200 étudiants, 240 organismes puis
+2\,000 importés en volume, 96 clients simultanés, 48 processus PHP sur quatre cœurs. Chaque étudiant
+enchaîne ce que fait une promotion le jour de l'ouverture puis de la clôture des vœux, pendant que
+des comptes DEVE réimportent les organismes, rechargent leurs pages et lancent l'appariement.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}X r r@{}}
+\toprule
+& \textbf{\code{main}, machine saturée} & \textbf{Code corrigé, machine libre} \\
+\midrule
+Requêtes & 10\,912 & 8\,476 \\
+Erreurs du module & 0 & 0 \\
+Invariants violés (\code{organismes/check.php}) & 0 & 0 \\
+Débit & 8,4 requêtes/s & 28,9 requêtes/s \\
+Enregistrement des vœux, médiane / 95\textsuperscript{e} centile / maximum
+  & 17,3 / 20,6 / 47,1~s & 4,1 / 6,6 / 10,1~s \\
+Page «~Mes stages~», médiane / 95\textsuperscript{e} centile & 9,0 / 11,1~s & 2,0 / 3,5~s \\
+Demande de convention préremplie, médiane / 95\textsuperscript{e} centile & -- & 4,9 / 7,3~s \\
+Appariement de la promotion & non lancé & 2,6~s \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Premier passage.} La machine servait en même temps le banc de charge des thèses
+    (charge moyenne de 26 à 35 pour quatre cœurs). Les temps de réponse n'y ont pas de valeur
+    absolue ; ce passage montre ce qui arrive quand le serveur est débordé d'un facteur six à
+    neuf : les requêtes font la queue, la plus lente attend 47~s, et aucune n'échoue hormis les trois
+    du point suivant. Le verrou de
+    l'activité, pris par chaque enregistrement de vœux, n'a jamais atteint son délai de 30~s.
+  \item \textbf{Script du banc en retard sur \code{main}.} Les trois seules réponses en erreur du
+    premier passage sont celles de l'appariement : depuis la correction du double appariement, le
+    formulaire envoie le dernier tour connu de la page (\code{lastround}), que \code{load.py}
+    n'envoyait pas. La page a répondu «~paramètre manquant~» et les phases de clôture ne se sont
+    pas jouées : tous les étudiants ont déposé une demande hors liste. Le script lit désormais ce
+    paramètre dans la page.
+  \item \textbf{Second passage.} Sur le code corrigé et une machine libre : un appariement
+    (860 étudiants affectés, 340 sans affectation), les deux autres lancements simultanés refusés
+    comme partis d'une page périmée, dix courses à la dernière place, 870 demandes rattachées à
+    une affectation, 290 doubles clics sans aucun doublon, 330 demandes hors liste. Aucune place
+    dépassée, aucun stage en double.
+  \item \textbf{Lecture des temps.} Avec 96 clients pour quatre cœurs, la médiane de quatre
+    secondes à l'enregistrement des vœux est du temps d'attente d'un processus PHP, pas du temps de
+    traitement : la campagne précédente mesurait 1,5~s avec 48 clients et 1\,000 étudiants. Le débit plafonne à une
+    trentaine de requêtes par seconde sur cette machine ; au-delà, les réponses s'allongent sans
+    erreur.
+\end{itemize}
+
+\section{Vérifications après correction}
+
+\begin{itemize}
+  \item Les reproductions des constats, rejouées sur le code corrigé, donnent les seconds passages
+    décrits plus haut.
+  \item Suites PHPUnit : 374 tests de \code{mod_stage}, dont deux nouveaux sur la prévisualisation
+    (\code{import_preview_test}), et 8 de \code{mod_stagesynthesis} passent. \code{phpcs} ne
+    signale rien sur les fichiers modifiés.
+  \item Parcours par l'interface (les dix-neuf processus des deux dépôts, imports à
+    prévisualisation compris) : 179 étapes passent sur le code corrigé comme sur \code{main}. Les
+    deux étapes en échec sont les mêmes avant et après correction, et concernent
+    \code{mod_these} : elles cherchent un bouton au libellé français de Moodle
+    (\og Modifier\fg{}, \og Télécharger\fg{}), que le site de test, installé sans paquet de langue
+    faute d'accès à \code{download.moodle.org}, affiche en anglais.
+\end{itemize}
+
+L'atomicité elle-même n'est pas couverte par un test automatique : un test PHPUnit s'exécute dans
+une transaction et ne peut pas l'observer. Elle est vérifiée par le banc de pannes.
+
+Limite de la correction de \code{stage_delete_entries()} : le contenu des fichiers supprimés
+(conventions signées, rapports) part à la corbeille de Moodle avant la validation de la
+transaction. Si la suppression est annulée, Moodle les restaure à la prochaine lecture, tant que la
+corbeille n'a pas été vidée par sa tâche quotidienne. Le cas ne concerne que des stages dont la
+suppression était demandée et sera relancée ; la suppression en lot par la DEVE fonctionnait déjà
+ainsi.
+
+
+\section{Reproduire}
+
+Le pilote, les scripts et leur mode d'emploi sont dans \code{docs/audit/pannes/}. Les jeux de
+données sont ceux du banc de concurrence (\code{docs/audit/concurrence/}), dont \code{flows.py} et
+\code{h3b.py} envoient désormais l'identifiant de la prévisualisation avec la confirmation.
+
+\end{document}

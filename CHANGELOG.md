@@ -253,6 +253,23 @@ changements. À tenir à jour à chaque modification de `version.php`.
   liste que les stages pas encore validés, ce choix n'affichait donc jamais rien ; une valeur
   au-delà, venue d'un ancien lien, est ignorée. Défaut relevé par les tests de parcours sur le
   serveur de test.
+- Procédures interrompues en cours de route (`docs/audit/test-de-pannes.tex`) :
+  - *Imports à prévisualisation* (suivi historique, restauration d'un export global, import CSV
+    avec recoupements) : la confirmation porte l'identifiant de la prévisualisation affichée. Un
+    autre fichier analysé entre-temps dans un second onglet n'est plus importé à la place de celui
+    relu ; la page répond que la prévisualisation a expiré, et l'autre reste confirmable dans son
+    onglet. Avant : « Confirmer » importait le dernier fichier analysé, quel que soit l'écran.
+  - *Enregistrement d'un stage par la DEVE* (`register.php`) : le stage, ses plages, sa dispense de
+    convention et son type sont écrits dans une transaction. Une requête interrompue laissait un
+    stage sans plage, ou avec une seule plage couvrant l'intervalle entre deux périodes, ou sans
+    son type ; le renvoi du formulaire proposait alors un doublon.
+  - *Réinitialisation d'un stage* (`stage_reset_entry()`) : l'avis de l'enseignant référent et ses
+    réponses au questionnaire sont effacés dans une transaction. Interrompue, la réinitialisation
+    laissait les réponses de l'ancien circuit affichées sur un stage redevenu « Enregistré ».
+  - *Suppression de stages* (`stage_delete_entries()`) : une seule transaction, y compris depuis la
+    réinitialisation du cours, l'effacement de données personnelles et la suppression de
+    l'activité, qui pouvaient laisser des stages vidés de leur demande de convention ou de leurs
+    plages.
 
 ### mod_stagesynthesis
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
@@ -262,6 +279,12 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ### Dépôt
 - Fichier compilé de Python (`docs/audit/questions/__pycache__`) retiré du suivi et ignoré.
+- Banc d'injection de pannes (`docs/audit/pannes/`) : pilote de base de données qui arrête une
+  procédure à sa k-ième écriture, trace des écritures de chaque page, scripts de coupure. Rapport :
+  `docs/audit/test-de-pannes.tex`. Les scénarios du banc de concurrence envoient l'identifiant de
+  la prévisualisation avec la confirmation d'un import, et celui des organismes proposés
+  (`docs/audit/organismes/load.py`) le dernier tour connu avec le lancement de l'appariement, que
+  la page exige depuis la correction du double appariement.
 
 ## mod_stage 0.6.0 et mod_stagesynthesis 0.2.2 — 2026-11-07
 
