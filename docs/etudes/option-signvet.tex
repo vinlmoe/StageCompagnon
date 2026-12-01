@@ -1,0 +1,393 @@
+% Étude de faisabilité : signature électronique par Sign.vet, en option, dans mod_stage et mod_these.
+% Compilation : latexmk -pdf option-signvet.tex
+% Le même fichier est déposé dans les dépôts StageCompagnon et ThesisManager (docs/etudes).
+\documentclass[11pt,a4paper]{article}
+\usepackage[french]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype,booktabs,tabularx,xcolor,enumitem,hyperref}
+\usepackage[margin=2.2cm]{geometry}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue!50!black}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\ok}{\textcolor{green!45!black}{\textbf{oui}}}
+\newcommand{\non}{\textcolor{red!70!black}{\textbf{non}}}
+\newcommand{\avoir}{\textcolor{orange!85!black}{\textbf{à confirmer}}}
+\setlist{itemsep=0.2em,topsep=0.4em}
+\emergencystretch=4em
+\title{Signature électronique par Sign.vet, en option :\\étude de faisabilité pour \code{mod_stage} et \code{mod_these}}
+\author{Sébastien Lefebvre}
+\date{1\ier{} décembre 2026}
+
+\begin{document}
+\maketitle
+
+\section{Conclusion}
+
+\begin{itemize}
+  \item \textbf{C'est faisable, et la récupération du document signé pour archivage est prévue par
+    l'API.} Sign.vet rend le PDF signé et un fichier de preuve par deux appels dédiés. Le PDF signé
+    n'est disponible que \textbf{30 jours} après la signature : le module doit donc le rapatrier
+    lui-même, sans attendre une action humaine.
+  \item \textbf{Pour les conventions de stage (\code{mod_stage}), l'option est recommandée.}
+    Aujourd'hui la convention est imprimée, signée à la main, et la scolarité déclare qu'elle est
+    signée ; le module ne garde aucune preuve. Sign.vet remplace ce circuit papier sans rien
+    retirer à l'existant, et le PDF signé arrive dans la zone de fichiers qui reçoit déjà le scan.
+  \item \textbf{Pour les thèses (\code{mod_these}), l'option est possible mais seulement pour une
+    partie du circuit.} Le module signe par étapes, sur plusieurs mois, et refait le PDF à chaque
+    signature ; Sign.vet signe un PDF figé en une seule demande qui expire au bout de 30 jours.
+    L'emploi raisonnable est de confier à Sign.vet les signataires \emph{extérieurs} (président du
+    jury, université, directeur extérieur), en dernier, sur le document déjà signé en interne.
+  \item \textbf{Quatre points sont à faire préciser par Sign.vet avant de développer}
+    (section~\ref{sec:questions}) : le niveau juridique des signatures de tiers, le coût par
+    demande, l'emplacement des signatures dans le PDF, et le caractère obligatoire du téléphone
+    mobile. Aucun ne se déduit de la documentation fournie.
+\end{itemize}
+
+Ordre conseillé : compte de test Sign.vet, puis \code{mod_stage}, puis \code{mod_these} en
+réutilisant le même client.
+
+\paragraph{Sources.} Documentation Sign.vet v1.2.3 (PDF de 50 pages, description OpenAPI, liste
+des codes d'erreur) ; code de \code{mod_stage} 0.6.0 (\code{2026113000}) et de \code{mod_these}
+0.26.2 (\code{2026113000}). Aucun appel réel à Sign.vet n'a été fait : pas de compte de test. Ce
+qui suit sur le comportement du service vient de sa documentation seule.
+
+\section{Ce que propose Sign.vet}
+
+\subsection{Principe}
+
+L'API est de type REST, en HTTPS. Chaque appel porte un identifiant d'éditeur dans l'adresse (le
+\emph{shortcut}) et un jeton \emph{Bearer} qui n'expire pas. Deux environnements : préproduction
+(\code{beta-api.sign.vet}) et production (\code{api.sign.vet}). Une demande de signature se
+construit en quatre temps, avec des références choisies par l'appelant (des UUID) :
+
+\begin{enumerate}
+  \item créer la demande : \code{PUT .../sign/transactions/{ref}} ;
+  \item ajouter chaque signataire : \code{PUT .../transactions/{ref}/recipients/{refSignataire}} ;
+  \item ajouter le PDF (10~Mo au plus) : \code{PUT .../transactions/{ref}/documents/{refDocument}} ;
+  \item démarrer : \code{POST .../transactions/{ref}/start}.
+\end{enumerate}
+
+Ensuite : lire l'état (\code{GET .../transactions/{ref}}), relancer un signataire, annuler,
+récupérer le PDF signé (\code{response-file}) et le fichier de preuve (\code{proof-file}),
+supprimer le PDF signé chez Sign.vet.
+
+\subsection{Les quatre parcours et celui qui convient}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l X c c@{}}
+\toprule
+\textbf{Parcours} & \textbf{Qui signe, comment} & \textbf{Signataires} & \textbf{Utilisable ici} \\
+\midrule
+\code{VETERINARY_SIGNATURE} & Vétérinaire identifié par son numéro ordinal, sur l'application
+mobile, avec licence payante & 1 & \non \\
+\code{SIGNVET_USER_SIGNATURE} & Tout inscrit à Sign.vet (vétérinaire, étudiant,
+enseignant-chercheur), sur l'application, sans licence & 1 & marginal \\
+\code{ANYONE_SIGNATURE} & N'importe qui, par courriel, SMS ou face à face ; plusieurs documents
+fusionnés en un & plusieurs & \ok \\
+\code{DEVELOPER_SIGNATURE} & Essais ; signature marquée \og sans valeur juridique\fg{}, pas de
+fichier de preuve & 1 & essais \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Une convention de stage porte jusqu'à cinq signatures, les documents de thèse jusqu'à cinq aussi.
+Seul \code{ANYONE_SIGNATURE} accepte plusieurs signataires sur un même document : c'est le parcours
+à retenir. Les deux parcours \og application mobile\fg{} n'ont qu'un signataire et obligent
+chacun à s'inscrire à Sign.vet ; ils ne servent qu'à un document à signataire unique, pour lequel
+la signature interne suffit déjà.
+
+Modes de signature d'un tiers : à distance par courriel (\code{REMOTE}), sur mobile
+(\code{REMOTE_MOBILE}), à distance avec vérification d'identité (\code{REMOTE_AES}), en face à face
+(\code{FACE_TO_FACE}, \code{FACE_TO_FACE_PAD}), et deux modes où le premier signataire remplit des
+champs du PDF avant de signer (\code{..._GATHERING}). La demande peut être en français, anglais,
+allemand, espagnol, italien, portugais ou néerlandais, ce qui sert aux stages à l'étranger.
+
+\subsection{Cycle de vie et délais}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l X@{}}
+\toprule
+\textbf{État} & \textbf{Sens} \\
+\midrule
+\code{CREATED} & créée, pas encore envoyée \\
+\code{SENT} & envoyée aux signataires \\
+\code{COMPLETED} & tous ont signé : PDF signé et preuve disponibles \\
+\code{REFUSED} & un signataire a refusé (son motif est lisible dans l'état de la demande) \\
+\code{EXPIRED} & 30 jours sans envoi, signature ni refus : documents supprimés \\
+\code{ARCHIVED} & 30 jours après signature ou refus : documents supprimés, \textbf{seule la preuve reste} \\
+\code{CANCELLED} & annulée par l'appelant : documents supprimés, irréversible, signataires non prévenus \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Deux conséquences. Les signataires ont 30 jours pour signer, sinon tout est à refaire. Et le PDF
+signé doit être rapatrié dans les 30 jours qui suivent la dernière signature : Sign.vet n'est pas
+un lieu d'archivage.
+
+\subsection{Être prévenu d'une signature}
+
+Sign.vet peut appeler une adresse du Moodle à chaque changement
+(\code{TRANSACTION_COMPLETED}, \code{..._REFUSED}, \code{..._EXPIRED}, \code{..._CANCELLED},
+\code{SIGNATURE_COMPLETED}, \code{SIGNATURE_REFUSED}). L'adresse se déclare une fois pour toutes (dix
+au plus) ou demande par demande. Le message contient la référence de la demande, l'événement et
+l'heure. Il n'est pas signé : son authenticité repose sur des en-têtes HTTP que l'on choisit à la
+déclaration. Le domaine du Moodle doit être communiqué au support de Sign.vet pour que les
+messages passent.
+
+L'appel entrant n'est pas indispensable : interroger l'état des demandes en cours par une tâche
+planifiée donne le même résultat, avec un retard. C'est utile si le Moodle n'est pas joignable
+depuis Internet.
+
+\section{Récupérer le document signé pour l'archiver}\label{sec:archivage}
+
+\begin{enumerate}
+  \item \textbf{Avant l'envoi}, le module fige le PDF qu'il envoie, le conserve et note son
+    empreinte SHA-256. Aujourd'hui \code{mod_stage} ne garde aucun PDF de la convention : il la
+    refait à chaque téléchargement.
+  \item \textbf{À la signature complète}, le module appelle \code{response-file} puis
+    \code{proof-file}, enregistre les deux fichiers dans les zones de fichiers de Moodle et inscrit
+    leur empreinte SHA-256 à l'historique. Ce n'est qu'une fois les deux fichiers enregistrés qu'il
+    marque le document signé.
+  \item \textbf{Rattrapage.} Une tâche planifiée quotidienne reprend toute demande \code{SENT} ou
+    \code{COMPLETED} dont les fichiers ne sont pas encore rapatriés, que le message de Sign.vet soit
+    arrivé ou non. Elle alerte la scolarité quand une demande approche des 30 jours.
+  \item \textbf{Purge chez Sign.vet} (au choix de l'établissement) : après enregistrement et
+    vérification, appeler \code{DELETE .../response-file} pour ne pas laisser le document 30 jours
+    chez le prestataire. Le fichier de preuve y reste consultable.
+\end{enumerate}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+& \textbf{\code{mod_stage}} & \textbf{\code{mod_these}} \\
+\midrule
+PDF envoyé, figé & nouvelle zone (\code{conventionsent}) & nouvelle zone, ou \code{universityseal}
+qui joue déjà ce rôle pour l'université \\ \addlinespace
+PDF signé & zone existante \code{signedconvention} & zone \code{sealed} (le PDF de Sign.vet devient
+le scellé) \\ \addlinespace
+Fichier de preuve & nouvelle zone (\code{signatureproof}) & nouvelle zone (\code{signatureproof}) \\ \addlinespace
+Empreintes & à créer : \code{mod_stage} n'a pas d'historique par stage & \code{these_log}, action
+\code{documentsealed}, comme aujourd'hui \\ \addlinespace
+Versement en GED & pas d'export aujourd'hui (téléchargement une à une) & ajouter
+\code{signatureproof} aux zones de \code{extraction_ged.py} ; le contrôle d'empreinte existant
+fonctionne sans changement \\ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Ce que la documentation ne dit pas.} Le format du fichier de preuve (PDF, archive ?),
+la forme exacte de la réponse (octets bruts ou base64 : la description OpenAPI indique
+\code{string/byte}), et si la signature reste vérifiable à long terme (horodatage, certificats
+embarqués). Les deux premiers se constatent en préproduction ; le troisième est une question à
+poser, car il décide de ce que vaut l'archive dans dix ans.
+
+\section{Conventions de stage (\code{mod_stage})}
+
+\subsection{Situation actuelle}
+
+Le module n'a pas de signature électronique. La scolarité valide la demande (statut \emph{Éditée}),
+l'étudiant télécharge le PDF, le fait signer à la main par les cinq parties (stagiaire, maître de
+stage, représentant de l'organisme, enseignant référent, établissement) et le rapporte. La
+scolarité clique \emph{Marquer signée} et peut joindre un scan, facultatif
+(\code{convention_sign.php}). La base ne retient que l'agent qui a cliqué et l'heure.
+
+\subsection{Circuit proposé}
+
+\begin{enumerate}
+  \item Réglage par activité : \emph{Signature des conventions : papier / Sign.vet}. Le circuit
+    papier reste tel quel et reste disponible convention par convention (signataire sans
+    courriel, organisme qui refuse).
+  \item Au statut \emph{Éditée}, la scolarité choisit \emph{Envoyer en signature}. Le module
+    fige le PDF, crée la demande, ajoute les signataires, démarre. Nouveau statut
+    \emph{En signature}.
+  \item L'écran de la convention montre l'état de chaque signataire, lu chez Sign.vet, avec
+    \emph{Relancer} (une fois par 24~h au plus, comme le recommande Sign.vet) et \emph{Annuler}.
+  \item Tous ont signé : rapatriement (section~\ref{sec:archivage}), statut \emph{Signée},
+    événement \code{convention_signed}. La suite du circuit (auto-évaluation, invitation du
+    maître de stage) se déclenche comme aujourd'hui.
+  \item Refus ou expiration : retour à \emph{Éditée}, motif affiché, courriel à la scolarité.
+\end{enumerate}
+
+\subsection{Ce qui se branche sans difficulté}
+
+\begin{itemize}
+  \item Le point d'arrivée existe : \code{stage_convention_mark_signed()} et la zone
+    \code{signedconvention}, déjà sauvegardée, transférée et exportée au titre du RGPD.
+  \item Les transitions sont déjà des écritures conditionnelles dans une transaction : un message
+    de Sign.vet reçu deux fois ne marque pas deux fois (\code{stage_run_entry_transition()}).
+  \item Les tâches planifiées et les pages sans connexion à jeton existent
+    (\code{send_convention_reminders}, \code{tutor_eval.php}) et servent de modèle.
+\end{itemize}
+
+\subsection{Difficultés}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}X X@{}}
+\toprule
+\textbf{Constat} & \textbf{Réponse proposée} \\
+\midrule
+Sign.vet refuse deux signataires de même adresse dans une demande (erreur 08-01-001). Or le maître de
+stage et le représentant de l'organisme sont souvent la même personne, ou partagent l'adresse de la
+clinique. & Si les adresses sont égales, une seule signature pour les deux qualités, avec les deux
+mentions sur le PDF. \\ \addlinespace
+Le représentant de l'organisme n'a pas d'adresse à lui : seul \code{hostemail}, adresse générale
+de l'organisme, sans contrôle de format. Le signataire de l'établissement n'a qu'un nom. & Deux
+champs à ajouter (courriel du représentant, courriel du signataire de l'établissement) et un
+contrôle de format. \\ \addlinespace
+Les téléphones sont du texte libre, sans distinction fixe/mobile ; le référent n'en a pas. Sign.vet
+attend un mobile au format international pour les modes avec SMS. & Dépend de la réponse à la
+question~4. Au pire : champ mobile par signataire, normalisé. \\ \addlinespace
+La scolarité peut modifier un stage après signature (dates, structure, type) sans que la
+convention signée soit remise en cause ; le PDF refait ne correspond plus au PDF signé. Le défaut
+existe déjà, il devient visible avec un document signé électroniquement. & Pendant \emph{En
+signature} : modification bloquée, ou annulation de la demande. Après signature : servir le PDF
+signé, jamais un PDF refait, et avertir la scolarité que la modification appelle un avenant. \\ \addlinespace
+Le cadre de signatures du PDF est prévu pour le papier. & À décider selon la réponse à la
+question~3 : le garder comme repère ou le retirer en mode Sign.vet. \\ \addlinespace
+Annulation ou suppression d'un stage en cours de signature. & Annuler la demande chez Sign.vet dans
+la même opération. \\ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Un nom à ne pas réutiliser.} Le statut~4 s'appelle déjà \code{STAGE_CONVENTION_SIGNVET}
+dans le code et s'affiche \og Signée (StageVet)\fg{} : il désigne les conventions signées hors du
+module et importées. La nouvelle option doit porter un autre nom, et cette constante gagnerait à
+être renommée.
+
+\section{Thèses (\code{mod_these})}
+
+\subsection{Situation actuelle}
+
+Huit documents sont signés dans le module par un tracé à l'écran, y compris par des personnes sans
+compte, invitées par un lien personnel valable 60 jours. Chaque signature retient l'empreinte du
+contenu signé ; une modification du dossier l'invalide. Quand la dernière signature est posée, le
+module refait le PDF et le fige : c'est le \emph{scellé}, versé en GED. Le module qualifie lui-même
+cette signature de \emph{simple} au sens d'eIDAS et renvoie au papier scanné (\code{scan.php}) les
+documents qui demandent davantage.
+
+\subsection{Pourquoi le circuit entier ne se transpose pas}
+
+\begin{itemize}
+  \item \textbf{Durée.} Le contrat de diffusion est signé par l'étudiant au dépôt du dossier de
+    soutenance, par le directeur ensuite, par l'université parfois après la soutenance. Une demande
+    Sign.vet expire au bout de 30 jours.
+  \item \textbf{Document figé.} Sign.vet signe un PDF donné. Le module, lui, fait signer des
+    \emph{données} : sur la fiche d'agréments, le directeur n'est engagé que sur sa partie et le
+    PDF change entre deux signatures.
+  \item \textbf{Scellé.} Le scellé est toujours un rendu du module. Un PDF signé à l'extérieur
+    n'entre aujourd'hui que comme pièce jointe (\code{signedscan}), jamais comme document de
+    référence.
+\end{itemize}
+
+\subsection{Emploi proposé : les signataires extérieurs, en dernier}
+
+Les signatures internes (étudiant, directeur, DEVE, bibliothèque) restent dans le module. Quand
+elles sont toutes posées sur un document, le module envoie le PDF tel qu'il est à Sign.vet pour les
+signatures restantes : président du jury, CCEM et université, directeur extérieur. Les documents
+concernés sont la fiche d'agréments, la fiche signalétique, le contrat de diffusion, les
+conclusions et, s'il y a un directeur extérieur, le dépôt de sujet.
+
+Cela remplace deux choses : le lien personnel \code{sign.php} pour ces signataires, et la voie
+\og papier puis scan\fg{}, dont le réglage \code{universitypaper} fait aujourd'hui le circuit par
+défaut de l'université. C'est précisément le cas que la documentation du module renvoie hors du
+module.
+
+\paragraph{Travaux.}
+\begin{itemize}
+  \item Nouveau mode de signature (\code{method = 'signvet'}, la colonne accepte 10 caractères) :
+    aujourd'hui tout mode autre que \code{scan} exige une image de signature
+    (\code{signatures.php}), et la mention imprimée ne connaît que trois modes.
+  \item Scellé à partir d'un fichier reçu : \code{seal_document()} et
+    \code{signed_document_pdf()} doivent accepter que le scellé soit le PDF de Sign.vet et non un
+    nouveau rendu. L'empreinte s'inscrit à l'historique de la même façon, donc le contrôle de la
+    GED continue de fonctionner.
+  \item Invalidation : si le dossier change pendant la demande, l'annuler chez Sign.vet ; s'il
+    change après, lever le scellé comme aujourd'hui. La GED garde la version déjà versée, ce que
+    la note GED prévoit déjà.
+  \item Une demande par document. Le président du jury, qui signe deux documents, reçoit deux
+    invitations là où le module n'envoie qu'un lien ; les fusionner en une demande est possible
+    (Sign.vet fusionne les documents) mais rend alors un seul PDF pour les deux.
+  \item Relances : le module relance après 14 jours par défaut et la demande expire à 30 ; à
+    ramener à 7 jours pour ce mode.
+  \item Données manquantes : aucun téléphone pour le jury, la CCEM ni l'université (question~4).
+\end{itemize}
+
+\section{Ce qui est commun aux deux modules}
+
+\begin{itemize}
+  \item \textbf{Réglages de site.} Aucun des deux modules n'a de \code{settings.php} ni ne stocke
+    de secret. Il en faut un : activation, environnement, \emph{shortcut}, jeton (champ masqué),
+    nom de l'établissement demandeur, secret de l'appel entrant. L'option s'active ensuite activité
+    par activité.
+  \item \textbf{Client HTTP.} Une classe unique, sur la classe \code{curl} de Moodle (elle respecte
+    le mandataire et les restrictions du site). C'est le premier appel sortant des deux modules.
+    L'envoi du PDF demande un corps \emph{multipart} dont la partie \code{meta-data} est typée
+    \code{application/json} : à composer à la main, \code{mod_these} restant compatible PHP~8.0.
+    Lecture tolérante des réponses, comme le demande Sign.vet.
+  \item \textbf{Table de suivi.} Une ligne par demande : objet concerné, référence externe,
+    état local, empreinte du PDF envoyé, dates, dernière erreur ; une ligne par signataire : rôle,
+    référence, état, dernière relance.
+  \item \textbf{Création reprenable.} Créer une demande prend au moins quatre appels. La ligne de
+    suivi est écrite avant le premier, l'état local avance après chaque appel réussi, et une
+    tâche différée reprend là où l'on s'est arrêté. Les références étant choisies par l'appelant,
+    rejouer un appel déjà passé se reconnaît (erreurs \code{07-01-903}, \code{08-01-903},
+    \code{10-01-903}). Les appels se font hors des transactions de base, dans la tâche, pas dans
+    la requête de la page.
+  \item \textbf{Appel entrant.} Une page sans connexion qui vérifie l'en-tête secret, ne retient du
+    message que la référence, et met en file une tâche qui relit l'état chez Sign.vet. Le contenu
+    du message n'est jamais cru sur parole.
+  \item \textbf{Essais.} Client simulé pour PHPUnit et Behat ; préproduction avec
+    \code{DEVELOPER_SIGNATURE} pour un essai de bout en bout sans valeur juridique.
+  \item \textbf{RGPD.} Sign.vet devient un destinataire de données : noms, courriels, mobiles, et
+    le document lui-même (date de naissance et adresse de l'étudiant pour la convention). À
+    déclarer dans les fournisseurs de confidentialité des modules ; contrat de sous-traitance et
+    lieu d'hébergement à obtenir. La liste des codes d'erreur montre que la signature des tiers
+    passe par un connecteur Oodrive et la vérification d'identité par IDnow : ce sont des
+    sous-traitants ultérieurs probables, à faire confirmer.
+\end{itemize}
+
+\paragraph{Ordre de grandeur.} Estimation, à réviser après les essais en préproduction : client,
+réglages, suivi et appel entrant, 5 à 7 jours ; \code{mod_stage}, 6 à 9 jours avec tests et
+guides ; \code{mod_these}, 8 à 12 jours, le scellé à partir d'un fichier reçu étant la partie
+délicate.
+
+\section{Questions à poser à Sign.vet}\label{sec:questions}
+
+\begin{enumerate}
+  \item \textbf{Niveau juridique.} À quel niveau eIDAS correspondent \code{REMOTE} et
+    \code{REMOTE_AES} pour un tiers ? Qui est le prestataire de confiance ? La signature est-elle
+    intégrée au PDF (PAdES) et vérifiable à long terme ? L'intérêt de l'option pour les thèses en
+    dépend : si \code{REMOTE} n'est qu'une signature simple, elle ne vaut pas plus que celle du
+    module.
+  \item \textbf{Coût.} La documentation ne parle de licence que pour les vétérinaires. Que coûte
+    une demande \code{ANYONE_SIGNATURE} (par demande, par signataire, par SMS) ? Un établissement
+    d'enseignement peut-il être \og éditeur\fg{} et obtenir un \emph{shortcut} ?
+  \item \textbf{Emplacement des signatures.} L'API ne prend aucune coordonnée. Où les signatures
+    apparaissent-elles dans le PDF : page ajoutée, balises dans le document ?
+  \item \textbf{Téléphone mobile.} Est-il obligatoire pour \code{REMOTE} (code par SMS) ? Le PDF dit
+    \og facultatif mais recommandé\fg{}, la description OpenAPI \og obligatoire selon le type de
+    signature\fg{}.
+  \item \textbf{Ordre.} Les signataires signent-ils dans l'ordre d'ajout ou en parallèle ? Peut-on
+    imposer que l'établissement signe en dernier ?
+  \item \textbf{Fichier de preuve.} Format, contenu, durée de mise à disposition après l'état
+    \code{ARCHIVED}.
+  \item \textbf{Délai de 30 jours.} Est-il réglable ? Le signataire est-il prévenu avant
+    l'expiration ?
+  \item \textbf{Données.} Lieu d'hébergement, sous-traitants, contrat de sous-traitance, durée de
+    conservation des données des signataires.
+  \item \textbf{Appels entrants.} Nouvelles tentatives en cas d'échec ? Adresses d'origine à
+    autoriser ?
+\end{enumerate}
+
+\section{Suite proposée}
+
+\begin{enumerate}
+  \item Demander à Sign.vet un compte de préproduction et les réponses ci-dessus.
+  \item Essai manuel des appels en préproduction (une demande à deux signataires, récupération des
+    deux fichiers) pour lever les inconnues de format.
+  \item Si les réponses 1 et 2 conviennent : client commun et option dans \code{mod_stage}, sur une
+    activité pilote, le papier restant disponible.
+  \item Bilan du pilote, puis signataires extérieurs de \code{mod_these}.
+\end{enumerate}
+
+\end{document}
