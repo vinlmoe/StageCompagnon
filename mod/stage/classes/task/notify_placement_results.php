@@ -21,7 +21,9 @@ namespace mod_stage\task;
  * DEVE. Un courriel par étudiant ne tient pas dans le délai d'une page pour une promotion entière :
  * la page met l'envoi en file, et le cron le fait.
  *
- * Données : themeid, assigned (userid => offerid), unassigned (userid[]).
+ * Données : themeid, assigned (userid => offerid), unassigned (userid[]). Une promotion est répartie
+ * en plusieurs tâches (placement_notifier::BATCH étudiants chacune) : une tâche qui échoue en cours de
+ * route est reprise en entier par le cron, et ne renvoie donc l'annonce qu'aux étudiants de son paquet.
  *
  * @package   mod_stage
  * @copyright 2026 Sébastien Lefebvre
@@ -39,14 +41,19 @@ class notify_placement_results extends \core\task\adhoc_task {
         if (!$result->assigned && !$result->unassigned) {
             return;
         }
-        $task = new self();
-        $task->set_component('mod_stage');
-        $task->set_custom_data((object) [
-            'themeid' => $themeid,
-            'assigned' => $result->assigned,
-            'unassigned' => array_values($result->unassigned),
-        ]);
-        \core\task\manager::queue_adhoc_task($task);
+        $assignedall = (array) $result->assigned;
+        $userids = array_merge(array_keys($assignedall), array_values((array) $result->unassigned));
+        foreach (array_chunk($userids, \mod_stage\local\placement_notifier::BATCH) as $chunk) {
+            $assigned = array_intersect_key($assignedall, array_flip($chunk));
+            $task = new self();
+            $task->set_component('mod_stage');
+            $task->set_custom_data((object) [
+                'themeid' => $themeid,
+                'assigned' => $assigned,
+                'unassigned' => array_values(array_diff($chunk, array_keys($assigned))),
+            ]);
+            \core\task\manager::queue_adhoc_task($task);
+        }
     }
 
     /**

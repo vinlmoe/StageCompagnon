@@ -240,13 +240,22 @@ def deve_reader():
                 break
 
 
+STALE = "L'appariement n'a pas été lancé"
+
+
 def run_matching(n):
     d = session(f'odeve{TAG}_{n}', 'Deve1!xx')
+    # Le formulaire porte le dernier tour connu de la page : un envoi parti d'une page restée sur un
+    # tour précédent (double clic, autre DEVE) est refusé au lieu de lancer un second tour.
+    page, _, _ = timed(d, 'GET', f'/mod/stage/placement_matching.php?id={CM}&themeid={THEME}')
+    last = re.search(r'lastround=(\d+)', page.text)
     r, dt, errs = timed(d, 'POST', f'/mod/stage/placement_matching.php?id={CM}&themeid={THEME}&action=match',
-                        data={'sesskey': d.sesskey, 'notify': '1'})
+                        data={'sesskey': d.sesskey, 'notify': '1', 'lastround': last.group(1) if last else '0'})
     m = re.search(r'Appariement fait : (\d+) étudiant\(s\) affecté\(s\), (\d+) sans affectation', r.text)
-    record('appariement (envoi)', r, dt, errs if m else errs + ['pas de compte rendu'],
-           f"{m.group(1)} affectés, {m.group(2)} sans affectation" if m else 'sans compte rendu')
+    stale = STALE in r.text
+    record('appariement (envoi)', r, dt, errs if m or stale else errs + ['pas de compte rendu'],
+           f"{m.group(1)} affectés, {m.group(2)} sans affectation" if m
+           else ('tour déjà lancé depuis une autre page' if stale else 'sans compte rendu'))
 
 
 def assign(n, userid, offerid):

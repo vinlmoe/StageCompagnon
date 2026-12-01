@@ -166,7 +166,13 @@ $resolvepreview = function (
 // et supprimée après confirmation, afin qu'une actualisation ne puisse pas rejouer l'import.
 if (optional_param('confirmimport', 0, PARAM_INT) && confirm_sesskey()) {
     $pending = import_preview::get('historical', $stage->id);
-    import_preview::delete('historical', $stage->id);
+    if ($pending && !import_preview::matches($pending, optional_param('previewid', '', PARAM_ALPHANUM))) {
+        // Autre classeur analysé depuis (autre onglet) : celui-là reste à confirmer sur sa propre page,
+        // rien n'est importé ici.
+        $pending = null;
+    } else {
+        import_preview::delete('historical', $stage->id);
+    }
     if (!$pending || empty($pending['ready']) || empty($pending['records'])) {
         $error = get_string('historicalimportexpired', 'mod_stage');
     } else {
@@ -271,6 +277,9 @@ if (optional_param('confirmimport', 0, PARAM_INT) && confirm_sesskey()) {
 // colonne Excel inconnu. Le classeur n'a pas besoin d'être téléversé une seconde fois.
 if (optional_param('mapthemes', 0, PARAM_INT) && confirm_sesskey()) {
     $pending = import_preview::get('historical', $stage->id);
+    if ($pending && !import_preview::matches($pending, optional_param('previewid', '', PARAM_ALPHANUM))) {
+        $pending = null;
+    }
     if (!$pending || empty($pending['rawrecords'])) {
         $error = get_string('historicalimportexpired', 'mod_stage');
     } else {
@@ -348,6 +357,8 @@ if ($unmatchedthemes) {
     echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
     echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'mapthemes', 'value' => 1]);
+    echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+        'value' => import_preview::id('historical', $stage->id)]);
     $mappingtable = new html_table();
     $mappingtable->head = [get_string('historicalimportexceltheme', 'mod_stage'),
         get_string('historicalimportmoodletheme', 'mod_stage')];
@@ -383,6 +394,8 @@ if ($preview !== null) {
             echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'confirmimport', 'value' => 1]);
+            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+                'value' => import_preview::id('historical', $stage->id)]);
         }
         $table = new html_table();
         $table->head = [get_string('student', 'mod_stage'), get_string('theme', 'mod_stage'),

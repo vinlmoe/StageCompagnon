@@ -28,6 +28,12 @@ namespace mod_stage\local;
  */
 class placement_notifier {
     /**
+     * @var int Étudiants par tâche d'envoi. Une tâche interrompue est reprise en entier par le cron :
+     *          le paquet borne le nombre de courriels envoyés deux fois.
+     */
+    const BATCH = 50;
+
+    /**
      * Annonce à chaque étudiant le résultat d'un tour d'appariement : l'organisme auquel il est
      * affecté, ou l'absence d'affectation.
      *
@@ -61,15 +67,20 @@ class placement_notifier {
                     null,
                     $lang
                 );
-            $text = stage_resolve_email_text($stage->id, 'placementresult', [
-                'student' => fullname($student),
-                'stage' => stage_plain_string($stage->name),
-                'theme' => stage_plain_string($theme->name),
-                'result' => $outcome,
-                'url' => $url->out(false),
-            ], $lang);
-            if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
-                $sent++;
+            try {
+                $text = stage_resolve_email_text($stage->id, 'placementresult', [
+                    'student' => fullname($student),
+                    'stage' => stage_plain_string($stage->name),
+                    'theme' => stage_plain_string($theme->name),
+                    'result' => $outcome,
+                    'url' => $url->out(false),
+                ], $lang);
+                if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                // Un envoi en échec ne prive pas les étudiants suivants de l'annonce.
+                mtrace("mod_stage : annonce du résultat à l'étudiant {$student->id} en échec : " . $e->getMessage());
             }
         }
         return $sent;
@@ -80,20 +91,39 @@ class placement_notifier {
      * incomplets, et note la relance sur la thématique : elle n'est faite qu'une fois par campagne.
      * Les étudiants déjà affectés ou qui ont déjà un stage sur la thématique ne sont pas relancés.
      *
+     * Les courriels ne partent pas d'ici : la relance est notée et les envois sont mis en file
+     * (tâche ponctuelle send_placement_reminders, par paquets) dans une même transaction. Envoyés
+     * dans la foulée, un passage interrompu au milieu de la promotion laissait la relance notée
+     * comme faite, et les étudiants restants n'étaient jamais relancés.
+     *
      * @param \stdClass $stage
      * @param \stdClass $cm Course module.
      * @param \stdClass $theme
-     * @return int Nombre de courriels partis.
+     * @return int Nombre d'étudiants dont la relance est mise en file.
      */
     public static function reminders(\stdClass $stage, \stdClass $cm, \stdClass $theme): int {
         global $DB;
 
-        // Notée d'abord : un échec d'envoi ne doit pas faire relancer toute la promotion à chaque heure.
+        $transaction = $DB->start_delegated_transaction();
+        // Notée avec la mise en file : un échec d'envoi ne fait pas relancer toute la promotion à chaque heure.
         $DB->set_field('stage_theme', 'placementremindertime', time(), ['id' => $theme->id]);
+        $targets = self::reminder_targets($cm, $theme);
+        \mod_stage\task\send_placement_reminders::queue((int) $theme->id, $targets);
+        $transaction->allow_commit();
+        return count($targets);
+    }
 
+    /**
+     * Étudiants à relancer avant la clôture des vœux d'une thématique (voir reminders()).
+     *
+     * @param \stdClass $cm Course module.
+     * @param \stdClass $theme
+     * @return int[] Identifiants des étudiants.
+     */
+    private static function reminder_targets(\stdClass $cm, \stdClass $theme): array {
         $wishable = stage_placement_wishable_offers($theme);
         if (!$wishable) {
-            return 0;
+            return [];
         }
         // Inscriptions actives seulement, comme l'appariement : un étudiant suspendu n'est pas relancé.
         $students = get_enrolled_users(\context_module::instance($cm->id), 'mod/stage:submit', 0, 'u.id', null, 0, 0, true);
@@ -108,24 +138,42 @@ class placement_notifier {
                 $targets[] = (int) $userid;
             }
         }
+        return $targets;
+    }
+
+    /**
+     * Envoie la relance avant la clôture des vœux à des étudiants (tâche send_placement_reminders).
+     *
+     * @param \stdClass $stage
+     * @param \stdClass $cm Course module.
+     * @param \stdClass $theme
+     * @param int[] $userids Étudiants retenus par reminders().
+     * @return int Nombre de courriels partis.
+     */
+    public static function send_reminders(\stdClass $stage, \stdClass $cm, \stdClass $theme, array $userids): int {
         $url = new \moodle_url('/mod/stage/placement.php', ['id' => $cm->id, 'themeid' => $theme->id]);
         $sent = 0;
-        foreach (self::students($targets) as $student) {
+        foreach (self::students($userids) as $student) {
             $lang = $student->lang ?: null;
-            $text = stage_resolve_email_text($stage->id, 'placementreminder', [
-                'student' => fullname($student),
-                'stage' => stage_plain_string($stage->name),
-                'theme' => stage_plain_string($theme->name),
-                'deadline' => userdate($theme->placementdeadline, get_string_manager()->get_string(
-                    'strftimedaydatetime',
-                    'langconfig',
-                    null,
-                    $lang
-                ), \core_date::get_user_timezone($student)),
-                'url' => $url->out(false),
-            ], $lang);
-            if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
-                $sent++;
+            try {
+                $text = stage_resolve_email_text($stage->id, 'placementreminder', [
+                    'student' => fullname($student),
+                    'stage' => stage_plain_string($stage->name),
+                    'theme' => stage_plain_string($theme->name),
+                    'deadline' => userdate($theme->placementdeadline, get_string_manager()->get_string(
+                        'strftimedaydatetime',
+                        'langconfig',
+                        null,
+                        $lang
+                    ), \core_date::get_user_timezone($student)),
+                    'url' => $url->out(false),
+                ], $lang);
+                if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                // Un envoi en échec ne prive pas les étudiants suivants de la relance.
+                mtrace("mod_stage : relance de l'étudiant {$student->id} en échec : " . $e->getMessage());
             }
         }
         return $sent;

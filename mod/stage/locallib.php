@@ -2799,6 +2799,9 @@ function stage_reset_entry(stdClass $entry) {
     $entry->teachereval = null;
     $entry->teachertime = null;
     $entry->timemodified = time();
+    // L'avis effacé et ses réponses partent ensemble : une réinitialisation interrompue entre les
+    // deux laissait les réponses de l'ancien circuit affichées sur un stage redevenu « Enregistré ».
+    $transaction = $DB->start_delegated_transaction();
     stage_update_entry_fields($entry, [
         'tutortoken', 'tutorrequesttime', 'tutorrequestfailtime', 'status', 'tutorbypassed',
         'deveuserid', 'devecomment', 'devetime', 'retainedduration', 'teacherid', 'teachereval', 'teachertime',
@@ -2810,6 +2813,7 @@ function stage_reset_entry(stdClass $entry) {
         "entryid = :entryid AND questionid IN (SELECT id FROM {stage_question} WHERE evaltype = :evaltype)",
         ['entryid' => $entry->id, 'evaltype' => 'teacher']
     );
+    $transaction->allow_commit();
     stage_trigger_entry_event(\mod_stage\event\entry_reset::class, $entry->id);
 }
 
@@ -10343,6 +10347,10 @@ function stage_delete_entries(array $entryids, ?context $context = null) {
     // Par paquets : une réinitialisation de cours ou une suppression d'activité passe toutes les
     // saisies de la promotion, au-delà de la limite de paramètres de MSSQL et d'Oracle.
     $fs = $context ? get_file_storage() : null;
+    // Une seule transaction : une suppression interrompue (réinitialisation du cours, effacement de
+    // données personnelles, suppression de l'activité) ne laisse pas des stages vidés de leurs
+    // plages, de leurs réponses ou de leur demande de convention.
+    $transaction = $DB->start_delegated_transaction();
     foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
         [$insql, $inparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
         if ($fs) {
@@ -10374,6 +10382,7 @@ function stage_delete_entries(array $entryids, ?context $context = null) {
         $DB->set_field_select('stage_placement_assign', 'entryid', null, "entryid $insql", $inparams);
         $DB->delete_records_select('stage_entry', "id $insql", $inparams);
     }
+    $transaction->allow_commit();
 }
 
 /**

@@ -63,7 +63,7 @@ class run_placement_matching extends \core\task\scheduled_task {
                 mtrace("mod_stage : relance de la thématique {$theme->id} en échec : " . $e->getMessage());
                 continue;
             }
-            mtrace("mod_stage : thématique {$theme->id}, relance avant la clôture des vœux, $sent courriel(s).");
+            mtrace("mod_stage : thématique {$theme->id}, relance avant la clôture mise en file, $sent étudiant(s).");
         }
 
         foreach (stage_placement_get_themes_to_match() as $theme) {

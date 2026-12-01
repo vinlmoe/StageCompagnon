@@ -69,6 +69,17 @@ final class placement_test extends \advanced_testcase {
     const SIRET = '73282932000074';
 
     /**
+     * Exécute les tâches ponctuelles de relance avant la clôture des vœux mises en file.
+     *
+     * @return void
+     */
+    private function run_reminder_tasks(): void {
+        ob_start();
+        $this->runAdhocTasks(\mod_stage\task\send_placement_reminders::class);
+        ob_end_clean();
+    }
+
+    /**
      * Activité avec une thématique à organismes proposés, trois organismes et des étudiants.
      *
      * @param int $students Nombre d'étudiants inscrits.
@@ -1648,6 +1659,10 @@ final class placement_test extends \advanced_testcase {
         $sink = $this->redirectEmails();
         $sent = \mod_stage\local\placement_notifier::reminders($stage, $cm, $theme);
         $this->assertSame(2, $sent);
+        // La relance est notée et mise en file ; les courriels partent par la tâche ponctuelle.
+        $this->assertSame(0, $sink->count());
+        $this->assertSame([], stage_placement_get_themes_to_remind());
+        $this->run_reminder_tasks();
         $this->assertEqualsCanonicalizing([$s2->email, $s3->email], array_column($sink->get_messages(), 'to'));
         $this->assertStringContainsString('placement.php', quoted_printable_decode($sink->get_messages()[0]->body));
         $this->assertSame([], stage_placement_get_themes_to_remind(), 'une seule relance par campagne');
@@ -1658,6 +1673,7 @@ final class placement_test extends \advanced_testcase {
         ob_start();
         (new \mod_stage\task\run_placement_matching())->execute();
         ob_end_clean();
+        $this->run_reminder_tasks();
         $this->assertSame(2, $sink->count());
         $this->assertGreaterThan(0, $DB->get_field('stage_theme', 'placementremindertime', ['id' => $theme->id]));
     }

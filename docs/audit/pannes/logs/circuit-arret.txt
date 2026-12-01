@@ -1,0 +1,44 @@
+ok      {"action": "a_student_eval", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1121}
+ok      {"action": "a_student_eval", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1122}
+a_student_eval: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_workdays_student", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1124}
+ok      {"action": "a_workdays_student", "k": 2, "avant": "D stage_entry_workday (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1125}
+ok      {"action": "a_workdays_student", "k": 3, "avant": "I stage_entry_workday (tx=1)", "faites": "[U stage_entry] [D stage_entry_workday]", "diff": [], "entry": 1126}
+a_workdays_student: 3 écriture(s), procédure complète au-delà
+ok      {"action": "a_tutor_eval", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1128}
+ok      {"action": "a_tutor_eval", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1129}
+ok      {"action": "a_tutor_eval", "k": 3, "avant": "I stage_answer (tx=1)", "faites": "[U stage_entry] [U stage_entry]", "diff": [], "entry": 1130}
+a_tutor_eval: 3 écriture(s), procédure complète au-delà
+ok      {"action": "a_teacher_eval", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1132}
+ok      {"action": "a_teacher_eval", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1133}
+ok      {"action": "a_teacher_eval", "k": 3, "avant": "I stage_answer (tx=1)", "faites": "[U stage_entry] [U stage_entry]", "diff": [], "entry": 1134}
+a_teacher_eval: 3 écriture(s), procédure complète au-delà
+ok      {"action": "a_teacher_reject", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1136}
+ok      {"action": "a_teacher_reject", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1137}
+a_teacher_reject: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_workdays_teacher", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1139}
+ok      {"action": "a_workdays_teacher", "k": 2, "avant": "D stage_entry_workday (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1140}
+ok      {"action": "a_workdays_teacher", "k": 3, "avant": "I stage_entry_workday (tx=1)", "faites": "[U stage_entry] [D stage_entry_workday]", "diff": [], "entry": 1141}
+a_workdays_teacher: 3 écriture(s), procédure complète au-delà
+ok      {"action": "a_workdays_deve", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1143}
+ok      {"action": "a_workdays_deve", "k": 2, "avant": "D stage_entry_workday (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1144}
+ok      {"action": "a_workdays_deve", "k": 3, "avant": "I stage_entry_workday (tx=1)", "faites": "[U stage_entry] [D stage_entry_workday]", "diff": [], "entry": 1145}
+a_workdays_deve: 3 écriture(s), procédure complète au-delà
+ok      {"action": "a_deve_bypass", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1147}
+ok      {"action": "a_deve_bypass", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1148}
+a_deve_bypass: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_deve_validate", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1150}
+ok      {"action": "a_deve_validate", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1151}
+a_deve_validate: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_deve_reject", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1153}
+ok      {"action": "a_deve_reject", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1154}
+a_deve_reject: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_deve_reset", "k": 1, "avant": "U stage_entry (tx=0)", "faites": "", "diff": [], "entry": 1156}
+PARTIEL {"action": "a_deve_reset", "k": 2, "avant": "D stage_answer (tx=0)", "faites": "U stage_entry", "diff": ["stage_entry: retainedduration 8→0, status 3→0, teacherid 600→None, teachereval 'Avis enseignant 1157'→None, teachertime 1796070146→None, deveuserid 606→None, devecomment 'Validé'→None, devetime 1796070146→None"], "entry": 1157}
+a_deve_reset: 2 écriture(s), procédure complète au-delà
+ok      {"action": "a_deve_cancel", "k": 1, "avant": "U stage_entry (tx=1)", "faites": "", "diff": [], "entry": 1159}
+ok      {"action": "a_deve_cancel", "k": 2, "avant": "U stage_entry (tx=1)", "faites": "[U stage_entry]", "diff": [], "entry": 1160}
+a_deve_cancel: 2 écriture(s), procédure complète au-delà
+ok      {"action": "reset_apres_annulation", "k": 1, "avant": "U stage_entry (tx=0)", "faites": "", "diff": [], "entry": 1162}
+PARTIEL {"action": "reset_apres_annulation", "k": 2, "avant": "D stage_answer (tx=0)", "faites": "U stage_entry", "diff": ["stage_entry: status -2→0, teacherid 583→None, teachereval 'Avis enseignant 1163'→None, teachertime 1796070159→None"], "entry": 1163}
+reset_apres_annulation: 2 écriture(s), procédure complète au-delà
