@@ -8,6 +8,34 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique des conventions par Sign.vet, en option (`classes/local/signvet/`,
+  `convention_signvet.php`). L'administrateur du site paramètre le service (nouvelle page de
+  réglages du module : activation, environnement, identifiant, jeton, mode de signature, secret
+  des notifications) ; chaque activité choisit ensuite *Signature des conventions : Sign.vet*
+  dans le paramétrage de ses conventions, avec le courriel de la personne ayant délégation de
+  signature. Le circuit papier est inchangé et reste disponible convention par convention.
+  - *Marquer signée* ouvre la page *Signature électronique de la convention* : la DEVE y voit
+    les signataires, envoie la convention, suit l'état de chacun, relance (une fois par 24 heures
+    au plus) et annule. Une adresse absente ou invalide empêche l'envoi ; deux qualités portées
+    par la même adresse ne donnent qu'une signature.
+  - L'établissement signe en dernier : la convention part d'abord au stagiaire, au maître de
+    stage, à l'organisme d'accueil et à l'enseignant référent ; une fois leurs signatures
+    réunies, le PDF signé est récupéré et envoyé au seul signataire de l'établissement.
+  - À la dernière signature, le PDF final devient la convention signée du stage, qui passe à
+    *Signée*. Les PDF envoyés et signés et le fichier de preuve de chaque étape sont conservés
+    (zones `signvetdocument` et `signvetproof`), avec leur empreinte SHA-256 dans la nouvelle
+    table `stage_signvet_request`. Ils suivent la sauvegarde, le transfert et l'export RGPD.
+  - Suivi par notification du service (`signvet_webhook.php`, protégé par un secret) et par une
+    tâche planifiée deux fois par heure, qui reprend aussi un envoi interrompu sans rien envoyer
+    en double. Refus et expiration sont signalés par courriel à la DEVE ; après un refus de
+    l'établissement, la convention se renvoie à lui seul.
+  - Tant qu'une demande est en cours, le stage ne se modifie pas et la convention ne se marque
+    pas signée à la main. Annuler ou supprimer le stage annule la demande chez Sign.vet.
+  - Sign.vet est déclaré comme destinataire externe de données personnelles.
+  - Version `2026120100`. Schéma : table `stage_signvet_request`, champs
+    `stage.conventionsignmode` et `stage.establishmentsignatoryemail`.
+  - L'intégration suit la documentation de l'API v1.2.3 et n'a pas été essayée contre le service
+    réel : à valider en préproduction avant mise en service.
 - Thématiques à organismes proposés (`placementlib.php`). Une thématique peut désormais proposer
   aux étudiants une liste d'organismes d'accueil, qu'ils classent par ordre de préférence avant
   d'y être affectés. L'option se règle dans la fiche de la thématique, volet *Organismes

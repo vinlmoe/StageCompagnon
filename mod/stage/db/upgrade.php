@@ -1415,5 +1415,55 @@ function xmldb_stage_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026112900, 'stage');
     }
 
+    if ($oldversion < 2026120100) {
+        // Signature électronique des conventions par Sign.vet, en option : mode de signature de
+        // l'activité, courriel du signataire de l'établissement, et suivi des demandes.
+        $table = new xmldb_table('stage');
+        $after = 'establishmentsignatory';
+        $field = new xmldb_field('establishmentsignatoryemail', XMLDB_TYPE_CHAR, '255', null, null, null, null, $after);
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $after = 'establishmentsignatoryemail';
+        $field = new xmldb_field('conventionsignmode', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', $after);
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        $table = new xmldb_table('stage_signvet_request');
+        if (!$dbman->table_exists($table)) {
+            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $table->add_field('entryid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('parentid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('phase', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '1');
+            $table->add_field('externalref', XMLDB_TYPE_CHAR, '36', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('documentref', XMLDB_TYPE_CHAR, '36', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('state', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, 'pending');
+            $table->add_field('step', XMLDB_TYPE_INTEGER, '2', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('attempts', XMLDB_TYPE_INTEGER, '4', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('remotestatus', XMLDB_TYPE_CHAR, '30', null, null, null, null);
+            $table->add_field('recipients', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $table->add_field('sourcehash', XMLDB_TYPE_CHAR, '64', null, null, null, null);
+            $table->add_field('signedhash', XMLDB_TYPE_CHAR, '64', null, null, null, null);
+            $table->add_field('proofhash', XMLDB_TYPE_CHAR, '64', null, null, null, null);
+            $table->add_field('lasterror', XMLDB_TYPE_TEXT, null, null, null, null, null);
+            $table->add_field('createdby', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('timesent', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('timecompleted', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('timechecked', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+            $table->add_key('entryid', XMLDB_KEY_FOREIGN, ['entryid'], 'stage_entry', ['id']);
+            $table->add_key('createdby', XMLDB_KEY_FOREIGN, ['createdby'], 'user', ['id']);
+            $table->add_index('externalref', XMLDB_INDEX_UNIQUE, ['externalref']);
+            $table->add_index('state', XMLDB_INDEX_NOTUNIQUE, ['state']);
+            $table->add_index('parentid', XMLDB_INDEX_NOTUNIQUE, ['parentid']);
+            $dbman->create_table($table);
+        }
+
+        upgrade_mod_savepoint(true, 2026120100, 'stage');
+    }
+
     return true;
 }

@@ -30,6 +30,11 @@ Moodle :
                 └──▶ Enseignant référent ──▶ DEVE : durée retenue, validation finale
 ```
 
+La convention se signe sur papier (la DEVE la marque signée et peut joindre le
+scan) ou, en option, électroniquement par Sign.vet : chaque partie signe en
+ligne, l'établissement en dernier, et la convention signée est récupérée dans
+Moodle avec son fichier de preuve (voir `mod/stage/INSTALL.md`, §7).
+
 `mod_stage` porte tout ce circuit à l'échelle d'une promotion (une activité par
 cours de promotion). `mod_stagesynthesis` ne fait que regrouper la vue : il ne
 stocke aucune donnée de stage et n'accorde aucun droit supplémentaire — il relit

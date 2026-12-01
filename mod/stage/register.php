@@ -265,6 +265,16 @@ if ($mode === 'single') {
     if ($entryid) {
         $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id], '*', MUST_EXIST);
     }
+    // Convention en cours de signature électronique : le stage ne se modifie pas sous les yeux des
+    // signataires, qui signent le PDF figé à l'envoi. La DEVE annule d'abord la demande.
+    if ($entry && \mod_stage\local\signvet\manager::active_request((int) $entry->id)) {
+        redirect(
+            new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id]),
+            get_string('signveteditblocked', 'mod_stage'),
+            null,
+            \core\output\notification::NOTIFY_WARNING
+        );
+    }
     $editretainedduration = $entry && (int) $entry->status === STAGE_STATUS_VALIDE_DEVE;
 
     $entrystudent = $entry ? $DB->get_record('user', ['id' => $entry->userid]) : null;

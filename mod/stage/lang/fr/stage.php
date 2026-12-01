@@ -1463,3 +1463,142 @@ $string['privacy:metadata:stage_placement_offer:tutorname'] = 'Le nom du maître
 $string['privacy:metadata:stage_placement_offer:tutorfunction'] = 'La fonction du maître de stage.';
 $string['privacy:metadata:stage_placement_offer:tutorphone'] = 'Le téléphone du maître de stage.';
 $string['privacy:metadata:stage_placement_offer:tutoremail'] = 'Le courriel du maître de stage.';
+
+// Signature électronique des conventions par Sign.vet.
+$string['conventionestablishmentsignatoryemail'] = 'Courriel de la personne ayant délégation de signature';
+$string['conventionestablishmentsignatoryemail_help'] = "Adresse à laquelle la demande de signature électronique de l'établissement est envoyée. Cette "
+    . "personne signe en dernier, une fois que toutes les autres parties ont signé. Obligatoire si les "
+    . "conventions sont signées par Sign.vet.";
+$string['conventionsignmode'] = 'Signature des conventions';
+$string['conventionsignmode_help'] = "« Papier » : la convention est imprimée, signée à la main, puis la DEVE la marque signée en joignant "
+    . "éventuellement le scan. « Sign.vet » : la DEVE envoie la convention en signature électronique ; "
+    . "chaque partie reçoit une invitation par courriel, l'établissement signe en dernier, et la convention "
+    . "signée est récupérée automatiquement avec son fichier de preuve. Le circuit papier reste possible "
+    . "convention par convention.";
+$string['conventionsignmode_paper'] = 'Papier';
+$string['conventionsignmode_signvet'] = 'Signature électronique (Sign.vet)';
+$string['conventionsignmodemissingsignatory'] = "La signature électronique demande le nom et le courriel de la personne ayant délégation de signature "
+    . "pour l'établissement.";
+$string['privacy:metadata:signvet'] = "Si l'établissement a activé la signature électronique des conventions, la convention et les "
+    . "coordonnées de ses signataires sont transmises au prestataire Sign.vet.";
+$string['privacy:metadata:signvet:document'] = "La convention de stage (PDF), avec les données personnelles qu'elle contient.";
+$string['privacy:metadata:signvet:email'] = "L'adresse de courriel de chaque signataire.";
+$string['privacy:metadata:signvet:fullname'] = 'Le prénom et le nom de chaque signataire.';
+$string['privacy:metadata:signvet:mobile'] = "Le numéro de téléphone du signataire, s'il est connu et au format international.";
+$string['privacy:metadata:stage_signvet_request'] = 'Demandes de signature électronique des conventions envoyées à Sign.vet.';
+$string['privacy:metadata:stage_signvet_request:createdby'] = 'Le membre de la DEVE qui a envoyé la convention en signature.';
+$string['privacy:metadata:stage_signvet_request:entryid'] = 'Le stage dont la convention est signée.';
+$string['privacy:metadata:stage_signvet_request:recipients'] = 'Les signataires sollicités : nom, courriel, téléphone, état et motif de refus éventuel.';
+$string['privacy:metadata:stage_signvet_request:state'] = "L'état de la demande.";
+$string['privacy:metadata:stage_signvet_request:timecreated'] = "La date d'envoi en signature.";
+$string['signvetalreadyactive'] = 'Une demande de signature électronique est déjà en cours pour cette convention.';
+$string['signvetalreadysigned'] = 'Ce signataire a déjà répondu.';
+$string['signvetbadge'] = 'Signature électronique en cours';
+$string['signvetbusy'] = 'Cette demande est en cours de traitement. Réessayez dans un instant.';
+$string['signvetcancel'] = 'Annuler la demande de signature';
+$string['signvetcancelconfirm'] = 'Annuler la demande de signature ? Les signatures déjà apposées sur cette demande sont perdues et les '
+    . 'documents sont supprimés chez Sign.vet. Les signataires ne sont pas prévenus.';
+$string['signvetcancelled'] = 'La demande de signature a été annulée.';
+$string['signveteditblocked'] = "La convention de ce stage est en cours de signature électronique : annulez d'abord la demande de "
+    . "signature pour modifier le stage.";
+$string['signvetenabled'] = 'Activer la signature électronique Sign.vet';
+$string['signvetenabled_desc'] = 'Propose aux activités de faire signer leurs conventions de stage par Sign.vet. Chaque activité '
+    . 'choisit ensuite son mode de signature dans le paramétrage de ses conventions.';
+$string['signvetenvironment'] = 'Environnement';
+$string['signvetenvironment_desc'] = "La préproduction sert aux essais ; les signatures n'y ont pas de valeur.";
+$string['signvetenvironment_preprod'] = 'Préproduction (beta-api.sign.vet)';
+$string['signvetenvironment_prod'] = 'Production (api.sign.vet)';
+$string['signveterrorapi'] = 'Sign.vet a répondu par une erreur ({$a->code}) : {$a->detail}';
+$string['signveterrorarchived'] = 'La demande a été signée, mais le délai de 30 jours est dépassé : Sign.vet a supprimé le document '
+    . 'signé. Seul le fichier de preuve y reste disponible.';
+$string['signveterroremail'] = 'Courriel absent ou invalide : {$a}.';
+$string['signveterrorentrychanged'] = "La convention signée a été récupérée, mais la convention n'était plus « éditée » ou le stage était "
+    . "annulé : elle n'a pas été marquée signée.";
+$string['signveterrorentrygone'] = "Le stage de cette demande n'existe plus.";
+$string['signveterrorname'] = 'Nom absent : {$a}.';
+$string['signveterrornotpdf'] = "Le document signé rendu par Sign.vet n'est pas un PDF.";
+$string['signveterrorproof'] = 'Fichier de preuve non récupéré : {$a}';
+$string['signveterrorsigners'] = 'La convention ne peut pas être envoyée en signature : {$a}';
+$string['signveterrorsourcemissing'] = 'Le PDF à envoyer est introuvable ou a été modifié.';
+$string['signveterrortoobig'] = 'La convention dépasse la taille de 10 Mo acceptée par Sign.vet.';
+$string['signvetestablishmentlast'] = 'Signera en dernier';
+$string['signvetestablishmentwaiting'] = 'En attente des autres signatures';
+$string['signvetfile_envoi'] = 'PDF envoyé';
+$string['signvetfile_preuve'] = 'Fichier de preuve';
+$string['signvetfile_signe'] = 'PDF signé';
+$string['signvetfilemissing'] = "Ce fichier n'est pas disponible.";
+$string['signvethistory'] = 'Demandes de signature';
+$string['signvetlasterror'] = 'Dernier échec : {$a} — une nouvelle tentative est faite automatiquement.';
+$string['signvetnotenabled'] = "La signature électronique des conventions n'est pas activée pour cette activité.";
+$string['signvetnothingtoresume'] = "Aucune convention signée par les autres parties n'est en attente de la signature de l'établissement.";
+$string['signvetnotifybody'] = "La demande de signature électronique de la convention de {\$a->student} s'est arrêtée.\n\nÉtat : "
+    . "{\$a->state}\nMotif : {\$a->reason}\n\nSuivi de la convention : {\$a->url}";
+$string['signvetnotifysubject'] = 'Convention de {$a->student} : signature électronique {$a->state}';
+$string['signvetnotsent'] = "Cette demande n'est pas en cours chez Sign.vet.";
+$string['signvetorderinfo'] = "L'établissement est sollicité en dernier : sa demande de signature part automatiquement quand toutes "
+    . "les autres parties ont signé.";
+$string['signvetpagetitle'] = 'Signature électronique de la convention';
+$string['signvetpaperblocked'] = 'Une demande de signature électronique est en cours pour cette convention : annulez-la avant de '
+    . 'marquer la convention signée à la main.';
+$string['signvetpaperinstead'] = 'Convention signée sur papier : la marquer signée';
+$string['signvetphase'] = 'Étape';
+$string['signvetphase_1'] = '1. Parties';
+$string['signvetphase_2'] = '2. Établissement';
+$string['signvetpurge'] = 'Supprimer le document chez Sign.vet après récupération';
+$string['signvetpurge_desc'] = 'Une fois la convention signée enregistrée dans Moodle, elle est supprimée chez Sign.vet sans '
+    . 'attendre les 30 jours de sa suppression automatique. Le fichier de preuve y reste disponible.';
+$string['signvetreason'] = 'Motif ou erreur';
+$string['signvetrecipientstatus_completed'] = 'A signé';
+$string['signvetrecipientstatus_created'] = 'À solliciter';
+$string['signvetrecipientstatus_in_progress'] = 'Signature en cours';
+$string['signvetrecipientstatus_none'] = 'À solliciter';
+$string['signvetrecipientstatus_refused'] = 'A refusé';
+$string['signvetrecipientstatus_requested'] = "Sollicité, n'a pas encore signé";
+$string['signvetrefresh'] = 'Actualiser';
+$string['signvetrefreshed'] = "L'état de la demande a été relu chez Sign.vet.";
+$string['signvetrelaunch'] = 'Relancer';
+$string['signvetrelaunched'] = 'Le signataire a été relancé.';
+$string['signvetrelaunchedon'] = 'Relancé le {$a}';
+$string['signvetrelaunchtoosoon'] = 'Ce signataire a été relancé il y a moins de 24 heures.';
+$string['signvetrole'] = 'Qualité';
+$string['signvetrole_establishment'] = 'Établissement (par délégation)';
+$string['signvetrole_host'] = "Représentant de l'organisme d'accueil";
+$string['signvetrole_referent'] = 'Enseignant référent';
+$string['signvetrole_student'] = 'Stagiaire';
+$string['signvetrole_tutor'] = 'Maître de stage';
+$string['signvetsend'] = 'Envoyer en signature';
+$string['signvetsendagain'] = 'Recommencer avec tous les signataires';
+$string['signvetsendestablishment'] = "Renvoyer à l'établissement seulement";
+$string['signvetsendfailed'] = "L'envoi en signature a échoué : {\$a}";
+$string['signvetsendpending'] = "Sign.vet n'a pas pu être joint ({\$a}). L'envoi sera repris automatiquement.";
+$string['signvetsent'] = 'La convention a été envoyée en signature : les signataires reçoivent leur invitation par courriel.';
+$string['signvetsettings'] = 'Signature électronique des conventions (Sign.vet)';
+$string['signvetsettings_desc'] = "Option facultative. Les conventions éditées sont envoyées à Sign.vet, signées par chaque partie "
+    . "puis, en dernier, par l'établissement ; la convention signée et son fichier de preuve sont récupérés "
+    . "et conservés dans Moodle. L'identifiant et le jeton sont fournis par Sign.vet.";
+$string['signvetshortcut'] = "Identifiant de l'éditeur (shortcut)";
+$string['signvetshortcut_desc'] = "Identifiant fourni par Sign.vet, placé dans l'adresse de chaque appel.";
+$string['signvetsignaturetype'] = 'Mode de signature';
+$string['signvetsignaturetype_desc'] = 'Mode de signature proposé à chaque signataire.';
+$string['signvetsignaturetype_remote'] = 'À distance, par courriel';
+$string['signvetsignaturetype_remoteaes'] = "À distance, avec vérification d'identité";
+$string['signvetsigners'] = 'Signataires';
+$string['signvetstate_cancelled'] = 'annulée';
+$string['signvetstate_cancelling'] = 'annulation en cours';
+$string['signvetstate_completed'] = 'signée';
+$string['signvetstate_expired'] = 'expirée (30 jours sans signature)';
+$string['signvetstate_failed'] = 'en erreur';
+$string['signvetstate_pending'] = 'envoi en cours';
+$string['signvetstate_refused'] = 'refusée';
+$string['signvetstate_sent'] = 'envoyée aux signataires';
+$string['signvettoken'] = "Jeton d'accès";
+$string['signvettoken_desc'] = "Jeton fourni par Sign.vet. Il n'expire pas : en cas de perte ou de divulgation, en demander un "
+    . "nouveau.";
+$string['signvettransactionname'] = 'Convention de stage - {$a}';
+$string['signvetunknownrecipient'] = 'Signataire inconnu de cette demande.';
+$string['signvetwebhooksecret'] = 'Secret des notifications';
+$string['signvetwebhooksecret_desc'] = "Facultatif. S'il est renseigné, Sign.vet prévient Moodle à chaque signature, à l'adresse {\$a}, en "
+    . "présentant ce secret ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans "
+    . "secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche "
+    . "planifiée.";
+$string['tasksignvetsync'] = 'Suivi des conventions en signature chez Sign.vet';

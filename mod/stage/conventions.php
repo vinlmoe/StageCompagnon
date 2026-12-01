@@ -103,6 +103,8 @@ if ($entrytotal === 0) {
         stage_sort_header(get_string('conventionrequestdate', 'mod_stage'), 'requested', $listurl, $tsort, $tdir),
         get_string('actions', 'mod_stage'),
     ];
+    // Conventions en cours de signature électronique, lues en une requête pour toute la page.
+    $signing = \mod_stage\local\signvet\manager::entries_in_signature(array_keys($entries));
     foreach ($entries as $entry) {
         $student = $students[$entry->userid] ?? null;
         $themename = isset($themes[$entry->themeid]) ? format_string($themes[$entry->themeid]->name) : '-';
@@ -112,6 +114,9 @@ if ($entrytotal === 0) {
             stage_convention_status_label($entry->conventionstatus),
             'badge ' . stage_convention_status_badgeclass($entry->conventionstatus)
         );
+        if (isset($signing[$entry->id])) {
+            $badge .= ' ' . html_writer::span(get_string('signvetbadge', 'mod_stage'), 'badge badge-info bg-info text-white');
+        }
         $requestdate = $entry->conventionrequesttime
             ? userdate($entry->conventionrequesttime, get_string('strftimedatetimeshort'))
             : '-';

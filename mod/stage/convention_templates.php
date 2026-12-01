@@ -85,6 +85,8 @@ $formdata = [
     'establishmentphone' => $establishmentinfo->phone,
     'establishmentemail' => $establishmentinfo->email,
     'establishmentsignatory' => $establishmentinfo->signatory,
+    'establishmentsignatoryemail' => $establishmentinfo->signatoryemail,
+    'conventionsignmode' => (int) ($stage->conventionsignmode ?? STAGE_CONVENTION_SIGNMODE_PAPER),
 ];
 foreach (['logoleft' => 'conventionlogoleft', 'logoright' => 'conventionlogoright'] as $field => $filearea) {
     $draftitemid = file_get_submitted_draft_itemid($field);
@@ -100,6 +102,11 @@ if ($data = $mform->get_data()) {
         $data->conventionvalidator ?? null
     );
     stage_save_establishment_info($stage->id, $data);
+    // Le champ n'est présenté que si la signature électronique est paramétrée sur le site : absent
+    // du formulaire, le mode enregistré est conservé.
+    if (isset($data->conventionsignmode)) {
+        $DB->set_field('stage', 'conventionsignmode', (int) $data->conventionsignmode, ['id' => $stage->id]);
+    }
     foreach (['logoleft' => 'conventionlogoleft', 'logoright' => 'conventionlogoright'] as $field => $filearea) {
         file_save_draft_area_files($data->$field, $context->id, 'mod_stage', $filearea, 0, $logooptions);
     }

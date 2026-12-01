@@ -223,7 +223,24 @@ class provider implements
             'teacherid' => 'privacy:metadata:stage_theme_teacher:teacherid',
         ], 'privacy:metadata:stage_theme_teacher');
 
+        $collection->add_database_table('stage_signvet_request', [
+            'entryid' => 'privacy:metadata:stage_signvet_request:entryid',
+            'recipients' => 'privacy:metadata:stage_signvet_request:recipients',
+            'state' => 'privacy:metadata:stage_signvet_request:state',
+            'createdby' => 'privacy:metadata:stage_signvet_request:createdby',
+            'timecreated' => 'privacy:metadata:stage_signvet_request:timecreated',
+        ], 'privacy:metadata:stage_signvet_request');
+
         $collection->add_subsystem_link('core_files', [], 'privacy:metadata:core_files');
+
+        // Signature électronique des conventions, si l'établissement l'a activée : la convention
+        // et les coordonnées de ses signataires sont transmises au prestataire Sign.vet.
+        $collection->add_external_location_link('signvet', [
+            'document' => 'privacy:metadata:signvet:document',
+            'fullname' => 'privacy:metadata:signvet:fullname',
+            'email' => 'privacy:metadata:signvet:email',
+            'mobile' => 'privacy:metadata:signvet:mobile',
+        ], 'privacy:metadata:signvet');
 
         // Invitation du maître de stage, qui n'a pas de compte : son adresse, le nom de l'étudiant et
         // le lien à jeton partent hors de Moodle, par courriel.
@@ -607,7 +624,9 @@ class provider implements
                     );
                 }
 
-                foreach (['signedconvention', STAGE_REPORT_FILEAREA] as $filearea) {
+                $entryareas = ['signedconvention', STAGE_REPORT_FILEAREA, STAGE_SIGNVET_DOCUMENT_FILEAREA,
+                    STAGE_SIGNVET_PROOF_FILEAREA];
+                foreach ($entryareas as $filearea) {
                     writer::with_context($context)->export_area_files($subcontext, 'mod_stage', $filearea, $entry->id);
                 }
             }

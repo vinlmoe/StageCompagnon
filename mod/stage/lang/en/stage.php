@@ -1442,3 +1442,139 @@ $string['privacy:metadata:stage_placement_offer:tutorname'] = 'The name of the w
 $string['privacy:metadata:stage_placement_offer:tutorfunction'] = 'The role of the workplace tutor.';
 $string['privacy:metadata:stage_placement_offer:tutorphone'] = 'The phone number of the workplace tutor.';
 $string['privacy:metadata:stage_placement_offer:tutoremail'] = 'The email address of the workplace tutor.';
+
+// Signature électronique des conventions par Sign.vet.
+$string['conventionestablishmentsignatoryemail'] = 'Email of the person with signing delegation';
+$string['conventionestablishmentsignatoryemail_help'] = "Address the institution's electronic signature request is sent to. This person signs last, once "
+    . "every other party has signed. Required when agreements are signed through Sign.vet.";
+$string['conventionsignmode'] = 'Agreement signature';
+$string['conventionsignmode_help'] = '"Paper": the agreement is printed and signed by hand, then the registrar marks it as signed, '
+    . 'optionally attaching the scan. "Sign.vet": the registrar sends the agreement for electronic '
+    . 'signature; each party is invited by email, the institution signs last, and the signed agreement is '
+    . 'retrieved automatically with its proof file. The paper process remains available for individual '
+    . 'agreements.';
+$string['conventionsignmode_paper'] = 'Paper';
+$string['conventionsignmode_signvet'] = 'Electronic signature (Sign.vet)';
+$string['conventionsignmodemissingsignatory'] = 'Electronic signature requires the name and email of the person with signing delegation for the '
+    . 'institution.';
+$string['privacy:metadata:signvet'] = "If the institution has enabled electronic signature of agreements, the agreement and its "
+    . "signatories' contact details are sent to the provider Sign.vet.";
+$string['privacy:metadata:signvet:document'] = 'The internship agreement (PDF), with the personal data it contains.';
+$string['privacy:metadata:signvet:email'] = 'The email address of each signatory.';
+$string['privacy:metadata:signvet:fullname'] = 'The first name and last name of each signatory.';
+$string['privacy:metadata:signvet:mobile'] = "The signatory's phone number, when known and in international format.";
+$string['privacy:metadata:stage_signvet_request'] = 'Electronic signature requests for agreements sent to Sign.vet.';
+$string['privacy:metadata:stage_signvet_request:createdby'] = 'The registrar who sent the agreement for signature.';
+$string['privacy:metadata:stage_signvet_request:entryid'] = 'The internship whose agreement is signed.';
+$string['privacy:metadata:stage_signvet_request:recipients'] = 'The signatories: name, email, phone, status and refusal reason if any.';
+$string['privacy:metadata:stage_signvet_request:state'] = 'The status of the request.';
+$string['privacy:metadata:stage_signvet_request:timecreated'] = 'The date the agreement was sent for signature.';
+$string['signvetalreadyactive'] = 'An electronic signature request is already in progress for this agreement.';
+$string['signvetalreadysigned'] = 'This signatory has already answered.';
+$string['signvetbadge'] = 'Electronic signature in progress';
+$string['signvetbusy'] = 'This request is being processed. Try again in a moment.';
+$string['signvetcancel'] = 'Cancel the signature request';
+$string['signvetcancelconfirm'] = 'Cancel the signature request? Signatures already made on this request are lost and the documents are '
+    . 'deleted at Sign.vet. Signatories are not notified.';
+$string['signvetcancelled'] = 'The signature request has been cancelled.';
+$string['signveteditblocked'] = "This internship's agreement is being signed electronically: cancel the signature request before "
+    . "editing the internship.";
+$string['signvetenabled'] = 'Enable Sign.vet electronic signature';
+$string['signvetenabled_desc'] = 'Lets activities have their internship agreements signed through Sign.vet. Each activity then chooses '
+    . 'its signature mode in its agreement settings.';
+$string['signvetenvironment'] = 'Environment';
+$string['signvetenvironment_desc'] = 'Pre-production is for testing; signatures made there have no value.';
+$string['signvetenvironment_preprod'] = 'Pre-production (beta-api.sign.vet)';
+$string['signvetenvironment_prod'] = 'Production (api.sign.vet)';
+$string['signveterrorapi'] = 'Sign.vet answered with an error ({$a->code}): {$a->detail}';
+$string['signveterrorarchived'] = 'The request was signed, but the 30-day period has passed: Sign.vet has deleted the signed document. '
+    . 'Only the proof file remains available there.';
+$string['signveterroremail'] = 'Missing or invalid email: {$a}.';
+$string['signveterrorentrychanged'] = 'The signed agreement was retrieved, but the agreement was no longer "issued" or the internship was '
+    . 'cancelled: it was not marked as signed.';
+$string['signveterrorentrygone'] = 'The internship of this request no longer exists.';
+$string['signveterrorname'] = 'Missing name: {$a}.';
+$string['signveterrornotpdf'] = 'The signed document returned by Sign.vet is not a PDF.';
+$string['signveterrorproof'] = 'Proof file not retrieved: {$a}';
+$string['signveterrorsigners'] = 'The agreement cannot be sent for signature: {$a}';
+$string['signveterrorsourcemissing'] = 'The PDF to send is missing or has been modified.';
+$string['signveterrortoobig'] = 'The agreement exceeds the 10 MB size accepted by Sign.vet.';
+$string['signvetestablishmentlast'] = 'Will sign last';
+$string['signvetestablishmentwaiting'] = 'Waiting for the other signatures';
+$string['signvetfile_envoi'] = 'PDF sent';
+$string['signvetfile_preuve'] = 'Proof file';
+$string['signvetfile_signe'] = 'Signed PDF';
+$string['signvetfilemissing'] = 'This file is not available.';
+$string['signvethistory'] = 'Signature requests';
+$string['signvetlasterror'] = 'Last failure: {$a} — a new attempt is made automatically.';
+$string['signvetnotenabled'] = 'Electronic signature of agreements is not enabled for this activity.';
+$string['signvetnothingtoresume'] = "No agreement signed by the other parties is waiting for the institution's signature.";
+$string['signvetnotifybody'] = "The electronic signature request for the agreement of {\$a->student} has stopped.\n\nStatus: "
+    . "{\$a->state}\nReason: {\$a->reason}\n\nAgreement follow-up: {\$a->url}";
+$string['signvetnotifysubject'] = 'Agreement of {$a->student}: electronic signature {$a->state}';
+$string['signvetnotsent'] = 'This request is not in progress at Sign.vet.';
+$string['signvetorderinfo'] = 'The institution is asked last: its signature request is sent automatically once every other party '
+    . 'has signed.';
+$string['signvetpagetitle'] = 'Electronic signature of the agreement';
+$string['signvetpaperblocked'] = 'An electronic signature request is in progress for this agreement: cancel it before marking the '
+    . 'agreement as signed by hand.';
+$string['signvetpaperinstead'] = 'Agreement signed on paper: mark it as signed';
+$string['signvetphase'] = 'Step';
+$string['signvetphase_1'] = '1. Parties';
+$string['signvetphase_2'] = '2. Institution';
+$string['signvetpurge'] = 'Delete the document at Sign.vet after retrieval';
+$string['signvetpurge_desc'] = 'Once the signed agreement is stored in Moodle, it is deleted at Sign.vet without waiting for its '
+    . 'automatic deletion after 30 days. The proof file remains available there.';
+$string['signvetreason'] = 'Reason or error';
+$string['signvetrecipientstatus_completed'] = 'Has signed';
+$string['signvetrecipientstatus_created'] = 'To be asked';
+$string['signvetrecipientstatus_in_progress'] = 'Signing in progress';
+$string['signvetrecipientstatus_none'] = 'To be asked';
+$string['signvetrecipientstatus_refused'] = 'Has refused';
+$string['signvetrecipientstatus_requested'] = 'Asked, has not signed yet';
+$string['signvetrefresh'] = 'Refresh';
+$string['signvetrefreshed'] = 'The status of the request has been read again from Sign.vet.';
+$string['signvetrelaunch'] = 'Remind';
+$string['signvetrelaunched'] = 'The signatory has been reminded.';
+$string['signvetrelaunchedon'] = 'Reminded on {$a}';
+$string['signvetrelaunchtoosoon'] = 'This signatory was reminded less than 24 hours ago.';
+$string['signvetrole'] = 'Capacity';
+$string['signvetrole_establishment'] = 'Institution (by delegation)';
+$string['signvetrole_host'] = 'Host organisation representative';
+$string['signvetrole_referent'] = 'Referent teacher';
+$string['signvetrole_student'] = 'Intern';
+$string['signvetrole_tutor'] = 'Internship supervisor';
+$string['signvetsend'] = 'Send for signature';
+$string['signvetsendagain'] = 'Start again with all signatories';
+$string['signvetsendestablishment'] = 'Send to the institution only';
+$string['signvetsendfailed'] = 'Sending for signature failed: {$a}';
+$string['signvetsendpending'] = 'Sign.vet could not be reached ({$a}). Sending will be resumed automatically.';
+$string['signvetsent'] = 'The agreement has been sent for signature: signatories receive their invitation by email.';
+$string['signvetsettings'] = 'Electronic signature of agreements (Sign.vet)';
+$string['signvetsettings_desc'] = 'Optional. Issued agreements are sent to Sign.vet, signed by each party and, last, by the '
+    . 'institution; the signed agreement and its proof file are retrieved and stored in Moodle. The '
+    . 'identifier and token are provided by Sign.vet.';
+$string['signvetshortcut'] = 'Publisher identifier (shortcut)';
+$string['signvetshortcut_desc'] = 'Identifier provided by Sign.vet, placed in the address of every call.';
+$string['signvetsignaturetype'] = 'Signature mode';
+$string['signvetsignaturetype_desc'] = 'Signature mode offered to each signatory.';
+$string['signvetsignaturetype_remote'] = 'Remote, by email';
+$string['signvetsignaturetype_remoteaes'] = 'Remote, with identity verification';
+$string['signvetsigners'] = 'Signatories';
+$string['signvetstate_cancelled'] = 'cancelled';
+$string['signvetstate_cancelling'] = 'being cancelled';
+$string['signvetstate_completed'] = 'signed';
+$string['signvetstate_expired'] = 'expired (30 days without signature)';
+$string['signvetstate_failed'] = 'in error';
+$string['signvetstate_pending'] = 'being sent';
+$string['signvetstate_refused'] = 'refused';
+$string['signvetstate_sent'] = 'sent to signatories';
+$string['signvettoken'] = 'Access token';
+$string['signvettoken_desc'] = 'Token provided by Sign.vet. It does not expire: if lost or disclosed, request a new one.';
+$string['signvettransactionname'] = 'Internship agreement - {$a}';
+$string['signvetunknownrecipient'] = 'Signatory unknown for this request.';
+$string['signvetwebhooksecret'] = 'Notification secret';
+$string['signvetwebhooksecret_desc'] = "Optional. When set, Sign.vet notifies Moodle of each signature, at {\$a}, presenting this secret; "
+    . "the site's domain must have been given to Sign.vet support. Without a secret, or if the site cannot "
+    . "be reached from the Internet, request statuses are read by the scheduled task.";
+$string['tasksignvetsync'] = 'Follow-up of agreements being signed at Sign.vet';
