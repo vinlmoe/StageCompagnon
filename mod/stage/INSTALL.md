@@ -441,8 +441,10 @@ généraux), la DEVE choisit *Signature des conventions : Sign.vet* et renseigne
 le nom et le **courriel de la personne ayant délégation de signature** pour
 l'établissement.
 
-**Circuit.** Sur une convention éditée, *Marquer signée* ouvre alors la page
-*Signature électronique de la convention* :
+**Circuit.** Sur une convention éditée, l'action de la DEVE s'appelle alors
+*Suivre les signatures* (et non plus *Marquer signée* : la convention passe à
+« Signée » d'elle-même). Elle ouvre la page *Suivi des signatures de la
+convention* :
 
 1. La page liste les signataires : stagiaire, maître de stage, représentant de
    l'organisme d'accueil (à l'adresse de l'organisme), enseignant référent, puis
@@ -467,11 +469,17 @@ elle est prévenue par courriel et la convention reste *Éditée*. Si c'est
 l'établissement qui n'a pas signé, la convention se renvoie à lui seul, sans
 redemander les signatures déjà obtenues.
 
-Tant qu'une demande est en cours, le stage ne se modifie pas et la convention
-ne se marque pas signée à la main : il faut d'abord annuler la demande. Annuler
-ou supprimer le stage annule la demande chez Sign.vet. Le circuit papier reste
-disponible convention par convention, par le lien *Convention signée sur
-papier* de la même page.
+Tant qu'une demande est en cours, le stage ne se modifie pas : il faut d'abord
+annuler la demande. Annuler ou supprimer le stage annule la demande chez
+Sign.vet.
+
+**Voie de secours.** Pour assurer la continuité du service si la signature
+électronique ne peut pas aboutir (service indisponible, signataire sans
+courriel, convention signée sur papier), la page de suivi propose *Déposer la
+convention signée* tant que la convention est éditée, qu'une demande soit en
+cours ou non. Le PDF déposé, obligatoire, vaut convention signée : la
+convention passe à **Signée**, et la demande de signature électronique en
+cours est annulée.
 
 > L'intégration suit la documentation de l'API Sign.vet v1.2.3 et est couverte
 > par des tests contre un faux service ; elle doit être essayée en

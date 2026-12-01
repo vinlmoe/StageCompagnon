@@ -377,6 +377,39 @@ final class signvet_test extends \advanced_testcase {
     }
 
     /**
+     * Voie de secours : la DEVE dépose une convention signée par un autre moyen pendant qu'une
+     * demande est en cours. La convention est signée et la demande annulée, ici et chez le service.
+     * L'action s'appelle « Suivre les signatures » dans une activité qui signe par Sign.vet.
+     */
+    public function test_deposit_cancels_the_request(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $this->assertSame(get_string('signvetfollow', 'mod_stage'), stage_convention_sign_label($stage));
+        $this->assertSame(get_string('signvetfollow', 'mod_stage'), stage_convention_sign_label((int) $stage->id));
+        $DB->set_field('stage', 'conventionsignmode', STAGE_CONVENTION_SIGNMODE_PAPER, ['id' => $stage->id]);
+        $this->assertSame(get_string('conventionmarksigned', 'mod_stage'), stage_convention_sign_label((int) $stage->id));
+        $DB->set_field('stage', 'conventionsignmode', STAGE_CONVENTION_SIGNMODE_SIGNVET, ['id' => $stage->id]);
+
+        $request = $this->send($stage, $entry, $context);
+        $this->service->sign($request->externalref, 'etudiant@example.com');
+
+        // Ce que fait convention_sign.php à l'envoi du formulaire de dépôt.
+        $applied = stage_run_entry_transition(
+            fn() => stage_convention_mark_signed($entry, 2, [STAGE_CONVENTION_EDITED])
+        );
+        $this->assertTrue($applied);
+        manager::cancel_for_entries([(int) $entry->id]);
+
+        $this->assertEquals(STAGE_CONVENTION_SIGNED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
+        $this->assertSame(manager::STATE_CANCELLING, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->runAdhocTasks(\mod_stage\task\signvet_advance::class);
+        $this->assertSame('CANCELLED', $this->service->transactions[$request->externalref]['status']);
+        $this->assertSame(manager::STATE_CANCELLED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->assertNull(manager::active_request((int) $entry->id));
+    }
+
+    /**
      * La tâche planifiée suit les demandes sans notification du service : elle reprend les envois
      * inachevés et rapatrie les conventions signées. Les fichiers rendus en base64 sont décodés.
      */

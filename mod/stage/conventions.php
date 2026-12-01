@@ -133,7 +133,7 @@ if ($entrytotal === 0) {
                     '/mod/stage/convention_review.php',
                     ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl]
                 ) : null,
-            get_string('conventionmarksigned', 'mod_stage') => $status === STAGE_CONVENTION_EDITED
+            stage_convention_sign_label($stage) => $status === STAGE_CONVENTION_EDITED
                 ? new moodle_url(
                     '/mod/stage/convention_sign.php',
                     ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl]

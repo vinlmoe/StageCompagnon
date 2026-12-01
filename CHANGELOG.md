@@ -32,6 +32,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
   - Tant qu'une demande est en cours, le stage ne se modifie pas et la convention ne se marque
     pas signée à la main. Annuler ou supprimer le stage annule la demande chez Sign.vet.
   - Sign.vet est déclaré comme destinataire externe de données personnelles.
+  - Dans une activité qui signe par Sign.vet, l'action *Marquer signée* s'appelle *Suivre les
+    signatures* : la convention passe à *Signée* d'elle-même. Voie de secours : *Déposer la
+    convention signée* reste proposé sur la page de suivi, même pendant une demande ; le PDF
+    déposé, obligatoire, vaut convention signée et annule la demande en cours. Version
+    `2026120101`, sans changement de schéma.
   - Version `2026120100`. Schéma : table `stage_signvet_request`, champs
     `stage.conventionsignmode` et `stage.establishmentsignatoryemail`.
   - L'intégration suit la documentation de l'API v1.2.3 et n'a pas été essayée contre le service

@@ -1537,10 +1537,6 @@ $string['signvetnotifysubject'] = 'Convention de {$a->student} : signature élec
 $string['signvetnotsent'] = "Cette demande n'est pas en cours chez Sign.vet.";
 $string['signvetorderinfo'] = "L'établissement est sollicité en dernier : sa demande de signature part automatiquement quand toutes "
     . "les autres parties ont signé.";
-$string['signvetpagetitle'] = 'Signature électronique de la convention';
-$string['signvetpaperblocked'] = 'Une demande de signature électronique est en cours pour cette convention : annulez-la avant de '
-    . 'marquer la convention signée à la main.';
-$string['signvetpaperinstead'] = 'Convention signée sur papier : la marquer signée';
 $string['signvetphase'] = 'Étape';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Établissement';
@@ -1602,3 +1598,17 @@ $string['signvetwebhooksecret_desc'] = "Facultatif. S'il est renseigné, Sign.ve
     . "secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche "
     . "planifiée.";
 $string['tasksignvetsync'] = 'Suivi des conventions en signature chez Sign.vet';
+$string['signvetdeposit'] = 'Déposer la convention signée';
+$string['signvetdeposit_help'] = 'Voie de secours si la signature électronique ne peut pas aboutir (service indisponible, signataire '
+    . 'sans courriel, convention signée sur papier) : déposez le PDF de la convention signée par toutes les '
+    . 'parties. La convention est alors considérée comme signée, et ce PDF devient la convention signée du '
+    . 'stage.';
+$string['signvetdepositcancels'] = "Une demande de signature électronique est en cours pour cette convention : le dépôt l'annulera, et "
+    . "les signataires ne pourront plus signer en ligne.";
+$string['signvetdepositfile'] = 'Convention signée (PDF)';
+$string['signvetdepositfile_help'] = "PDF de la convention signée par toutes les parties. Obligatoire : c'est ce fichier qui vaut "
+    . "convention signée.";
+$string['signvetdepositinfo'] = 'En cas de difficulté avec la signature électronique : le PDF déposé vaut convention signée, et '
+    . 'annule la demande en cours.';
+$string['signvetfollow'] = 'Suivre les signatures';
+$string['signvetpagetitle'] = 'Suivi des signatures de la convention';

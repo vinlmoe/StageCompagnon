@@ -1515,10 +1515,6 @@ $string['signvetnotifysubject'] = 'Agreement of {$a->student}: electronic signat
 $string['signvetnotsent'] = 'This request is not in progress at Sign.vet.';
 $string['signvetorderinfo'] = 'The institution is asked last: its signature request is sent automatically once every other party '
     . 'has signed.';
-$string['signvetpagetitle'] = 'Electronic signature of the agreement';
-$string['signvetpaperblocked'] = 'An electronic signature request is in progress for this agreement: cancel it before marking the '
-    . 'agreement as signed by hand.';
-$string['signvetpaperinstead'] = 'Agreement signed on paper: mark it as signed';
 $string['signvetphase'] = 'Step';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Institution';
@@ -1578,3 +1574,15 @@ $string['signvetwebhooksecret_desc'] = "Optional. When set, Sign.vet notifies Mo
     . "the site's domain must have been given to Sign.vet support. Without a secret, or if the site cannot "
     . "be reached from the Internet, request statuses are read by the scheduled task.";
 $string['tasksignvetsync'] = 'Follow-up of agreements being signed at Sign.vet';
+$string['signvetdeposit'] = 'Upload the signed agreement';
+$string['signvetdeposit_help'] = "Fallback when electronic signature cannot complete (service unavailable, signatory without email, "
+    . "agreement signed on paper): upload the PDF of the agreement signed by every party. The agreement is "
+    . "then considered signed, and this PDF becomes the internship's signed agreement.";
+$string['signvetdepositcancels'] = 'An electronic signature request is in progress for this agreement: uploading will cancel it, and '
+    . 'signatories will no longer be able to sign online.';
+$string['signvetdepositfile'] = 'Signed agreement (PDF)';
+$string['signvetdepositfile_help'] = 'PDF of the agreement signed by every party. Required: this file stands as the signed agreement.';
+$string['signvetdepositinfo'] = 'If electronic signature runs into trouble: the uploaded PDF stands as the signed agreement and '
+    . 'cancels the request in progress.';
+$string['signvetfollow'] = 'Follow signatures';
+$string['signvetpagetitle'] = 'Agreement signature follow-up';

@@ -189,7 +189,7 @@ foreach ($pageentries as $entry) {
     $entryparams = ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl];
     $targets = [
         'conventionreview' => [get_string('conventionreview', 'mod_stage'), '/mod/stage/convention_review.php'],
-        'conventionsign' => [get_string('conventionmarksigned', 'mod_stage'), '/mod/stage/convention_sign.php'],
+        'conventionsign' => [stage_convention_sign_label($stage), '/mod/stage/convention_sign.php'],
         'tutorrequestfailed' => [get_string('deveactionopen', 'mod_stage'), '/mod/stage/deve.php'],
         'validate' => [get_string('validate', 'mod_stage'), '/mod/stage/deve.php'],
     ];

@@ -5517,7 +5517,7 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
             $rights->register && $conventionstatus === STAGE_CONVENTION_REQUESTED
                 ? new moodle_url('/mod/stage/convention_review.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
-        get_string('conventionmarksigned', 'mod_stage') =>
+        stage_convention_sign_label((int) $entry->stageid) =>
             $rights->register && $conventionstatus === STAGE_CONVENTION_EDITED
                 ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
@@ -8518,6 +8518,32 @@ function stage_get_convention_logo_file(context $context, $side) {
     $filearea = $side === 'right' ? 'conventionlogoright' : 'conventionlogoleft';
     $files = $fs->get_area_files($context->id, 'mod_stage', $filearea, 0, 'itemid', false);
     return $files ? reset($files) : null;
+}
+
+/**
+ * Libellé de l'action de la DEVE sur une convention éditée : « Marquer signée » pour une activité
+ * qui signe sur papier, « Suivre les signatures » pour une activité qui signe par Sign.vet, où la
+ * convention passe à « signée » d'elle-même et où l'action ouvre le suivi des signataires.
+ *
+ * @param stdClass|int $stage Activité, ou son identifiant.
+ * @return string
+ */
+function stage_convention_sign_label($stage) {
+    global $DB;
+    static $modes = [];
+
+    if (!\mod_stage\local\signvet\manager::is_configured()) {
+        return get_string('conventionmarksigned', 'mod_stage');
+    }
+    $stageid = is_object($stage) ? (int) $stage->id : (int) $stage;
+    if (is_object($stage) && isset($stage->conventionsignmode)) {
+        $modes[$stageid] = (int) $stage->conventionsignmode;
+    } else if (!isset($modes[$stageid]) || PHPUNIT_TEST) {
+        $modes[$stageid] = (int) $DB->get_field('stage', 'conventionsignmode', ['id' => $stageid]);
+    }
+    return $modes[$stageid] === STAGE_CONVENTION_SIGNMODE_SIGNVET
+        ? get_string('signvetfollow', 'mod_stage')
+        : get_string('conventionmarksigned', 'mod_stage');
 }
 
 /**

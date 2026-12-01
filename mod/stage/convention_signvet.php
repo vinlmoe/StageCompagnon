@@ -298,13 +298,21 @@ if ($active) {
             ['type' => single_button::BUTTON_PRIMARY]
         );
     }
-    // Le circuit papier reste disponible, convention par convention.
-    echo html_writer::div(html_writer::link(
-        new moodle_url('/mod/stage/convention_sign.php', [
-            'id' => $cm->id, 'entryid' => $entry->id, 'paper' => 1, 'returnurl' => $returnurlparam,
-        ]),
-        get_string('signvetpaperinstead', 'mod_stage')
-    ), 'mt-3');
+}
+
+// Voie de secours : déposer une convention signée par un autre moyen (papier, autre outil), qui
+// vaut convention signée. Proposée tant que la convention est éditée, demande en cours ou non.
+if ($edited) {
+    echo html_writer::div(
+        html_writer::link(
+            new moodle_url('/mod/stage/convention_sign.php', [
+                'id' => $cm->id, 'entryid' => $entry->id, 'paper' => 1, 'returnurl' => $returnurlparam,
+            ]),
+            get_string('signvetdeposit', 'mod_stage'),
+            ['class' => 'btn btn-secondary']
+        ) . html_writer::div(get_string('signvetdepositinfo', 'mod_stage'), 'small text-muted mt-1'),
+        'mt-4'
+    );
 }
 
 // Historique des demandes et fichiers conservés.

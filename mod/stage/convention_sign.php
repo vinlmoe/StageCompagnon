@@ -63,26 +63,29 @@ if ((int) $entry->status === STAGE_STATUS_ANNULE) {
     redirect($backurl, get_string('conventionentrycancelled', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
 }
 
-// Activité qui signe ses conventions par Sign.vet : « Marquer signée » mène d'abord à la signature
-// électronique, d'où la DEVE peut revenir ici (paper=1) pour une convention signée sur papier. Tant
-// qu'une demande de signature électronique est en cours, la convention ne se marque pas signée à
-// la main : il faut d'abord annuler la demande.
+// Activité qui signe ses conventions par Sign.vet : l'action de la DEVE mène d'abord au suivi des
+// signatures. Elle revient ici (paper=1) pour déposer une convention signée par un autre moyen :
+// c'est la voie de secours si le service fait défaut, ouverte même pendant une demande de
+// signature électronique, que le dépôt annule.
 $paper = optional_param('paper', 0, PARAM_BOOL);
+$signvet = \mod_stage\local\signvet\manager::is_enabled_for($stage);
 $signveturl = new moodle_url('/mod/stage/convention_signvet.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'returnurl' => $returnurlparam,
 ]);
-if (\mod_stage\local\signvet\manager::active_request((int) $entry->id)) {
-    redirect($signveturl, get_string('signvetpaperblocked', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
-}
-if (!$paper && \mod_stage\local\signvet\manager::is_enabled_for($stage)) {
+if (!$paper && $signvet) {
     redirect($signveturl);
 }
+$activerequest = \mod_stage\local\signvet\manager::active_request((int) $entry->id);
+if ($signvet) {
+    $backurl = $signveturl;
+}
+$pagetitle = $signvet ? get_string('signvetdeposit', 'mod_stage') : get_string('conventionmarksigned', 'mod_stage');
 
 $baseurl = new moodle_url('/mod/stage/convention_sign.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'paper' => $paper, 'returnurl' => $returnurlparam,
 ]);
 $PAGE->set_url($baseurl);
-$PAGE->set_title(format_string($stage->name) . ' - ' . get_string('conventionmarksigned', 'mod_stage'));
+$PAGE->set_title(format_string($stage->name) . ' - ' . $pagetitle);
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
 
@@ -91,7 +94,7 @@ $filemanageroptions = [
 ];
 
 $mform = new convention_sign_form($baseurl, [
-    'studentname' => fullname($student), 'maxbytes' => $filemanageroptions['maxbytes'],
+    'studentname' => fullname($student), 'maxbytes' => $filemanageroptions['maxbytes'], 'required' => $signvet,
 ]);
 
 $draftitemid = file_get_submitted_draft_itemid('signedfile');
@@ -106,11 +109,6 @@ if ($mform->is_cancelled()) {
     // le stage non annulé : un autre membre de la DEVE a pu la traiter entre-temps.
     $deveid = $USER->id;
     $applied = stage_run_entry_transition(function () use ($entry, $data, $context, $entryid, $filemanageroptions, $deveid) {
-        // Relu dans la transaction : une convention envoyée en signature électronique entre
-        // l'affichage du formulaire et son envoi ne se marque pas signée à la main.
-        if (\mod_stage\local\signvet\manager::active_request((int) $entry->id)) {
-            return false;
-        }
         if (!stage_convention_mark_signed($entry, $deveid, [STAGE_CONVENTION_EDITED])) {
             return false;
         }
@@ -127,6 +125,9 @@ if ($mform->is_cancelled()) {
     if (!$applied) {
         redirect($backurl, get_string('errorentrychanged', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
     }
+    // La convention est signée : la demande de signature électronique encore en cours n'a plus
+    // d'objet. Elle est annulée ici, et chez Sign.vet par une tâche.
+    \mod_stage\local\signvet\manager::cancel_for_entries([(int) $entry->id]);
     redirect(
         $backurl,
         get_string('conventionmarkedsigned', 'mod_stage'),
@@ -136,10 +137,17 @@ if ($mform->is_cancelled()) {
 }
 
 echo $OUTPUT->header();
-echo $OUTPUT->heading(get_string('conventionmarksigned', 'mod_stage'));
+echo $OUTPUT->heading($pagetitle);
 echo html_writer::link($backurl, get_string('back'));
 
-echo $OUTPUT->box(get_string('conventionsignedfile_help', 'mod_stage'), 'generalbox mb-3');
+if ($signvet) {
+    echo $OUTPUT->box(get_string('signvetdeposit_help', 'mod_stage'), 'generalbox mb-3');
+    if ($activerequest) {
+        echo $OUTPUT->notification(get_string('signvetdepositcancels', 'mod_stage'), 'warning');
+    }
+} else {
+    echo $OUTPUT->box(get_string('conventionsignedfile_help', 'mod_stage'), 'generalbox mb-3');
+}
 
 $mform->display();
 
