@@ -29,8 +29,10 @@
     lui-même, sans attendre une action humaine.
   \item \textbf{Pour les conventions de stage (\code{mod_stage}), l'option est recommandée.}
     Aujourd'hui la convention est imprimée, signée à la main, et la scolarité déclare qu'elle est
-    signée ; le module ne garde aucune preuve. Sign.vet remplace ce circuit papier sans rien
-    retirer à l'existant, et le PDF signé arrive dans la zone de fichiers qui reçoit déjà le scan.
+    signée en joignant, si elle le souhaite, le scan du document. Ce scan est la seule preuve
+    conservée, et il est facultatif : le module n'enregistre ni qui a signé ni quand. Sign.vet
+    remplace ce circuit papier sans rien retirer à l'existant, et le PDF signé arrive dans la zone
+    de fichiers qui reçoit déjà le scan.
   \item \textbf{Pour les thèses (\code{mod_these}), l'option est possible mais seulement pour une
     partie du circuit.} Le module signe par étapes, sur plusieurs mois, et refait le PDF à chaque
     signature ; Sign.vet signe un PDF figé en une seule demande qui expire au bout de 30 jours.
@@ -141,8 +143,8 @@ depuis Internet.
 
 \begin{enumerate}
   \item \textbf{Avant l'envoi}, le module fige le PDF qu'il envoie, le conserve et note son
-    empreinte SHA-256. Aujourd'hui \code{mod_stage} ne garde aucun PDF de la convention : il la
-    refait à chaque téléchargement.
+    empreinte SHA-256. Aujourd'hui \code{mod_stage} ne garde pas le PDF qu'il produit : il le refait à
+    chaque téléchargement, et seul le scan déposé par la scolarité est conservé.
   \item \textbf{À la signature complète}, le module appelle \code{response-file} puis
     \code{proof-file}, enregistre les deux fichiers dans les zones de fichiers de Moodle et inscrit
     leur empreinte SHA-256 à l'historique. Ce n'est qu'une fois les deux fichiers enregistrés qu'il
@@ -188,7 +190,7 @@ Le module n'a pas de signature électronique. La scolarité valide la demande (s
 l'étudiant télécharge le PDF, le fait signer à la main par les cinq parties (stagiaire, maître de
 stage, représentant de l'organisme, enseignant référent, établissement) et le rapporte. La
 scolarité clique \emph{Marquer signée} et peut joindre un scan, facultatif
-(\code{convention_sign.php}). La base ne retient que l'agent qui a cliqué et l'heure.
+(\code{convention_sign.php}). Hors ce scan, la base ne retient que l'agent qui a cliqué et l'heure.
 
 \subsection{Circuit proposé}
 
