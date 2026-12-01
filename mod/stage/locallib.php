@@ -2848,6 +2848,9 @@ function stage_cancel_entry(stdClass $entry, $byuserid, $comment) {
     if (!stage_update_entry_if($entry, $fields, 'status <> :cancelled', ['cancelled' => STAGE_STATUS_ANNULE])) {
         return false;
     }
+    // Un stage annulé ne poursuit pas le circuit de sa convention : la demande de signature
+    // électronique en cours est annulée avec lui.
+    \mod_stage\local\signvet\manager::cancel_for_entries([(int) $entry->id]);
     stage_trigger_entry_event(\mod_stage\event\entry_cancelled::class, $entry->id);
     return true;
 }
@@ -6000,7 +6003,8 @@ function stage_print_student_dashboard_content(
  * défaut ("VetAgro Sup", pas d'autre coordonnée) est utilisée tant que la DEVE n'a rien renseigné.
  *
  * @param stdClass $stage
- * @return stdClass {name, address, representative, representativetitle, phone, email, signatory}
+ * @return stdClass {name, address, representative, representativetitle, phone, email, signatory,
+ *                  signatoryemail}
  */
 function stage_get_establishment_info(stdClass $stage) {
     return (object) [
@@ -6011,6 +6015,7 @@ function stage_get_establishment_info(stdClass $stage) {
         'phone' => $stage->establishmentphone ?? '',
         'email' => $stage->establishmentemail ?? '',
         'signatory' => $stage->establishmentsignatory ?? '',
+        'signatoryemail' => $stage->establishmentsignatoryemail ?? '',
     ];
 }
 
@@ -6021,7 +6026,7 @@ function stage_get_establishment_info(stdClass $stage) {
  * @param int $stageid
  * @param stdClass $data {establishmentname, establishmentaddress, establishmentrepresentative,
  *                        establishmentrepresentativetitle, establishmentphone, establishmentemail,
- *                        establishmentsignatory}
+ *                        establishmentsignatory, establishmentsignatoryemail}
  * @return void
  */
 function stage_save_establishment_info($stageid, stdClass $data) {
@@ -6036,6 +6041,7 @@ function stage_save_establishment_info($stageid, stdClass $data) {
         'establishmentphone' => $data->establishmentphone,
         'establishmentemail' => $data->establishmentemail,
         'establishmentsignatory' => $data->establishmentsignatory,
+        'establishmentsignatoryemail' => trim((string) ($data->establishmentsignatoryemail ?? '')),
         'timemodified' => time(),
     ]);
 }
@@ -6439,7 +6445,9 @@ function stage_execute_student_transfer(
 
         // La convention signée et le rapport de stage sont stockés dans le contexte du module :
         // ils deviendraient inaccessibles depuis la cible s'ils restaient dans celui de la source.
-        foreach (['signedconvention', STAGE_REPORT_FILEAREA] as $filearea) {
+        $entryareas = ['signedconvention', STAGE_REPORT_FILEAREA, STAGE_SIGNVET_DOCUMENT_FILEAREA,
+            STAGE_SIGNVET_PROOF_FILEAREA];
+        foreach ($entryareas as $filearea) {
             $areafiles = $fs->get_area_files($sourcecontext->id, 'mod_stage', $filearea, $entry->id, 'itemid', false);
             foreach ($areafiles as $file) {
                 $fs->create_file_from_storedfile(['contextid' => $targetcontext->id], $file);
@@ -6710,6 +6718,7 @@ function stage_import_establishment_info($sourcestageid, $targetstageid) {
         'establishmentphone' => $info->phone,
         'establishmentemail' => $info->email,
         'establishmentsignatory' => $info->signatory,
+        'establishmentsignatoryemail' => $info->signatoryemail,
     ]);
 }
 
@@ -10357,7 +10366,7 @@ function stage_delete_entries(array $entryids, ?context $context = null) {
             // Les fichiers des saisies sont lus en une requête par paquet plutôt que par zone de
             // fichiers (deux requêtes par saisie, au moins).
             [$areasql, $areaparams] = $DB->get_in_or_equal(
-                ['signedconvention', STAGE_REPORT_FILEAREA],
+                ['signedconvention', STAGE_REPORT_FILEAREA, STAGE_SIGNVET_DOCUMENT_FILEAREA, STAGE_SIGNVET_PROOF_FILEAREA],
                 SQL_PARAMS_NAMED,
                 'area'
             );
@@ -10371,6 +10380,9 @@ function stage_delete_entries(array $entryids, ?context $context = null) {
             }
             $files->close();
         }
+        // Demandes de signature électronique : celles encore en cours sont aussi annulées chez
+        // Sign.vet, par une tâche.
+        \mod_stage\local\signvet\manager::delete_for_entries($chunk);
         foreach (
             ['stage_answer', 'stage_convention_detail', 'stage_entry_period', 'stage_entry_workday',
                 'stage_entry_checklist'] as $table

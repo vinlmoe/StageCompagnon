@@ -66,6 +66,14 @@ class conventions_admin_form extends \moodleform {
         );
         $mform->addHelpButton('conventionvalidator', 'conventionvalidator', 'mod_stage');
         $mform->hideIf('conventionvalidator', 'conventionrequireteachervalidation', 'notchecked');
+        // Signature électronique : proposée seulement si l'administrateur du site l'a paramétrée.
+        if (\mod_stage\local\signvet\manager::is_configured()) {
+            $mform->addElement('select', 'conventionsignmode', get_string('conventionsignmode', 'mod_stage'), [
+                STAGE_CONVENTION_SIGNMODE_PAPER => get_string('conventionsignmode_paper', 'mod_stage'),
+                STAGE_CONVENTION_SIGNMODE_SIGNVET => get_string('conventionsignmode_signvet', 'mod_stage'),
+            ]);
+            $mform->addHelpButton('conventionsignmode', 'conventionsignmode', 'mod_stage');
+        }
 
         // Établissement d'enseignement.
         $mform->addElement('header', 'establishmenthdr', get_string('conventionestablishment', 'mod_stage'));
@@ -92,6 +100,15 @@ class conventions_admin_form extends \moodleform {
             );
         }
         $mform->addHelpButton('establishmentsignatory', 'conventionestablishmentsignatory', 'mod_stage');
+        $mform->addElement(
+            'text',
+            'establishmentsignatoryemail',
+            get_string('conventionestablishmentsignatoryemail', 'mod_stage'),
+            ['size' => '64']
+        );
+        $mform->setType('establishmentsignatoryemail', PARAM_RAW_TRIMMED);
+        $mform->addRule('establishmentsignatoryemail', get_string('maximumchars', '', 255), 'maxlength', 255, 'client');
+        $mform->addHelpButton('establishmentsignatoryemail', 'conventionestablishmentsignatoryemail', 'mod_stage');
 
         // Logos.
         $mform->addElement('header', 'logoshdr', get_string('conventionlogos', 'mod_stage'));
@@ -111,6 +128,9 @@ class conventions_admin_form extends \moodleform {
     }
 
     /**
+     * Le courriel du signataire de l'établissement doit être valide, et il est exigé, avec son nom,
+     * dès que les conventions sont signées par Sign.vet.
+     *
      * Les logos doivent être de vraies images PNG : le type n'est contrôlé à l'envoi que sur
      * l'extension, et une image d'un autre format renommée faisait échouer la génération des
      * conventions.
@@ -123,6 +143,17 @@ class conventions_admin_form extends \moodleform {
         global $USER;
 
         $errors = parent::validation($data, $files);
+        $signatoryemail = trim((string) ($data['establishmentsignatoryemail'] ?? ''));
+        if ($signatoryemail !== '' && !validate_email($signatoryemail)) {
+            $errors['establishmentsignatoryemail'] = get_string('invalidemail');
+        }
+        // La signature électronique sollicite le signataire de l'établissement par courriel.
+        if (
+            (int) ($data['conventionsignmode'] ?? STAGE_CONVENTION_SIGNMODE_PAPER) === STAGE_CONVENTION_SIGNMODE_SIGNVET
+            && ($signatoryemail === '' || trim((string) ($data['establishmentsignatory'] ?? '')) === '')
+        ) {
+            $errors['conventionsignmode'] = get_string('conventionsignmodemissingsignatory', 'mod_stage');
+        }
         $usercontext = \context_user::instance($USER->id);
         $fs = get_file_storage();
         foreach (['logoleft', 'logoright'] as $logo) {

@@ -1,0 +1,499 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace mod_stage;
+
+use mod_stage\local\signvet\client;
+use mod_stage\local\signvet\manager;
+
+defined('MOODLE_INTERNAL') || die();
+
+global $CFG;
+require_once($CFG->dirroot . '/mod/stage/lib.php');
+require_once($CFG->dirroot . '/mod/stage/locallib.php');
+require_once($CFG->libdir . '/pdflib.php');
+require_once($CFG->dirroot . '/mod/stage/tests/fixtures/fake_signvet_client.php');
+
+/**
+ * Signature électronique des conventions par Sign.vet : envoi en deux étapes (l'établissement en
+ * dernier), récupération de la convention signée et de sa preuve, reprise après une panne, refus,
+ * annulation.
+ *
+ * @package    mod_stage
+ * @copyright  2026 Sébastien Lefebvre
+ * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ * @covers     \mod_stage\local\signvet\manager
+ * @covers     \mod_stage\local\signvet\client
+ * @covers     \mod_stage\local\signvet\api_exception
+ */
+final class signvet_test extends \advanced_testcase {
+    /** @var fake_signvet_client Faux service. */
+    private fake_signvet_client $service;
+
+    /**
+     * Retire le faux service après chaque test.
+     *
+     * @return void
+     */
+    protected function tearDown(): void {
+        manager::set_client(null);
+        parent::tearDown();
+    }
+
+    /**
+     * Activité qui signe par Sign.vet, et stage dont la convention est éditée : étudiant, maître
+     * de stage, organisme d'accueil, enseignant référent et signataire de l'établissement ont
+     * chacun leur adresse.
+     *
+     * @param array $detail Champs du détail de la convention à surcharger.
+     * @return array Activité, saisie, contexte.
+     */
+    private function prepare(array $detail = []): array {
+        global $DB;
+
+        $this->resetAfterTest();
+        $this->setAdminUser();
+        set_config('signvetenabled', 1, 'mod_stage');
+        set_config('signvetshortcut', 'essai', 'mod_stage');
+        set_config('signvettoken', 'jeton', 'mod_stage');
+        $this->service = new fake_signvet_client();
+        manager::set_client($this->service);
+
+        $generator = $this->getDataGenerator();
+        $course = $generator->create_course();
+        $stage = $generator->create_module('stage', ['course' => $course]);
+        $context = \context_module::instance($stage->cmid);
+        $DB->update_record('stage', (object) [
+            'id' => $stage->id,
+            'conventionsignmode' => STAGE_CONVENTION_SIGNMODE_SIGNVET,
+            'establishmentsignatory' => 'Dominique Martin',
+            'establishmentsignatoryemail' => 'deve@example.com',
+        ]);
+        $stage = $DB->get_record('stage', ['id' => $stage->id], '*', MUST_EXIST);
+
+        $student = $generator->create_user(['firstname' => 'Camille', 'lastname' => 'Leroy', 'email' => 'etudiant@example.com']);
+        $teacher = $generator->create_user(['email' => 'referent@example.com']);
+        $plugingenerator = $generator->get_plugin_generator('mod_stage');
+        $entry = $plugingenerator->create_entry($stage, $student->id, $plugingenerator->create_theme($stage));
+        $plugingenerator->assign_teacher($stage, $student->id, $teacher->id);
+
+        // Gabarit avec un vrai fichier PDF : la convention envoyée est produite pour de bon.
+        $template = $plugingenerator->create_convention_template($stage);
+        $pdf = new \pdf();
+        $pdf->AddPage();
+        $pdf->Write(10, 'Articles');
+        get_file_storage()->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => 'conventiontemplate',
+            'itemid' => $template->id, 'filepath' => '/', 'filename' => 'articles.pdf',
+        ], $pdf->Output('', 'S'));
+
+        stage_save_convention_detail($entry->id, (object) array_merge([
+            'referentteacherid' => $teacher->id,
+            'yearsituation' => 'normal',
+            'stagetype' => 'obligatoire',
+            'studentphone' => '06 12 34 56 78',
+            'tutorname' => 'Alex Durand',
+            'tutoremail' => 'tuteur@example.com',
+            'tutorphone' => '04 72 00 00 00',
+            'hostrepresentative' => 'Claude Petit',
+            'hostemail' => 'clinique@example.com',
+            'hostphone' => '',
+        ], $detail));
+        $DB->update_record('stage_entry', (object) [
+            'id' => $entry->id, 'conventiontemplateid' => $template->id, 'conventionstatus' => STAGE_CONVENTION_EDITED,
+        ]);
+        $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+        return [$stage, $entry, $context];
+    }
+
+    /**
+     * Envoie la convention en signature et crée la demande chez le service.
+     *
+     * @param \stdClass $stage
+     * @param \stdClass $entry
+     * @param \context $context
+     * @return \stdClass Demande de l'étape 1, relue.
+     */
+    private function send(\stdClass $stage, \stdClass $entry, \context $context): \stdClass {
+        global $DB, $USER;
+
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+        manager::advance((int) $request->id);
+        return $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+    }
+
+    /**
+     * Demande de l'étape 2 d'une saisie.
+     *
+     * @param int $entryid
+     * @return \stdClass|false
+     */
+    private function establishment_request(int $entryid) {
+        global $DB;
+
+        $requests = $DB->get_records(
+            'stage_signvet_request',
+            ['entryid' => $entryid, 'phase' => manager::PHASE_ESTABLISHMENT],
+            'id DESC'
+        );
+        return $requests ? reset($requests) : false;
+    }
+
+    /**
+     * L'établissement signe en dernier : il n'est pas sollicité tant que les autres parties n'ont
+     * pas toutes signé, puis il reçoit, seul, le PDF qu'elles ont signé. La convention n'est
+     * marquée signée qu'après sa signature, avec le PDF final et les preuves des deux étapes.
+     */
+    public function test_establishment_signs_last(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = $this->send($stage, $entry, $context);
+
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertCount(1, $this->service->refs());
+        $first = $this->service->refs()[0];
+        $this->assertEqualsCanonicalizing(
+            ['etudiant@example.com', 'tuteur@example.com', 'clinique@example.com', 'referent@example.com'],
+            $this->service->emails($first)
+        );
+        $this->assertSame('ANYONE_SIGNATURE', $this->service->transactions[$first]['data']['useCase']);
+        $sent = reset($this->service->transactions[$first]['documents']);
+        $this->assertSame('pdf', client::file_extension($sent));
+        $this->assertSame($request->sourcehash, hash('sha256', $sent));
+        $this->assertSame($sent, manager::stored_file($request, 'envoi')->get_content());
+
+        // Trois signatures sur quatre : rien ne part vers l'établissement.
+        foreach (['etudiant@example.com', 'tuteur@example.com', 'clinique@example.com'] as $email) {
+            $this->service->sign($first, $email);
+        }
+        manager::advance((int) $request->id);
+        $this->assertCount(1, $this->service->refs());
+        $this->assertFalse($this->establishment_request((int) $entry->id));
+        $reread = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $recipients = array_column(manager::recipients($reread), 'status', 'email');
+        $this->assertSame('COMPLETED', $recipients['tuteur@example.com']);
+        $this->assertSame('REQUESTED', $recipients['referent@example.com']);
+
+        // Dernière signature des parties : le PDF signé est rapatrié et part à l'établissement seul.
+        $this->service->sign($first, 'referent@example.com');
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_COMPLETED, $request->state);
+        $signedbyparties = manager::stored_file($request, 'signe')->get_content();
+        $this->assertSame($request->signedhash, hash('sha256', $signedbyparties));
+        $this->assertNotNull(manager::stored_file($request, 'preuve'));
+
+        $second = $this->establishment_request((int) $entry->id);
+        $this->assertSame(manager::STATE_SENT, $second->state);
+        $this->assertSame((int) $request->id, (int) $second->parentid);
+        $this->assertCount(2, $this->service->refs());
+        $this->assertSame(['deve@example.com'], $this->service->emails($second->externalref));
+        $this->assertSame($signedbyparties, reset($this->service->transactions[$second->externalref]['documents']));
+        $this->assertEquals(STAGE_CONVENTION_EDITED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
+        $this->assertNull(stage_get_signed_convention_file($context, $entry->id));
+
+        // Signature de l'établissement : la convention est signée.
+        $this->service->sign($second->externalref);
+        manager::advance((int) $second->id);
+        $second = $DB->get_record('stage_signvet_request', ['id' => $second->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_COMPLETED, $second->state);
+        $this->assertSame('', (string) $second->lasterror);
+        $this->assertEquals(STAGE_CONVENTION_SIGNED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
+        $final = stage_get_signed_convention_file($context, $entry->id);
+        $this->assertSame($second->signedhash, hash('sha256', $final->get_content()));
+        $this->assertStringContainsString('deve@example.com', $final->get_content());
+        $this->assertNotNull(manager::stored_file($second, 'preuve'));
+        $this->assertNull(manager::active_request((int) $entry->id));
+    }
+
+    /**
+     * Le maître de stage qui représente aussi l'organisme (même adresse) n'est sollicité qu'une
+     * fois, à ses deux titres : le service refuse deux signataires de même adresse.
+     */
+    public function test_same_address_gives_one_signer(): void {
+        [$stage, $entry, $context] = $this->prepare(['hostemail' => 'Tuteur@Example.com']);
+        $parties = manager::parties($stage, $entry);
+        $this->assertSame([], $parties['errors']);
+        $this->assertCount(3, $parties['signers']);
+        $byemail = array_column($parties['signers'], 'roles', 'email');
+        $this->assertSame(['tutor', 'host'], $byemail['tuteur@example.com']);
+
+        $request = $this->send($stage, $entry, $context);
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertCount(3, $this->service->emails($request->externalref));
+    }
+
+    /**
+     * Une adresse manquante ou invalide empêche l'envoi, sans rien créer : ni demande, ni appel.
+     */
+    public function test_invalid_address_blocks_sending(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare(['hostemail' => 'pas une adresse']);
+        try {
+            manager::start($stage, $entry, $context, (int) $USER->id);
+            $this->fail('Envoi accepté malgré une adresse invalide.');
+        } catch (\moodle_exception $e) {
+            $this->assertSame('signveterrorsigners', $e->errorcode);
+        }
+        $this->assertSame(0, $DB->count_records('stage_signvet_request'));
+        $this->assertSame([], $this->service->calls);
+
+        // Sans signataire pour l'établissement, l'envoi est refusé dès le départ : les autres
+        // parties ne signent pas une convention que personne ne pourra signer en dernier.
+        $DB->set_field('stage', 'establishmentsignatoryemail', '', ['id' => $stage->id]);
+        $DB->set_field('stage_convention_detail', 'hostemail', 'clinique@example.com', ['entryid' => $entry->id]);
+        $stage = $DB->get_record('stage', ['id' => $stage->id], '*', MUST_EXIST);
+        $this->expectException(\moodle_exception::class);
+        manager::start($stage, $entry, $context, (int) $USER->id);
+    }
+
+    /**
+     * Une panne au milieu de la création n'envoie rien en double : la reprise repart de l'appel
+     * qui a échoué, et un appel appliqué dont la réponse s'est perdue est reconnu.
+     */
+    public function test_creation_resumes_after_failure(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+
+        // Panne au deuxième signataire (troisième appel).
+        $this->service->fail_next(503, false, 2);
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_PENDING, $request->state);
+        $this->assertSame(1, (int) $request->attempts);
+        $this->assertNotSame('', (string) $request->lasterror);
+        $this->assertCount(1, $this->service->emails($request->externalref));
+
+        // Reprise : l'ajout du document aboutit chez le service, mais sa réponse se perd.
+        $this->service->fail_next(0, true, 3);
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_PENDING, $request->state);
+        $this->assertSame(2, (int) $request->step);
+
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertCount(4, $this->service->emails($request->externalref));
+        $this->assertCount(1, $this->service->transactions[$request->externalref]['documents']);
+        $this->assertSame('SENT', $this->service->transactions[$request->externalref]['status']);
+    }
+
+    /**
+     * Une requête refusée par le service (jeton invalide) arrête l'envoi tout de suite et prévient
+     * la personne qui l'a lancé ; la convention reste éditée et peut être renvoyée.
+     */
+    public function test_rejected_call_fails_the_request(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $sink = $this->redirectEmails();
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+        $this->service->fail_next(401);
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_FAILED, $request->state);
+        $this->assertCount(1, $sink->get_messages());
+        $this->assertNull(manager::active_request((int) $entry->id));
+        $this->assertSame(manager::STATE_SENT, $this->send($stage, $entry, $context)->state);
+    }
+
+    /**
+     * Refus de l'établissement : les signatures des autres parties ne sont pas perdues, la
+     * convention se renvoie à l'établissement seul.
+     */
+    public function test_establishment_refusal_can_be_resent_alone(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $sink = $this->redirectEmails();
+        $request = $this->send($stage, $entry, $context);
+        $this->service->sign($request->externalref);
+        manager::advance((int) $request->id);
+        $second = $this->establishment_request((int) $entry->id);
+
+        $this->service->refuse($second->externalref, 'deve@example.com', 'Dates à corriger');
+        manager::advance((int) $second->id);
+        $second = $DB->get_record('stage_signvet_request', ['id' => $second->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_REFUSED, $second->state);
+        $this->assertStringContainsString('Dates à corriger', $second->lasterror);
+        $this->assertCount(1, $sink->get_messages());
+        $this->assertEquals(STAGE_CONVENTION_EDITED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
+
+        $this->assertSame((int) $request->id, (int) manager::resumable_parent((int) $entry->id)->id);
+        $third = manager::start($stage, $entry, $context, (int) $USER->id, true);
+        $this->assertSame(manager::PHASE_ESTABLISHMENT, (int) $third->phase);
+        manager::advance((int) $third->id);
+        $this->assertCount(3, $this->service->refs());
+        $this->service->sign($third->externalref);
+        manager::advance((int) $third->id);
+        $this->assertEquals(STAGE_CONVENTION_SIGNED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
+    }
+
+    /**
+     * Annulation par la DEVE : transmise au service, et la convention peut alors être marquée
+     * signée sur papier. L'annulation du stage annule aussi la demande.
+     */
+    public function test_cancellation(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = $this->send($stage, $entry, $context);
+        $this->assertNotNull(manager::active_request((int) $entry->id));
+        $this->assertSame([(int) $entry->id => true], manager::entries_in_signature([(int) $entry->id, 0]));
+
+        $this->assertTrue(manager::cancel((int) $request->id));
+        manager::advance((int) $request->id);
+        $this->assertSame('CANCELLED', $this->service->transactions[$request->externalref]['status']);
+        $this->assertSame(manager::STATE_CANCELLED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->assertNull(manager::active_request((int) $entry->id));
+        $this->assertFalse(manager::cancel((int) $request->id));
+
+        // Nouvelle demande, puis annulation du stage : la demande passe en annulation, qu'une tâche
+        // transmet au service.
+        $request = $this->send($stage, $entry, $context);
+        $this->assertTrue(stage_cancel_entry($entry, 2, 'Stage annulé'));
+        $this->assertSame(manager::STATE_CANCELLING, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->runAdhocTasks(\mod_stage\task\signvet_advance::class);
+        $this->assertSame('CANCELLED', $this->service->transactions[$request->externalref]['status']);
+        $this->assertSame(manager::STATE_CANCELLED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+    }
+
+    /**
+     * La tâche planifiée suit les demandes sans notification du service : elle reprend les envois
+     * inachevés et rapatrie les conventions signées. Les fichiers rendus en base64 sont décodés.
+     */
+    public function test_scheduled_task_follows_requests(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $this->service->base64 = true;
+        set_config('signvetpurge', 1, 'mod_stage');
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+
+        $task = new \mod_stage\task\signvet_sync();
+        ob_start();
+        $task->execute();
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+
+        // Une demande envoyée, lue à l'instant, n'est pas relue avant le délai prévu.
+        $this->service->sign($request->externalref);
+        $task->execute();
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $DB->set_field('stage_signvet_request', 'timechecked', time() - manager::POLL_DELAY - 1, ['id' => $request->id]);
+        $task->execute();
+        ob_end_clean();
+
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_COMPLETED, $request->state);
+        $this->assertSame('pdf', client::file_extension(manager::stored_file($request, 'signe')->get_content()));
+        $this->assertTrue($this->service->transactions[$request->externalref]['responsedeleted']);
+        $this->assertSame(manager::STATE_SENT, $this->establishment_request((int) $entry->id)->state);
+    }
+
+    /**
+     * La suppression d'un stage supprime ses demandes et ses fichiers, et annule chez le service la
+     * demande encore en cours.
+     */
+    public function test_entry_deletion(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = $this->send($stage, $entry, $context);
+        stage_delete_entries([$entry->id], $context);
+
+        $this->assertSame(0, $DB->count_records('stage_signvet_request'));
+        $this->assertSame([], get_file_storage()->get_area_files(
+            $context->id,
+            'mod_stage',
+            STAGE_SIGNVET_DOCUMENT_FILEAREA,
+            $entry->id,
+            'id',
+            false
+        ));
+        $this->runAdhocTasks(\mod_stage\task\signvet_cancel_remote::class);
+        $this->assertSame('CANCELLED', $this->service->transactions[$request->externalref]['status']);
+    }
+
+    /**
+     * Relance d'un signataire : une fois par 24 heures au plus.
+     */
+    public function test_relaunch_is_rate_limited(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = $this->send($stage, $entry, $context);
+        $recipient = manager::recipients($request)[0];
+
+        manager::relaunch($request, $recipient['ref']);
+        $this->assertSame(1, $this->service->transactions[$request->externalref]['recipients'][$recipient['ref']]['relaunches']);
+        $this->expectException(\moodle_exception::class);
+        manager::relaunch($DB->get_record('stage_signvet_request', ['id' => $request->id]), $recipient['ref']);
+    }
+
+    /**
+     * L'option ne s'applique qu'aux activités qui l'ont choisie, sur un site où elle est paramétrée.
+     */
+    public function test_option_is_opt_in(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $this->assertTrue(manager::is_enabled_for($stage));
+        $paper = clone $stage;
+        $paper->conventionsignmode = STAGE_CONVENTION_SIGNMODE_PAPER;
+        $this->assertFalse(manager::is_enabled_for($paper));
+        set_config('signvettoken', '', 'mod_stage');
+        $this->assertFalse(manager::is_enabled_for($stage));
+        $this->expectException(\moodle_exception::class);
+        manager::start($stage, $entry, $context, (int) $USER->id);
+    }
+
+    /**
+     * Mise en forme des données transmises : téléphone au format international, découpage du nom,
+     * corps de l'envoi du document, contenu des fichiers rendus.
+     */
+    public function test_formatting(): void {
+        $this->assertSame('+33612345678', manager::normalise_mobile('06 12.34-56 78'));
+        $this->assertSame('+41791234567', manager::normalise_mobile('0041 79 123 45 67'));
+        $this->assertSame('+3225551234', manager::normalise_mobile('+32 (2) 555 12 34'));
+        $this->assertSame('', manager::normalise_mobile('poste 12'));
+        $this->assertSame('', manager::normalise_mobile(''));
+
+        $this->assertSame(['Alex', 'Durand Petit'], manager::split_name('  Alex  Durand Petit '));
+        $this->assertSame(['-', 'Clinique'], manager::split_name('Clinique'));
+        $this->assertSame(['', ''], manager::split_name('-'));
+
+        [$body, $contenttype] = client::multipart_document('convention "1".pdf', '%PDF-1.4 contenu');
+        $this->assertMatchesRegularExpression('#^multipart/form-data; boundary=(\S+)$#', $contenttype);
+        $boundary = substr($contenttype, strlen('multipart/form-data; boundary='));
+        $this->assertStringContainsString(
+            "name=\"meta-data\"\r\nContent-Type: application/json\r\n\r\n"
+                . '{"filename":"convention 1.pdf","documentType":"DOCUMENT"}',
+            $body
+        );
+        $this->assertStringContainsString("Content-Type: application/pdf\r\n\r\n%PDF-1.4 contenu\r\n--$boundary--", $body);
+
+        $this->assertSame('%PDF-1.4 x', client::binary('%PDF-1.4 x'));
+        $this->assertSame('%PDF-1.4 x', client::binary(base64_encode('%PDF-1.4 x')));
+        $this->assertSame('%PDF-1.4 x', client::binary('"' . base64_encode('%PDF-1.4 x') . '"'));
+        $this->assertSame('texte', client::binary('texte'));
+        $this->assertSame('zip', client::file_extension("PK\x03\x04..."));
+    }
+}

@@ -417,6 +417,67 @@ courriel : c'est voulu, une convention régénérée remplaçant la précédente
 revanche, ni le bouton « Relancer le téléchargement », ni le téléchargement par
 l'étudiant ou son enseignant référent n'envoient quoi que ce soit.
 
+### Signature électronique par Sign.vet (optionnelle)
+
+Les conventions peuvent être signées électroniquement par le service
+[Sign.vet](https://sign.vet), à la place du circuit papier. L'option est
+facultative et se règle à deux niveaux.
+
+**Sur le site** (*Administration du site > Plugins > Modules d'activité >
+Stage*), l'administrateur active l'option et saisit ce que Sign.vet lui a
+fourni :
+
+| Réglage | Rôle |
+|---|---|
+| Activer la signature électronique Sign.vet | Propose l'option aux activités. |
+| Environnement | Préproduction (essais, signatures sans valeur) ou production. |
+| Identifiant de l'éditeur (*shortcut*) et jeton d'accès | Authentifient chaque appel. Le jeton n'expire pas. |
+| Mode de signature | À distance par courriel, ou à distance avec vérification d'identité. |
+| Secret des notifications | Facultatif. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche planifiée, deux fois par heure. |
+| Supprimer le document chez Sign.vet après récupération | Ne laisse pas la convention signée 30 jours chez le prestataire. |
+
+**Dans l'activité** (*Administration > Gabarits de convention*, paramètres
+généraux), la DEVE choisit *Signature des conventions : Sign.vet* et renseigne
+le nom et le **courriel de la personne ayant délégation de signature** pour
+l'établissement.
+
+**Circuit.** Sur une convention éditée, *Marquer signée* ouvre alors la page
+*Signature électronique de la convention* :
+
+1. La page liste les signataires : stagiaire, maître de stage, représentant de
+   l'organisme d'accueil (à l'adresse de l'organisme), enseignant référent, puis
+   l'établissement. Une adresse absente ou invalide empêche l'envoi et est
+   signalée. Deux qualités portées par la même adresse (maître de stage qui
+   représente aussi l'organisme) ne donnent qu'une seule signature.
+2. *Envoyer en signature* fige le PDF de la convention et l'envoie. Chaque
+   signataire reçoit de Sign.vet une invitation par courriel et a 30 jours pour
+   signer.
+3. **L'établissement signe en dernier.** Il n'est sollicité qu'une fois toutes
+   les autres signatures apposées : le module récupère alors le PDF signé et
+   l'envoie au seul signataire de l'établissement, dans une seconde demande.
+4. Après sa signature, le module récupère le PDF final, qui devient la
+   convention signée du stage, et marque la convention **Signée**. Les PDF
+   envoyés et signés, ainsi que le fichier de preuve de chacune des deux
+   demandes, restent téléchargeables depuis cette page, avec leur empreinte
+   SHA-256 en base (`stage_signvet_request`).
+
+La DEVE peut à tout moment actualiser l'état, relancer un signataire (une fois
+par 24 heures au plus) ou annuler la demande. En cas de refus ou d'expiration,
+elle est prévenue par courriel et la convention reste *Éditée*. Si c'est
+l'établissement qui n'a pas signé, la convention se renvoie à lui seul, sans
+redemander les signatures déjà obtenues.
+
+Tant qu'une demande est en cours, le stage ne se modifie pas et la convention
+ne se marque pas signée à la main : il faut d'abord annuler la demande. Annuler
+ou supprimer le stage annule la demande chez Sign.vet. Le circuit papier reste
+disponible convention par convention, par le lien *Convention signée sur
+papier* de la même page.
+
+> L'intégration suit la documentation de l'API Sign.vet v1.2.3 et est couverte
+> par des tests contre un faux service ; elle doit être essayée en
+> préproduction avant toute mise en service. Le statut « Signée (StageVet) » des
+> conventions importées est sans rapport avec cette option.
+
 ### Annulation
 
 Depuis **Enregistrer des stages**, la DEVE peut annuler un stage à tout moment,
@@ -506,7 +567,11 @@ détail de convention (date de naissance, adresse et téléphone de l'étudiant,
 coordonnées du maître de stage), les périodes et jours ouvrés, les réponses aux
 questionnaires et à la check-list des prérequis, les attributions de référent, les
 responsabilités de thématique, et les fichiers joints (convention signée,
-rapport de stage). Les documents d'objectifs, rattachés à une thématique et non
+rapport de stage, PDF et fichiers de preuve de la signature électronique). Si
+la signature électronique est activée, la convention et les coordonnées de ses
+signataires (nom, courriel, téléphone) sont transmises à Sign.vet, déclaré
+comme destinataire externe : un contrat de sous-traitance est à conclure avec
+le prestataire. Les documents d'objectifs, rattachés à une thématique et non
 à une personne, ne contiennent aucune donnée personnelle et ne sont donc pas
 concernés.
 
@@ -623,6 +688,7 @@ vendor/bin/phpunit mod/stage/tests/periods_test.php
 | `helpers_test.php` | Petites fonctions utilitaires pures (libellés, normalisation de nom, rendu d'actions/badges). |
 | `backup_restore_test.php` | Aller-retour sauvegarde/restauration de cours : le paramétrage, les stages et les fichiers suivent, et la copie désigne ses propres thématiques, questions et gabarits. |
 | `theme_objectives_test.php` | Objectifs de stage : ordre et portée de la check-list, justification exigée pour un objectif décoché, purge des réponses devenues sans objet, droits de correction, copie des objectifs à l'import. |
+| `signvet_test.php` | Signature électronique par Sign.vet, contre un faux service : l'établissement n'est sollicité qu'après toutes les autres signatures et reçoit le PDF qu'elles ont signé, récupération de la convention signée et des preuves, même adresse pour deux qualités, adresse invalide, reprise après une panne sans envoi en double, refus et renvoi à l'établissement seul, annulation, suppression du stage, relance limitée à une par 24 heures. |
 | `convention_ready_notification_test.php` | Courriel « convention téléchargeable » : présence dans les e-mails personnalisables, contenu par défaut, prise en compte d'un texte personnalisé. |
 | `theme_edit_test.php` | Page unique de gestion d'une thématique : années proposées pour les durées par année, pré-remplissage des lignes répétées (check-list, questions) sans que les valeurs par défaut écrasent les valeurs enregistrées. |
 | `admin_forms_test.php` | Pages des conventions et des notifications : formulaire des conventions sans les gabarits, PDF exigé à la création d'un gabarit seulement, une section par e-mail. |

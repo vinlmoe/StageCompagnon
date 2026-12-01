@@ -89,6 +89,27 @@ define('STAGE_CONVENTION_VALIDATOR_THEMETEACHER', 'themeteacher');
 define('STAGE_CONVENTION_VALIDATOR_BOTH', 'both');
 
 /**
+ * Mode de signature des conventions d'une activité : convention imprimée, signée à la main, que la
+ * DEVE marque signée (en joignant éventuellement le scan).
+ */
+define('STAGE_CONVENTION_SIGNMODE_PAPER', 0);
+/**
+ * Mode de signature des conventions d'une activité : signature électronique par Sign.vet, proposée
+ * à la DEVE en plus du circuit papier (voir \mod_stage\local\signvet\manager). Sans rapport avec
+ * STAGE_CONVENTION_SIGNVET, qui désigne les conventions signées hors du module et importées.
+ */
+define('STAGE_CONVENTION_SIGNMODE_SIGNVET', 1);
+/**
+ * Zone de fichiers des PDF échangés avec Sign.vet pour une saisie : convention envoyée, convention
+ * signée rendue par chaque étape.
+ */
+define('STAGE_SIGNVET_DOCUMENT_FILEAREA', 'signvetdocument');
+/**
+ * Zone de fichiers des fichiers de preuve rendus par Sign.vet pour une saisie.
+ */
+define('STAGE_SIGNVET_PROOF_FILEAREA', 'signvetproof');
+
+/**
  * Rapport de stage : aucun dépôt de document n'est demandé à l'étudiant sur cette thématique.
  */
 define('STAGE_REPORT_NONE', 0);

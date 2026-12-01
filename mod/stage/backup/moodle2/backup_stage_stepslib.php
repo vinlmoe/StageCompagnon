@@ -51,7 +51,8 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
             'name', 'intro', 'introformat',
             'establishmentname', 'establishmentaddress', 'establishmentrepresentative',
             'establishmentrepresentativetitle', 'establishmentphone', 'establishmentemail',
-            'establishmentsignatory', 'conventionrequireteachervalidation', 'conventionvalidator', 'tutorevaluationenabled',
+            'establishmentsignatory', 'establishmentsignatoryemail', 'conventionsignmode',
+            'conventionrequireteachervalidation', 'conventionvalidator', 'tutorevaluationenabled',
             'currentstudyyear', 'requiredabroaddays', 'abroadbeforeyear', 'abroadrule',
             'timecreated', 'timemodified',
         ]);
@@ -322,6 +323,11 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
         $theme->annotate_files('mod_stage', STAGE_THEME_OBJECTIVE_FILEAREA, 'id');
         if ($userinfo) {
             $entry->annotate_files('mod_stage', 'signedconvention', 'id');
+            // Signature électronique : PDF envoyés et signés, fichiers de preuve. Le suivi des
+            // demandes (stage_signvet_request) n'est pas sauvegardé : il n'a de sens que sur le site
+            // qui les a envoyées.
+            $entry->annotate_files('mod_stage', STAGE_SIGNVET_DOCUMENT_FILEAREA, 'id');
+            $entry->annotate_files('mod_stage', STAGE_SIGNVET_PROOF_FILEAREA, 'id');
             $entry->annotate_files('mod_stage', STAGE_REPORT_FILEAREA, 'id');
         }
 

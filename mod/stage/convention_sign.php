@@ -63,8 +63,23 @@ if ((int) $entry->status === STAGE_STATUS_ANNULE) {
     redirect($backurl, get_string('conventionentrycancelled', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
 }
 
-$baseurl = new moodle_url('/mod/stage/convention_sign.php', [
+// Activité qui signe ses conventions par Sign.vet : « Marquer signée » mène d'abord à la signature
+// électronique, d'où la DEVE peut revenir ici (paper=1) pour une convention signée sur papier. Tant
+// qu'une demande de signature électronique est en cours, la convention ne se marque pas signée à
+// la main : il faut d'abord annuler la demande.
+$paper = optional_param('paper', 0, PARAM_BOOL);
+$signveturl = new moodle_url('/mod/stage/convention_signvet.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'returnurl' => $returnurlparam,
+]);
+if (\mod_stage\local\signvet\manager::active_request((int) $entry->id)) {
+    redirect($signveturl, get_string('signvetpaperblocked', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
+}
+if (!$paper && \mod_stage\local\signvet\manager::is_enabled_for($stage)) {
+    redirect($signveturl);
+}
+
+$baseurl = new moodle_url('/mod/stage/convention_sign.php', [
+    'id' => $cm->id, 'entryid' => $entryid, 'paper' => $paper, 'returnurl' => $returnurlparam,
 ]);
 $PAGE->set_url($baseurl);
 $PAGE->set_title(format_string($stage->name) . ' - ' . get_string('conventionmarksigned', 'mod_stage'));
@@ -91,6 +106,11 @@ if ($mform->is_cancelled()) {
     // le stage non annulé : un autre membre de la DEVE a pu la traiter entre-temps.
     $deveid = $USER->id;
     $applied = stage_run_entry_transition(function () use ($entry, $data, $context, $entryid, $filemanageroptions, $deveid) {
+        // Relu dans la transaction : une convention envoyée en signature électronique entre
+        // l'affichage du formulaire et son envoi ne se marque pas signée à la main.
+        if (\mod_stage\local\signvet\manager::active_request((int) $entry->id)) {
+            return false;
+        }
         if (!stage_convention_mark_signed($entry, $deveid, [STAGE_CONVENTION_EDITED])) {
             return false;
         }

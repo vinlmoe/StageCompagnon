@@ -1,0 +1,1294 @@
+<?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Moodle.  If not, see <https://www.gnu.org/licenses/>.
+
+namespace mod_stage\local\signvet;
+
+defined('MOODLE_INTERNAL') || die();
+
+global $CFG;
+require_once($CFG->dirroot . '/mod/stage/lib.php');
+require_once($CFG->dirroot . '/mod/stage/locallib.php');
+
+/**
+ * Signature électronique des conventions par Sign.vet.
+ *
+ * Une convention éditée est envoyée en deux demandes successives, pour que l'établissement signe
+ * en dernier quel que soit l'ordre dans lequel le service sollicite les signataires d'une même
+ * demande :
+ *  - étape 1 : le stagiaire, le maître de stage, le représentant de l'organisme d'accueil et
+ *    l'enseignant référent signent le PDF produit par le module ;
+ *  - étape 2 : une fois ce PDF signé par tous et rapatrié, il est envoyé au seul signataire de
+ *    l'établissement (la DEVE, par délégation de la direction).
+ * Le PDF rendu par l'étape 2 devient la convention signée de la saisie ; les fichiers de preuve des
+ * deux étapes sont conservés à côté.
+ *
+ * Chaque demande est une ligne de stage_signvet_request. Sa création chez Sign.vet prend plusieurs
+ * appels : l'avancement est enregistré après chacun, et advance() reprend là où le précédent
+ * passage s'est arrêté (page, tâche planifiée ou notification du service). Aucun appel au service
+ * n'est fait dans une transaction de la base.
+ *
+ * @package   mod_stage
+ * @copyright 2026 Sébastien Lefebvre
+ * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
+ */
+class manager {
+    /** @var string Création en cours chez Sign.vet. */
+    public const STATE_PENDING = 'pending';
+    /** @var string Envoyée aux signataires. */
+    public const STATE_SENT = 'sent';
+    /** @var string Signée par tous, fichiers rapatriés. */
+    public const STATE_COMPLETED = 'completed';
+    /** @var string Refusée par un signataire. */
+    public const STATE_REFUSED = 'refused';
+    /** @var string Expirée chez Sign.vet (30 jours sans signature). */
+    public const STATE_EXPIRED = 'expired';
+    /** @var string Annulation demandée, à transmettre à Sign.vet. */
+    public const STATE_CANCELLING = 'cancelling';
+    /** @var string Annulée. */
+    public const STATE_CANCELLED = 'cancelled';
+    /** @var string Abandonnée après une erreur que de nouvelles tentatives ne lèveraient pas. */
+    public const STATE_FAILED = 'failed';
+
+    /** @var int Étape 1 : toutes les parties sauf l'établissement. */
+    public const PHASE_PARTIES = 1;
+    /** @var int Étape 2 : l'établissement, en dernier. */
+    public const PHASE_ESTABLISHMENT = 2;
+
+    /** @var int Nombre de tentatives consécutives avant d'abandonner sur une panne du service. */
+    public const MAX_ATTEMPTS = 12;
+    /** @var int Délai minimal entre deux relances d'un même signataire (recommandation de Sign.vet). */
+    public const RELAUNCH_DELAY = DAYSECS;
+    /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée. */
+    public const POLL_DELAY = 2 * HOURSECS;
+    /** @var int Taille maximale du PDF acceptée par Sign.vet. */
+    public const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+    /** @var string En-tête portant le secret des notifications envoyées par Sign.vet. */
+    public const WEBHOOK_HEADER = 'X-Stage-Signvet-Secret';
+
+    /** @var client|null Client imposé par les tests. */
+    private static ?client $client = null;
+
+    /**
+     * Impose le client utilisé (tests), ou revient au client réel.
+     *
+     * @param client|null $client
+     * @return void
+     */
+    public static function set_client(?client $client): void {
+        self::$client = $client;
+    }
+
+    /**
+     * L'option est-elle activée et paramétrée au niveau du site ?
+     *
+     * @return bool
+     */
+    public static function is_configured(): bool {
+        $config = get_config('mod_stage');
+        return !empty($config->signvetenabled)
+            && trim((string) ($config->signvetshortcut ?? '')) !== ''
+            && trim((string) ($config->signvettoken ?? '')) !== '';
+    }
+
+    /**
+     * L'activité fait-elle signer ses conventions par Sign.vet ?
+     *
+     * @param \stdClass $stage Activité.
+     * @return bool
+     */
+    public static function is_enabled_for(\stdClass $stage): bool {
+        return self::is_configured() && (int) ($stage->conventionsignmode ?? 0) === STAGE_CONVENTION_SIGNMODE_SIGNVET;
+    }
+
+    /**
+     * Modes de signature proposés pour un signataire sans application mobile.
+     *
+     * @return string[] Libellés, indexés par la valeur attendue par l'API.
+     */
+    public static function signature_types(): array {
+        return [
+            'REMOTE' => get_string('signvetsignaturetype_remote', 'mod_stage'),
+            'REMOTE_AES' => get_string('signvetsignaturetype_remoteaes', 'mod_stage'),
+        ];
+    }
+
+    /**
+     * Adresse à laquelle Sign.vet notifie les changements d'une demande.
+     *
+     * @return string
+     */
+    public static function webhook_url(): string {
+        return (new \moodle_url('/mod/stage/signvet_webhook.php'))->out(false);
+    }
+
+    /**
+     * Client de l'API, paramétré par les réglages du site.
+     *
+     * @return client
+     */
+    public static function client(): client {
+        if (self::$client !== null) {
+            return self::$client;
+        }
+        $config = get_config('mod_stage');
+        $baseurl = ($config->signvetenvironment ?? 'preprod') === 'prod' ? client::URL_PROD : client::URL_PREPROD;
+        return new client($baseurl, trim((string) $config->signvetshortcut), trim((string) $config->signvettoken));
+    }
+
+    /**
+     * Signataires de l'étape 1 : stagiaire, maître de stage, représentant de l'organisme d'accueil
+     * et enseignant référent. Sign.vet refuse deux signataires de même adresse dans une demande :
+     * deux qualités portées par la même adresse (maître de stage qui représente aussi l'organisme)
+     * donnent un seul signataire.
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @return array ['signers' => signataires (voir new_signer()), 'errors' => messages]
+     */
+    public static function parties(\stdClass $stage, \stdClass $entry): array {
+        global $DB;
+
+        $detail = stage_get_convention_detail($entry->id) ?: new \stdClass();
+        $candidates = [];
+
+        $student = $DB->get_record('user', ['id' => $entry->userid], '*', MUST_EXIST);
+        $candidates[] = self::new_signer(
+            'student',
+            $student->firstname,
+            $student->lastname,
+            $student->email,
+            (string) ($detail->studentphone ?? '')
+        );
+
+        [$firstname, $lastname] = self::split_name((string) ($detail->tutorname ?? ''));
+        $candidates[] = self::new_signer(
+            'tutor',
+            $firstname,
+            $lastname,
+            (string) ($detail->tutoremail ?? ''),
+            (string) ($detail->tutorphone ?? '')
+        );
+
+        // À défaut de représentant nommé, la demande est adressée à l'organisme lui-même.
+        $hostname = trim((string) ($detail->hostrepresentative ?? '')) ?: (string) $entry->structure;
+        [$firstname, $lastname] = self::split_name($hostname);
+        $candidates[] = self::new_signer(
+            'host',
+            $firstname,
+            $lastname,
+            (string) ($detail->hostemail ?? ''),
+            (string) ($detail->hostphone ?? '')
+        );
+
+        // Même choix que sur la convention : l'enseignant retenu à la demande, à défaut le premier
+        // enseignant référent attribué. Sans enseignant référent, personne ne signe à ce titre.
+        $teacher = !empty($detail->referentteacherid) ? $DB->get_record('user', ['id' => $detail->referentteacherid]) : null;
+        if (!$teacher) {
+            $teachers = stage_get_student_teachers($stage->id, $entry->userid);
+            $teacher = $teachers ? reset($teachers) : null;
+        }
+        if ($teacher) {
+            $candidates[] = self::new_signer('referent', $teacher->firstname, $teacher->lastname, $teacher->email, '');
+        }
+
+        $signers = [];
+        $errors = [];
+        foreach ($candidates as $candidate) {
+            $role = get_string('signvetrole_' . $candidate['roles'][0], 'mod_stage');
+            if ($candidate['email'] === '' || !validate_email($candidate['email'])) {
+                $errors[] = get_string('signveterroremail', 'mod_stage', $role);
+                continue;
+            }
+            if ($candidate['lastname'] === '') {
+                $errors[] = get_string('signveterrorname', 'mod_stage', $role);
+                continue;
+            }
+            $key = \core_text::strtolower($candidate['email']);
+            if (isset($signers[$key])) {
+                $signers[$key]['roles'][] = $candidate['roles'][0];
+                continue;
+            }
+            $signers[$key] = $candidate;
+        }
+        return ['signers' => array_values($signers), 'errors' => $errors];
+    }
+
+    /**
+     * Signataire de l'étape 2 : la personne qui signe pour l'établissement, par délégation.
+     *
+     * @param \stdClass $stage Activité.
+     * @return array ['signers' => un signataire au plus, 'errors' => messages]
+     */
+    public static function establishment(\stdClass $stage): array {
+        $role = get_string('signvetrole_establishment', 'mod_stage');
+        [$firstname, $lastname] = self::split_name((string) ($stage->establishmentsignatory ?? ''));
+        $signer = self::new_signer(
+            'establishment',
+            $firstname,
+            $lastname,
+            (string) ($stage->establishmentsignatoryemail ?? ''),
+            ''
+        );
+        $errors = [];
+        if ($signer['lastname'] === '') {
+            $errors[] = get_string('signveterrorname', 'mod_stage', $role);
+        }
+        if ($signer['email'] === '' || !validate_email($signer['email'])) {
+            $errors[] = get_string('signveterroremail', 'mod_stage', $role);
+        }
+        return ['signers' => $errors ? [] : [$signer], 'errors' => $errors];
+    }
+
+    /**
+     * Demande en cours pour une saisie (en création, envoyée ou en cours d'annulation).
+     *
+     * @param int $entryid
+     * @return \stdClass|null
+     */
+    public static function active_request(int $entryid): ?\stdClass {
+        global $DB;
+
+        [$insql, $params] = $DB->get_in_or_equal(
+            [self::STATE_PENDING, self::STATE_SENT, self::STATE_CANCELLING],
+            SQL_PARAMS_NAMED,
+            'state'
+        );
+        $records = $DB->get_records_select(
+            'stage_signvet_request',
+            "entryid = :entryid AND state $insql",
+            ['entryid' => $entryid] + $params,
+            'id DESC',
+            '*',
+            0,
+            1
+        );
+        return $records ? reset($records) : null;
+    }
+
+    /**
+     * Parmi des saisies, celles dont la convention est en cours de signature électronique.
+     *
+     * @param int[] $entryids
+     * @return true[] Indexé par identifiant de saisie.
+     */
+    public static function entries_in_signature(array $entryids): array {
+        global $DB;
+
+        $found = [];
+        foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+            [$statesql, $stateparams] = $DB->get_in_or_equal(
+                [self::STATE_PENDING, self::STATE_SENT, self::STATE_CANCELLING],
+                SQL_PARAMS_NAMED,
+                'state'
+            );
+            $rows = $DB->get_fieldset_select(
+                'stage_signvet_request',
+                'DISTINCT entryid',
+                "entryid $insql AND state $statesql",
+                $params + $stateparams
+            );
+            $found += array_fill_keys($rows, true);
+        }
+        return $found;
+    }
+
+    /**
+     * Toutes les demandes d'une saisie, de la plus ancienne à la plus récente.
+     *
+     * @param int $entryid
+     * @return \stdClass[]
+     */
+    public static function requests(int $entryid): array {
+        global $DB;
+
+        return $DB->get_records('stage_signvet_request', ['entryid' => $entryid], 'id ASC');
+    }
+
+    /**
+     * Dernière étape 1 signée par tous dont l'étape 2 n'a pas abouti (refus, expiration, annulation,
+     * erreur) : la convention peut être renvoyée à l'établissement seul, sans redemander les
+     * signatures déjà obtenues.
+     *
+     * @param int $entryid
+     * @return \stdClass|null
+     */
+    public static function resumable_parent(int $entryid): ?\stdClass {
+        global $DB;
+
+        $parents = $DB->get_records(
+            'stage_signvet_request',
+            ['entryid' => $entryid, 'phase' => self::PHASE_PARTIES, 'state' => self::STATE_COMPLETED],
+            'id DESC',
+            '*',
+            0,
+            1
+        );
+        if (!$parents || self::active_request($entryid)) {
+            return null;
+        }
+        $parent = reset($parents);
+        // Une demande plus récente que cette étape 1 (nouvel envoi à tous) la rend caduque.
+        if (
+            $DB->record_exists_select(
+                'stage_signvet_request',
+                'entryid = :entryid AND phase = :phase AND id > :id',
+                ['entryid' => $entryid, 'phase' => self::PHASE_PARTIES, 'id' => $parent->id]
+            )
+        ) {
+            return null;
+        }
+        if (
+            $DB->record_exists(
+                'stage_signvet_request',
+                ['parentid' => $parent->id, 'state' => self::STATE_COMPLETED]
+            )
+        ) {
+            return null;
+        }
+        return self::stored_file($parent, 'signe') ? $parent : null;
+    }
+
+    /**
+     * Envoie en signature la convention éditée d'une saisie.
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @param \context $context Contexte du module.
+     * @param int $userid Membre de la DEVE qui envoie la convention.
+     * @param bool $establishmentonly Ne renvoyer qu'à l'établissement le PDF déjà signé par les
+     *        autres parties (voir resumable_parent()).
+     * @return \stdClass Demande créée (sa création chez Sign.vet reste à faire : voir advance()).
+     */
+    public static function start(
+        \stdClass $stage,
+        \stdClass $entry,
+        \context $context,
+        int $userid,
+        bool $establishmentonly = false
+    ): \stdClass {
+        global $DB;
+
+        if (!self::is_enabled_for($stage)) {
+            throw new \moodle_exception('signvetnotenabled', 'mod_stage');
+        }
+        // Un seul envoi à la fois par saisie : deux membres de la DEVE ne créent pas deux demandes.
+        $lock = self::lock('entry' . $entry->id);
+        if (!$lock) {
+            throw new \moodle_exception('signvetbusy', 'mod_stage');
+        }
+        try {
+            $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+            if ((int) $entry->conventionstatus !== STAGE_CONVENTION_EDITED || (int) $entry->status === STAGE_STATUS_ANNULE) {
+                throw new \moodle_exception('errorentrychanged', 'mod_stage');
+            }
+            if (self::active_request((int) $entry->id)) {
+                throw new \moodle_exception('signvetalreadyactive', 'mod_stage');
+            }
+
+            $establishment = self::establishment($stage);
+            if ($establishmentonly) {
+                $parent = self::resumable_parent((int) $entry->id);
+                if (!$parent) {
+                    throw new \moodle_exception('signvetnothingtoresume', 'mod_stage');
+                }
+                if ($establishment['errors']) {
+                    throw new \moodle_exception('signveterrorsigners', 'mod_stage', '', implode(' ', $establishment['errors']));
+                }
+                return self::create_request(
+                    (int) $entry->id,
+                    self::PHASE_ESTABLISHMENT,
+                    (int) $parent->id,
+                    $establishment['signers'],
+                    (string) $parent->signedhash,
+                    $userid
+                );
+            }
+
+            $parties = self::parties($stage, $entry);
+            $errors = array_merge($parties['errors'], $establishment['errors']);
+            if ($errors) {
+                throw new \moodle_exception('signveterrorsigners', 'mod_stage', '', implode(' ', $errors));
+            }
+
+            // Le PDF envoyé est figé ici : c'est lui, et non une convention régénérée plus tard,
+            // que les parties signent. Il porte le cadre des signatures, qui nomme chaque partie
+            // et sa qualité.
+            $result = stage_build_convention_pdf($stage, $entry, $context, true);
+            if ($result['error']) {
+                throw new \moodle_exception($result['error'], 'mod_stage');
+            }
+            $content = $result['pdf']->Output('', 'S');
+            if (strlen($content) > self::MAX_DOCUMENT_BYTES) {
+                throw new \moodle_exception('signveterrortoobig', 'mod_stage');
+            }
+
+            $transaction = $DB->start_delegated_transaction();
+            $request = self::create_request(
+                (int) $entry->id,
+                self::PHASE_PARTIES,
+                0,
+                $parties['signers'],
+                hash('sha256', $content),
+                $userid
+            );
+            self::store_file($context, $request, 'envoi', 'pdf', $content);
+            $transaction->allow_commit();
+            return $request;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Fait avancer une demande : poursuit sa création chez Sign.vet, lit son état, rapatrie les
+     * fichiers signés, ou transmet son annulation. Sans effet si la demande est terminée ou si un
+     * autre passage la traite déjà. Les pannes du service sont notées sur la demande, qui sera
+     * reprise au passage suivant ; elles ne lèvent pas d'exception.
+     *
+     * @param int $requestid
+     * @return void
+     */
+    public static function advance(int $requestid): void {
+        global $DB;
+
+        $lock = self::lock('request' . $requestid);
+        if (!$lock) {
+            return;
+        }
+        try {
+            $request = $DB->get_record('stage_signvet_request', ['id' => $requestid]);
+            if (!$request) {
+                return;
+            }
+            try {
+                if ($request->state === self::STATE_PENDING) {
+                    self::create_remote($request);
+                }
+                if ($request->state === self::STATE_SENT) {
+                    self::poll($request);
+                } else if ($request->state === self::STATE_CANCELLING) {
+                    self::cancel_remote($request);
+                }
+            } catch (api_exception $e) {
+                self::record_failure($request, $e);
+            }
+        } finally {
+            $lock->release();
+        }
+
+        // L'étape 1 vient d'aboutir : l'étape 2 qu'elle a créée part aussitôt.
+        $child = $DB->get_record(
+            'stage_signvet_request',
+            ['parentid' => $requestid, 'state' => self::STATE_PENDING, 'step' => 0, 'attempts' => 0]
+        );
+        if ($child) {
+            self::advance((int) $child->id);
+        }
+    }
+
+    /**
+     * Relance un signataire qui n'a pas encore signé, une fois par 24 heures au plus.
+     *
+     * @param \stdClass $request Demande envoyée.
+     * @param string $recipientref Référence du signataire.
+     * @return void
+     */
+    public static function relaunch(\stdClass $request, string $recipientref): void {
+        global $DB;
+
+        $lock = self::lock('request' . $request->id);
+        if (!$lock) {
+            throw new \moodle_exception('signvetbusy', 'mod_stage');
+        }
+        try {
+            $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+            if ($request->state !== self::STATE_SENT) {
+                throw new \moodle_exception('signvetnotsent', 'mod_stage');
+            }
+            $recipients = self::recipients($request);
+            foreach ($recipients as $index => $recipient) {
+                if ($recipient['ref'] !== $recipientref) {
+                    continue;
+                }
+                if (in_array($recipient['status'], ['COMPLETED', 'REFUSED'], true)) {
+                    throw new \moodle_exception('signvetalreadysigned', 'mod_stage');
+                }
+                if (time() - (int) $recipient['relaunched'] < self::RELAUNCH_DELAY) {
+                    throw new \moodle_exception('signvetrelaunchtoosoon', 'mod_stage');
+                }
+                self::client()->relaunch_recipient($request->externalref, $recipientref);
+                $recipients[$index]['relaunched'] = time();
+                $request->recipients = json_encode($recipients);
+                $request->timemodified = time();
+                $DB->update_record('stage_signvet_request', $request);
+                return;
+            }
+            throw new \moodle_exception('signvetunknownrecipient', 'mod_stage');
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Demande l'annulation d'une demande en cours. L'annulation est enregistrée tout de suite ; elle
+     * est transmise à Sign.vet par advance().
+     *
+     * @param int $requestid
+     * @return bool False si la demande n'était plus en cours.
+     */
+    public static function cancel(int $requestid): bool {
+        global $DB;
+
+        // Sous le verrou de la demande : un passage en cours (lecture de l'état, rapatriement) ne
+        // réécrit pas par-dessus l'annulation.
+        $lock = self::lock('request' . $requestid);
+        if (!$lock) {
+            return false;
+        }
+        try {
+            [$insql, $params] = $DB->get_in_or_equal([self::STATE_PENDING, self::STATE_SENT], SQL_PARAMS_NAMED, 'state');
+            $DB->set_field_select(
+                'stage_signvet_request',
+                'state',
+                self::STATE_CANCELLING,
+                "id = :id AND state $insql",
+                ['id' => $requestid] + $params
+            );
+            return $DB->record_exists('stage_signvet_request', ['id' => $requestid, 'state' => self::STATE_CANCELLING]);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * Annule les demandes en cours de saisies qui ne poursuivent plus le circuit de leur convention
+     * (stage annulé). N'écrit que dans la base : l'annulation chez Sign.vet est faite par une tâche.
+     *
+     * @param int[] $entryids
+     * @return void
+     */
+    public static function cancel_for_entries(array $entryids): void {
+        global $DB;
+
+        if (!$entryids) {
+            return;
+        }
+        foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+            [$statesql, $stateparams] = $DB->get_in_or_equal(
+                [self::STATE_PENDING, self::STATE_SENT],
+                SQL_PARAMS_NAMED,
+                'state'
+            );
+            $requests = $DB->get_records_select(
+                'stage_signvet_request',
+                "entryid $insql AND state $statesql",
+                $params + $stateparams,
+                '',
+                'id'
+            );
+            foreach ($requests as $request) {
+                if (self::cancel((int) $request->id)) {
+                    \mod_stage\task\signvet_advance::queue((int) $request->id);
+                }
+            }
+        }
+    }
+
+    /**
+     * Supprime les demandes de saisies supprimées. Celles qui étaient encore en cours chez Sign.vet
+     * y sont annulées par une tâche, pour que personne ne soit invité à signer la convention d'un
+     * stage qui n'existe plus.
+     *
+     * @param int[] $entryids
+     * @return void
+     */
+    public static function delete_for_entries(array $entryids): void {
+        global $DB;
+
+        if (!$entryids) {
+            return;
+        }
+        foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+            $requests = $DB->get_records_select('stage_signvet_request', "entryid $insql", $params, '', 'id, externalref, state');
+            foreach ($requests as $request) {
+                if (in_array($request->state, [self::STATE_SENT, self::STATE_CANCELLING], true)) {
+                    \mod_stage\task\signvet_cancel_remote::queue($request->externalref);
+                }
+            }
+            $DB->delete_records_select('stage_signvet_request', "entryid $insql", $params);
+        }
+    }
+
+    /**
+     * Passage de la tâche planifiée : reprend les créations et les annulations inachevées, et
+     * interroge les demandes envoyées qui n'ont pas été lues récemment.
+     *
+     * @return int Nombre de demandes traitées.
+     */
+    public static function sync(): int {
+        global $DB;
+
+        if (!self::is_configured()) {
+            return 0;
+        }
+        $ids = $DB->get_fieldset_select(
+            'stage_signvet_request',
+            'id',
+            'state IN (:pending, :cancelling) OR (state = :sent AND timechecked < :before)',
+            [
+                'pending' => self::STATE_PENDING,
+                'cancelling' => self::STATE_CANCELLING,
+                'sent' => self::STATE_SENT,
+                'before' => time() - self::POLL_DELAY,
+            ]
+        );
+        foreach ($ids as $id) {
+            self::advance((int) $id);
+        }
+        return count($ids);
+    }
+
+    /**
+     * Signataires d'une demande, tels qu'enregistrés avec elle.
+     *
+     * @param \stdClass $request
+     * @return array[] Voir new_signer().
+     */
+    public static function recipients(\stdClass $request): array {
+        $recipients = json_decode((string) $request->recipients, true);
+        return is_array($recipients) ? $recipients : [];
+    }
+
+    /**
+     * Fichier conservé pour une demande : PDF envoyé (« envoi »), PDF signé (« signe ») ou fichier
+     * de preuve (« preuve »).
+     *
+     * @param \stdClass $request
+     * @param string $kind envoi, signe ou preuve.
+     * @return \stored_file|null
+     */
+    public static function stored_file(\stdClass $request, string $kind): ?\stored_file {
+        global $DB;
+
+        $stageid = $DB->get_field('stage_entry', 'stageid', ['id' => $request->entryid]);
+        $cm = $stageid ? get_coursemodule_from_instance('stage', $stageid) : null;
+        if (!$cm) {
+            return null;
+        }
+        $context = \context_module::instance($cm->id);
+        $area = $kind === 'preuve' ? STAGE_SIGNVET_PROOF_FILEAREA : STAGE_SIGNVET_DOCUMENT_FILEAREA;
+        $prefix = self::file_prefix($request, $kind);
+        $files = get_file_storage()->get_area_files($context->id, 'mod_stage', $area, $request->entryid, 'id', false);
+        foreach ($files as $file) {
+            if (strpos($file->get_filename(), $prefix) === 0) {
+                return $file;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Découpe un nom complet en prénom et nom, sur la première espace (convention du module pour
+     * le maître de stage). Un nom d'un seul mot est pris comme nom de famille.
+     *
+     * @param string $fullname
+     * @return string[] Prénom, nom.
+     */
+    public static function split_name(string $fullname): array {
+        $fullname = trim(preg_replace('/\s+/u', ' ', $fullname));
+        if ($fullname === '' || $fullname === '-') {
+            return ['', ''];
+        }
+        $parts = explode(' ', $fullname, 2);
+        return count($parts) === 2 ? [$parts[0], $parts[1]] : ['-', $parts[0]];
+    }
+
+    /**
+     * Met un numéro de téléphone au format international attendu par Sign.vet (+33612345678).
+     * Les numéros français à dix chiffres sont convertis ; un numéro qui n'est ni international
+     * ni français est écarté plutôt que transmis sous une forme que le service refuserait.
+     *
+     * @param string $phone Numéro saisi librement.
+     * @return string Numéro normalisé, ou chaîne vide.
+     */
+    public static function normalise_mobile(string $phone): string {
+        $phone = preg_replace('/[\s.\-()\/]/u', '', trim($phone));
+        if (strncmp($phone, '00', 2) === 0) {
+            $phone = '+' . substr($phone, 2);
+        }
+        if (preg_match('/^0[1-9]\d{8}$/', $phone)) {
+            $phone = '+33' . substr($phone, 1);
+        }
+        return preg_match('/^\+[1-9]\d{7,14}$/', $phone) ? $phone : '';
+    }
+
+    /**
+     * Signataire d'une demande, tel qu'il est enregistré avec elle.
+     *
+     * @param string $role student, tutor, host, referent ou establishment.
+     * @param string $firstname
+     * @param string $lastname
+     * @param string $email
+     * @param string $phone Téléphone saisi librement.
+     * @return array
+     */
+    protected static function new_signer(string $role, string $firstname, string $lastname, string $email, string $phone): array {
+        return [
+            'ref' => \core\uuid::generate(),
+            'roles' => [$role],
+            'firstname' => \core_text::substr(trim($firstname), 0, 255),
+            'lastname' => \core_text::substr(trim($lastname), 0, 255),
+            'email' => trim($email),
+            'mobile' => self::normalise_mobile($phone),
+            'added' => false,
+            'status' => '',
+            'statustime' => 0,
+            'refusal' => '',
+            'relaunched' => 0,
+        ];
+    }
+
+    /**
+     * Enregistre une nouvelle demande, à créer chez Sign.vet.
+     *
+     * @param int $entryid
+     * @param int $phase
+     * @param int $parentid Étape 1 dont le PDF signé est envoyé (étape 2), 0 sinon.
+     * @param array[] $signers
+     * @param string $sourcehash Empreinte SHA-256 du PDF envoyé.
+     * @param int $userid
+     * @return \stdClass
+     */
+    protected static function create_request(
+        int $entryid,
+        int $phase,
+        int $parentid,
+        array $signers,
+        string $sourcehash,
+        int $userid
+    ): \stdClass {
+        global $DB;
+
+        $now = time();
+        $request = (object) [
+            'entryid' => $entryid,
+            'parentid' => $parentid,
+            'phase' => $phase,
+            'externalref' => \core\uuid::generate(),
+            'documentref' => \core\uuid::generate(),
+            'state' => self::STATE_PENDING,
+            'step' => 0,
+            'attempts' => 0,
+            'remotestatus' => '',
+            'recipients' => json_encode($signers),
+            'sourcehash' => $sourcehash,
+            'signedhash' => '',
+            'proofhash' => '',
+            'lasterror' => '',
+            'createdby' => $userid,
+            'timecreated' => $now,
+            'timesent' => 0,
+            'timecompleted' => 0,
+            'timechecked' => 0,
+            'timemodified' => $now,
+        ];
+        $request->id = $DB->insert_record('stage_signvet_request', $request);
+        return $request;
+    }
+
+    /**
+     * Crée la demande chez Sign.vet : la demande, ses signataires, son document, puis son envoi.
+     * L'avancement est enregistré après chaque appel réussi. Un appel rejoué après une coupure est
+     * reconnu au code « référence déjà utilisée » que le service lui oppose.
+     *
+     * @param \stdClass $request Demande, modifiée et enregistrée au fil des appels.
+     * @return void
+     */
+    protected static function create_remote(\stdClass $request): void {
+        global $DB;
+
+        $entry = $DB->get_record('stage_entry', ['id' => $request->entryid]);
+        $stage = $entry ? $DB->get_record('stage', ['id' => $entry->stageid]) : null;
+        if (!$entry || !$stage) {
+            self::finish($request, self::STATE_FAILED, get_string('signveterrorentrygone', 'mod_stage'));
+            return;
+        }
+        $config = get_config('mod_stage');
+        $client = self::client();
+        $notification = self::notification();
+
+        if ((int) $request->step === 0) {
+            $student = $DB->get_record('user', ['id' => $entry->userid]);
+            $template = $DB->get_record('stage_convention_template', ['id' => $entry->conventiontemplateid]);
+            $data = [
+                'name' => \core_text::substr(
+                    get_string('signvettransactionname', 'mod_stage', $student ? fullname($student) : $entry->id),
+                    0,
+                    255
+                ),
+                'requesterExternalReference' => 'stage-' . $stage->id,
+                'requesterName' => \core_text::substr(stage_get_establishment_info($stage)->name, 0, 255),
+                'transactionType' => 'SIGNATURE',
+                'useCase' => 'ANYONE_SIGNATURE',
+                'responseFilename' => 'convention_signee_' . $entry->id . '.pdf',
+                'lang' => $template && $template->lang === 'en' ? 'EN' : 'FR',
+            ];
+            if ($notification) {
+                $data['notification'] = $notification;
+            }
+            try {
+                $client->create_transaction($request->externalref, $data);
+            } catch (api_exception $e) {
+                if (!$e->has_service_code('07-01-903')) {
+                    throw $e;
+                }
+            }
+            self::save_progress($request, 1);
+        }
+
+        if ((int) $request->step === 1) {
+            $signaturetype = array_key_exists($config->signvetsignaturetype ?? '', self::signature_types())
+                ? $config->signvetsignaturetype : 'REMOTE';
+            $recipients = self::recipients($request);
+            foreach ($recipients as $index => $recipient) {
+                if (!empty($recipient['added'])) {
+                    continue;
+                }
+                $data = [
+                    'firstName' => $recipient['firstname'],
+                    'lastName' => $recipient['lastname'],
+                    'email' => $recipient['email'],
+                    'recipientType' => 'SIGNATORY',
+                    'signatureType' => $signaturetype,
+                ];
+                if ($recipient['mobile'] !== '') {
+                    $data['mobile'] = $recipient['mobile'];
+                }
+                if ($notification) {
+                    $data['notification'] = $notification;
+                }
+                try {
+                    $client->add_recipient($request->externalref, $recipient['ref'], $data);
+                } catch (api_exception $e) {
+                    if (!$e->has_service_code('08-01-903')) {
+                        throw $e;
+                    }
+                }
+                $recipients[$index]['added'] = true;
+                $request->recipients = json_encode($recipients);
+                self::save_progress($request, 1);
+            }
+            self::save_progress($request, 2);
+        }
+
+        if ((int) $request->step === 2) {
+            // Étape 1 : le PDF produit par le module. Étape 2 : le PDF signé rendu par l'étape 1.
+            $source = (int) $request->phase === self::PHASE_ESTABLISHMENT
+                ? self::stored_file($DB->get_record('stage_signvet_request', ['id' => $request->parentid]) ?: $request, 'signe')
+                : self::stored_file($request, 'envoi');
+            if (!$source || hash('sha256', $source->get_content()) !== $request->sourcehash) {
+                self::finish($request, self::STATE_FAILED, get_string('signveterrorsourcemissing', 'mod_stage'));
+                return;
+            }
+            try {
+                $client->add_document(
+                    $request->externalref,
+                    $request->documentref,
+                    'convention_' . $entry->id . '.pdf',
+                    $source->get_content()
+                );
+            } catch (api_exception $e) {
+                if (!$e->has_service_code('10-01-903')) {
+                    throw $e;
+                }
+            }
+            self::save_progress($request, 3);
+        }
+
+        if ((int) $request->step === 3) {
+            try {
+                $client->start_transaction($request->externalref);
+            } catch (api_exception $e) {
+                // « La demande doit être au statut Créée » : un envoi précédent a abouti sans que
+                // sa réponse nous parvienne. L'état lu chez Sign.vet tranche.
+                if (!$e->has_service_code('07-05-001')) {
+                    throw $e;
+                }
+                $status = (string) ($client->get_transaction($request->externalref)->status ?? '');
+                if ($status === 'CREATED' || $status === '') {
+                    throw $e;
+                }
+            }
+            $request->state = self::STATE_SENT;
+            $request->timesent = time();
+            // La première lecture de l'état suit immédiatement : elle donne le statut des signataires.
+            $request->timechecked = 0;
+            self::save_progress($request, 4);
+        }
+    }
+
+    /**
+     * Lit l'état de la demande chez Sign.vet et en tire les conséquences.
+     *
+     * @param \stdClass $request Demande envoyée.
+     * @return void
+     */
+    protected static function poll(\stdClass $request): void {
+        global $DB;
+
+        $remote = self::client()->get_transaction($request->externalref);
+        $status = (string) ($remote->status ?? '');
+
+        $recipients = self::recipients($request);
+        $refusals = [];
+        foreach ((array) ($remote->recipients ?? []) as $remoterecipient) {
+            foreach ($recipients as $index => $recipient) {
+                if ($recipient['ref'] !== ($remoterecipient->recipientExternalReference ?? null)) {
+                    continue;
+                }
+                $recipients[$index]['status'] = (string) ($remoterecipient->status ?? '');
+                $recipients[$index]['statustime'] = !empty($remoterecipient->date) ? (int) strtotime($remoterecipient->date) : 0;
+                $recipients[$index]['refusal'] = \core_text::substr((string) ($remoterecipient->refusalMessage ?? ''), 0, 1000);
+                if ($recipients[$index]['status'] === 'REFUSED') {
+                    $refusals[] = trim($recipient['firstname'] . ' ' . $recipient['lastname'])
+                        . ($recipients[$index]['refusal'] !== '' ? ' : ' . $recipients[$index]['refusal'] : '');
+                }
+            }
+        }
+        $request->recipients = json_encode($recipients);
+        $request->remotestatus = \core_text::substr($status, 0, 30);
+        $request->timechecked = time();
+        $request->attempts = 0;
+        $request->lasterror = '';
+        $request->timemodified = time();
+        $DB->update_record('stage_signvet_request', $request);
+
+        switch ($status) {
+            case 'COMPLETED':
+                self::retrieve($request);
+                break;
+            case 'REFUSED':
+                self::finish($request, self::STATE_REFUSED, implode(' ; ', $refusals), true);
+                break;
+            case 'EXPIRED':
+                self::finish($request, self::STATE_EXPIRED, '', true);
+                break;
+            case 'CANCELLED':
+                self::finish($request, self::STATE_CANCELLED, '');
+                break;
+            case 'ARCHIVED':
+                // Signée, mais le délai de 30 jours est passé : Sign.vet a supprimé le document.
+                self::finish($request, self::STATE_FAILED, get_string('signveterrorarchived', 'mod_stage'), true);
+                break;
+        }
+    }
+
+    /**
+     * Rapatrie le PDF signé et le fichier de preuve d'une demande signée par tous, les enregistre,
+     * puis, selon l'étape, crée l'étape 2 ou marque la convention signée.
+     *
+     * @param \stdClass $request Demande signée chez Sign.vet.
+     * @return void
+     */
+    protected static function retrieve(\stdClass $request): void {
+        global $DB;
+
+        $client = self::client();
+        $entry = $DB->get_record('stage_entry', ['id' => $request->entryid]);
+        $cm = $entry ? get_coursemodule_from_instance('stage', $entry->stageid) : null;
+        if (!$entry || !$cm) {
+            self::finish($request, self::STATE_FAILED, get_string('signveterrorentrygone', 'mod_stage'));
+            return;
+        }
+        $context = \context_module::instance($cm->id);
+
+        $signed = $client->get_response_file($request->externalref);
+        if (client::file_extension($signed) !== 'pdf') {
+            // Ni un PDF ni un PDF encodé : rien n'est enregistré, la demande reste à relire.
+            throw new api_exception(0, get_string('signveterrornotpdf', 'mod_stage'));
+        }
+        $proof = null;
+        $prooferror = '';
+        try {
+            $proof = $client->get_proof_file($request->externalref);
+        } catch (api_exception $e) {
+            if ($e->is_transient()) {
+                throw $e;
+            }
+            // Preuve refusée par le service : la convention signée n'est pas retenue pour autant.
+            $prooferror = get_string('signveterrorproof', 'mod_stage', $e->summary());
+        }
+
+        $stage = $DB->get_record('stage', ['id' => $entry->stageid], '*', MUST_EXIST);
+        $establishment = (int) $request->phase === self::PHASE_PARTIES ? self::establishment($stage) : null;
+
+        $transaction = $DB->start_delegated_transaction();
+        self::store_file($context, $request, 'signe', 'pdf', $signed);
+        if ($proof !== null) {
+            self::store_file($context, $request, 'preuve', client::file_extension($proof), $proof);
+        }
+        $request->signedhash = hash('sha256', $signed);
+        $request->proofhash = $proof !== null ? hash('sha256', $proof) : '';
+        $request->state = self::STATE_COMPLETED;
+        $request->timecompleted = time();
+        $request->lasterror = $prooferror;
+        $request->timemodified = time();
+
+        if ((int) $request->phase === self::PHASE_PARTIES) {
+            if ($establishment['errors']) {
+                // Le signataire de l'établissement a été retiré du paramétrage entre-temps : les
+                // signatures obtenues sont gardées, l'envoi à l'établissement reste à faire à la main.
+                $request->lasterror = trim($prooferror . ' ' . implode(' ', $establishment['errors']));
+            } else {
+                self::create_request(
+                    (int) $entry->id,
+                    self::PHASE_ESTABLISHMENT,
+                    (int) $request->id,
+                    $establishment['signers'],
+                    $request->signedhash,
+                    (int) $request->createdby
+                );
+            }
+        } else {
+            // Toutes les parties ont signé, l'établissement en dernier : la convention est signée,
+            // si elle est toujours « éditée » et le stage non annulé.
+            $fs = get_file_storage();
+            if (stage_convention_mark_signed($entry, (int) $request->createdby, [STAGE_CONVENTION_EDITED])) {
+                $fs->delete_area_files($context->id, 'mod_stage', 'signedconvention', $entry->id);
+                $fs->create_file_from_string([
+                    'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => 'signedconvention',
+                    'itemid' => $entry->id, 'filepath' => '/', 'filename' => 'convention_signee_' . $entry->id . '.pdf',
+                ], $signed);
+            } else {
+                $request->lasterror = trim($prooferror . ' ' . get_string('signveterrorentrychanged', 'mod_stage'));
+            }
+        }
+        $DB->update_record('stage_signvet_request', $request);
+        $transaction->allow_commit();
+
+        if (!empty(get_config('mod_stage', 'signvetpurge'))) {
+            // Le document est en lieu sûr : il n'a plus à rester 30 jours chez le prestataire.
+            try {
+                $client->delete_response_file($request->externalref);
+            } catch (api_exception $e) {
+                debugging('Sign.vet : suppression du document signé refusée (' . $e->summary() . ')', DEBUG_DEVELOPER);
+            }
+        }
+    }
+
+    /**
+     * Transmet à Sign.vet l'annulation d'une demande. Une demande qui n'y a pas encore été envoyée
+     * n'a pas à être annulée : rien n'a été adressé aux signataires.
+     *
+     * @param \stdClass $request Demande en cours d'annulation.
+     * @return void
+     */
+    protected static function cancel_remote(\stdClass $request): void {
+        if ((int) $request->timesent > 0) {
+            try {
+                self::client()->cancel_transaction($request->externalref);
+            } catch (api_exception $e) {
+                // « La demande doit être au statut Envoyée » : déjà signée, refusée, expirée ou
+                // annulée chez Sign.vet. Il n'y a plus rien à annuler.
+                if ($e->is_transient()) {
+                    throw $e;
+                }
+                if (!$e->has_service_code('07-05-005')) {
+                    self::finish($request, self::STATE_CANCELLED, $e->getMessage());
+                    return;
+                }
+            }
+        }
+        self::finish($request, self::STATE_CANCELLED, '');
+    }
+
+    /**
+     * Termine une demande.
+     *
+     * @param \stdClass $request
+     * @param string $state État final.
+     * @param string $message Motif (refus, erreur).
+     * @param bool $notify Prévenir par courriel le membre de la DEVE qui a envoyé la convention.
+     * @return void
+     */
+    protected static function finish(\stdClass $request, string $state, string $message, bool $notify = false): void {
+        global $DB;
+
+        $request->state = $state;
+        $request->lasterror = \core_text::substr($message, 0, 2000);
+        $request->timemodified = time();
+        $DB->update_record('stage_signvet_request', $request);
+        if ($notify) {
+            self::notify($request);
+        }
+    }
+
+    /**
+     * Note l'échec d'un appel sur la demande. Une panne du service laisse la demande en l'état pour
+     * une nouvelle tentative, jusqu'à MAX_ATTEMPTS ; une requête refusée l'arrête tout de suite.
+     *
+     * @param \stdClass $request
+     * @param api_exception $e
+     * @return void
+     */
+    protected static function record_failure(\stdClass $request, api_exception $e): void {
+        global $DB;
+
+        $request->attempts = (int) $request->attempts + 1;
+        $request->lasterror = \core_text::substr($e->getMessage(), 0, 2000);
+        $request->timemodified = time();
+        // Une demande envoyée n'est jamais abandonnée sur une erreur de lecture : les signataires
+        // ont été sollicités, il faut continuer à la suivre.
+        $giveup = $request->state === self::STATE_PENDING
+            && (!$e->is_transient() || $request->attempts >= self::MAX_ATTEMPTS);
+        if ($giveup) {
+            $request->state = self::STATE_FAILED;
+        }
+        if ($request->state === self::STATE_SENT) {
+            $request->timechecked = time();
+        }
+        $DB->update_record('stage_signvet_request', $request);
+        if ($giveup) {
+            self::notify($request);
+        }
+    }
+
+    /**
+     * Enregistre l'avancement de la création d'une demande.
+     *
+     * @param \stdClass $request
+     * @param int $step Prochain appel à faire.
+     * @return void
+     */
+    protected static function save_progress(\stdClass $request, int $step): void {
+        global $DB;
+
+        $request->step = $step;
+        $request->attempts = 0;
+        $request->lasterror = '';
+        $request->timemodified = time();
+        $DB->update_record('stage_signvet_request', $request);
+    }
+
+    /**
+     * Point de notification propre à chaque demande et à chaque signataire, si un secret est
+     * paramétré : Sign.vet y signale les changements d'état, avec le secret en en-tête.
+     *
+     * @return array|null
+     */
+    protected static function notification(): ?array {
+        $secret = trim((string) get_config('mod_stage', 'signvetwebhooksecret'));
+        if ($secret === '') {
+            return null;
+        }
+        return [
+            'url' => self::webhook_url(),
+            'headers' => [['name' => self::WEBHOOK_HEADER, 'value' => $secret]],
+        ];
+    }
+
+    /**
+     * Enregistre un fichier d'une demande, à la place de celui du même type s'il existe (rapatriement
+     * rejoué après une coupure).
+     *
+     * @param \context $context Contexte du module.
+     * @param \stdClass $request
+     * @param string $kind envoi, signe ou preuve.
+     * @param string $extension
+     * @param string $content
+     * @return void
+     */
+    protected static function store_file(
+        \context $context,
+        \stdClass $request,
+        string $kind,
+        string $extension,
+        string $content
+    ): void {
+        $fs = get_file_storage();
+        $area = $kind === 'preuve' ? STAGE_SIGNVET_PROOF_FILEAREA : STAGE_SIGNVET_DOCUMENT_FILEAREA;
+        $prefix = self::file_prefix($request, $kind);
+        foreach ($fs->get_area_files($context->id, 'mod_stage', $area, $request->entryid, 'id', false) as $file) {
+            if (strpos($file->get_filename(), $prefix) === 0) {
+                $file->delete();
+            }
+        }
+        $fs->create_file_from_string([
+            'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => $area,
+            'itemid' => $request->entryid, 'filepath' => '/', 'filename' => $prefix . $extension,
+        ], $content);
+    }
+
+    /**
+     * Début du nom d'un fichier d'une demande, extension non comprise.
+     *
+     * @param \stdClass $request
+     * @param string $kind envoi, signe ou preuve.
+     * @return string
+     */
+    protected static function file_prefix(\stdClass $request, string $kind): string {
+        return 'demande-' . $request->id . '-etape' . $request->phase . '-' . $kind . '.';
+    }
+
+    /**
+     * Prévient par courriel le membre de la DEVE qui a envoyé la convention qu'une demande s'est
+     * arrêtée sans aboutir (refus, expiration, erreur).
+     *
+     * @param \stdClass $request
+     * @return void
+     */
+    protected static function notify(\stdClass $request): void {
+        global $DB;
+
+        $user = $DB->get_record('user', ['id' => $request->createdby, 'deleted' => 0]);
+        $entry = $DB->get_record('stage_entry', ['id' => $request->entryid]);
+        $cm = $entry ? get_coursemodule_from_instance('stage', $entry->stageid) : null;
+        $student = $entry ? $DB->get_record('user', ['id' => $entry->userid]) : null;
+        if (!$user || !$cm || !$student) {
+            return;
+        }
+        $a = (object) [
+            'student' => fullname($student),
+            'state' => get_string('signvetstate_' . $request->state, 'mod_stage'),
+            'reason' => $request->lasterror !== '' ? $request->lasterror : '-',
+            'url' => (new \moodle_url(
+                '/mod/stage/convention_signvet.php',
+                ['id' => $cm->id, 'entryid' => $entry->id]
+            ))->out(false),
+        ];
+        email_to_user(
+            $user,
+            \core_user::get_noreply_user(),
+            get_string('signvetnotifysubject', 'mod_stage', $a),
+            get_string('signvetnotifybody', 'mod_stage', $a)
+        );
+    }
+
+    /**
+     * Verrou court sur une ressource du module, pour qu'une demande ne soit pas traitée par deux
+     * passages à la fois (page, tâche planifiée, notification).
+     *
+     * @param string $resource
+     * @return \core\lock\lock|null Null si la ressource est déjà prise.
+     */
+    protected static function lock(string $resource): ?\core\lock\lock {
+        $lock = \core\lock\lock_config::get_lock_factory('mod_stage_signvet')->get_lock($resource, 5);
+        return $lock ?: null;
+    }
+}

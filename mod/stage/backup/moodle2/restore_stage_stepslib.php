@@ -742,6 +742,8 @@ class restore_stage_activity_structure_step extends restore_activity_structure_s
 
         if ($this->get_setting_value('userinfo')) {
             $this->add_related_files('mod_stage', 'signedconvention', 'stage_entry');
+            $this->add_related_files('mod_stage', STAGE_SIGNVET_DOCUMENT_FILEAREA, 'stage_entry');
+            $this->add_related_files('mod_stage', STAGE_SIGNVET_PROOF_FILEAREA, 'stage_entry');
             $this->add_related_files('mod_stage', STAGE_REPORT_FILEAREA, 'stage_entry');
         }
     }
