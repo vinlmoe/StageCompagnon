@@ -915,6 +915,20 @@ class manager {
     }
 
     /**
+     * Pays des indicatifs proposés à la saisie d'un téléphone (codes ISO), parmi ceux dont les
+     * mobiles sont reconnus. Les départements d'outre-mer se saisissent comme un numéro français.
+     *
+     * @return string[][] Codes de pays, indexés par indicatif.
+     */
+    public static function mobile_countries(): array {
+        return [
+            '33' => ['FR'], '32' => ['BE'], '41' => ['CH'], '352' => ['LU'], '49' => ['DE'], '34' => ['ES'],
+            '39' => ['IT'], '44' => ['GB'], '353' => ['IE'], '31' => ['NL'], '351' => ['PT'], '43' => ['AT'],
+            '1' => ['US', 'CA'],
+        ];
+    }
+
+    /**
      * Numéro de mobile à transmettre à Sign.vet pour l'envoi du code de signature par SMS, au format
      * international (+33612345678), ou chaîne vide si le téléphone saisi n'est pas reconnu comme un
      * mobile : numéro absent, ligne fixe, format ou pays inconnu. Le signataire signe alors par

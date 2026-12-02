@@ -1637,10 +1637,12 @@ $string['signvetmobileinfo'] = "Le code de signature n'est envoyé par SMS qu'à
     . "sans confirmation ou avec une ligne fixe, le signataire signe par courriel seul ; corrigez la "
     . "demande de convention avant l'envoi si besoin.";
 $string['signvetnomobile'] = "Courriel seul";
+$string['phonecountry'] = "Indicatif du pays";
+$string['phonecountryfrance'] = "France (+33), ou indicatif saisi dans le numéro";
 $string['phoneismobile'] = "Ce numéro est un mobile";
 $string['phonemobileinfo'] = "Signature électronique : le code de signature est envoyé par SMS. Pour chaque téléphone ci-dessous, "
-    . "cochez « Ce numéro est un mobile » seulement s'il s'agit bien d'un mobile. Sans cette confirmation "
-    . "(pas de mobile, ligne fixe), la personne signera par courriel seul.";
-$string['phonenotmobile'] = "Ce numéro n'est pas reconnu comme un mobile. Vérifiez-le (un numéro étranger se saisit avec "
-    . "l'indicatif de son pays : +32..., 0041...) ou décochez la case : la personne signera alors par "
-    . "courriel seul.";
+    . "choisissez l'indicatif du pays et cochez « Ce numéro est un mobile » seulement s'il s'agit bien d'un "
+    . "mobile. Sans cette confirmation (pas de mobile, ligne fixe), la personne signera par courriel seul.";
+$string['phonenotmobile'] = "Ce numéro n'est pas reconnu comme un mobile du pays indiqué. Vérifiez le numéro et l'indicatif "
+    . "du pays (le numéro peut aussi être saisi avec son indicatif : +32..., 0041...) ou décochez la "
+    . "case : la personne signera alors par courriel seul.";

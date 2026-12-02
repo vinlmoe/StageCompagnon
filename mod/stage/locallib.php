@@ -8574,12 +8574,69 @@ function stage_add_phone_mobile_field(MoodleQuickForm $mform, $phonefield, $sign
         );
         $mform->insertElementBefore($warning, $phonefield);
     }
+    $mform->addElement(
+        'select',
+        $phonefield . 'country',
+        get_string('phonecountry', 'mod_stage'),
+        stage_phone_country_options()
+    );
+    $mform->setDefault($phonefield . 'country', '33');
     $mform->addElement('advcheckbox', $phonefield . 'mobile', '', get_string('phoneismobile', 'mod_stage'));
 }
 
 /**
+ * Indicatifs de pays proposés à côté d'un téléphone de la convention : ceux dont le module sait
+ * reconnaître les mobiles. La France, premier choix, vaut aussi pour un numéro saisi avec son
+ * indicatif, qui l'emporte toujours sur le choix de la liste.
+ *
+ * @return string[] Libellés, indexés par indicatif.
+ */
+function stage_phone_country_options() {
+    $countries = get_string_manager()->get_list_of_countries(true);
+    $options = ['33' => get_string('phonecountryfrance', 'mod_stage')];
+    $others = [];
+    foreach (\mod_stage\local\signvet\manager::mobile_countries() as $prefix => $codes) {
+        if ((string) $prefix === '33') {
+            continue;
+        }
+        $names = array_map(fn($code) => $countries[$code] ?? $code, $codes);
+        $others[(string) $prefix] = implode(', ', $names) . ' (+' . $prefix . ')';
+    }
+    \core_collator::asort($others);
+    return $options + $others;
+}
+
+/**
+ * Téléphone tel qu'il est enregistré : un numéro saisi sans indicatif, pour un pays autre que la
+ * France choisi dans la liste, reçoit l'indicatif de ce pays (« 0470 12 34 56 » en Belgique
+ * devient « +32 470 12 34 56 »). Un numéro saisi avec son indicatif (+..., 00...) est gardé tel
+ * quel, comme un numéro français.
+ *
+ * @param string $phone Numéro saisi.
+ * @param string $country Indicatif choisi (voir stage_phone_country_options()).
+ * @return string
+ */
+function stage_phone_with_country($phone, $country) {
+    $phone = trim((string) $phone);
+    $country = (string) $country;
+    $countries = \mod_stage\local\signvet\manager::mobile_countries();
+    if (
+        $phone === '' || $country === '33' || !isset($countries[$country])
+            || $phone[0] === '+' || strncmp($phone, '00', 2) === 0
+    ) {
+        return $phone;
+    }
+    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie et en Amérique
+    // du Nord, où le numéro national se compose tel quel.
+    if (!in_array($country, ['39', '1'], true)) {
+        $phone = preg_replace('/^0/', '', $phone);
+    }
+    return '+' . $country . ' ' . $phone;
+}
+
+/**
  * Contrôle les confirmations « Ce numéro est un mobile » : un numéro confirmé doit être reconnu
- * comme un mobile de son pays (mobile français, ou mobile étranger saisi avec son indicatif).
+ * comme un mobile de son pays (pays choisi dans la liste, ou indicatif saisi dans le numéro).
  *
  * @param array $data Données du formulaire.
  * @return string[] Erreurs, indexées par champ.
@@ -8589,7 +8646,9 @@ function stage_validate_phone_mobile_flags(array $data) {
     foreach (stage_convention_phone_fields() as $field) {
         if (
             !empty($data[$field . 'mobile'])
-                && \mod_stage\local\signvet\manager::normalise_mobile((string) ($data[$field] ?? '')) === ''
+                && \mod_stage\local\signvet\manager::normalise_mobile(
+                    stage_phone_with_country($data[$field] ?? '', $data[$field . 'country'] ?? '33')
+                ) === ''
         ) {
             $errors[$field . 'mobile'] = get_string('phonenotmobile', 'mod_stage');
         }
@@ -8599,7 +8658,8 @@ function stage_validate_phone_mobile_flags(array $data) {
 
 /**
  * Reporte sur le détail de la convention à enregistrer les confirmations « Ce numéro est un
- * mobile ». Une case absente du formulaire (activité qui signe sur papier, coordonnées de
+ * mobile », et ajoute aux téléphones déjà reportés l'indicatif du pays choisi dans la liste (voir
+ * stage_phone_with_country()). Une case absente du formulaire (activité qui signe sur papier, coordonnées de
  * l'étudiant masquées à un enseignant) garde sa valeur enregistrée.
  *
  * @param stdClass $target Détail à enregistrer.
@@ -8610,6 +8670,10 @@ function stage_validate_phone_mobile_flags(array $data) {
 function stage_copy_phone_mobile_flags(stdClass $target, stdClass $data, $entryid) {
     $existing = $entryid ? stage_get_convention_detail($entryid) : null;
     foreach (stage_convention_phone_fields() as $field) {
+        $country = $field . 'country';
+        if (isset($data->$country) && isset($data->$field) && isset($target->$field)) {
+            $target->$field = stage_phone_with_country($target->$field, $data->$country);
+        }
         $flag = $field . 'mobile';
         if (isset($data->$flag)) {
             $target->$flag = !empty($data->$flag) ? 1 : 0;

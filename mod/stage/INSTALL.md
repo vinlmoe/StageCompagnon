@@ -456,8 +456,9 @@ convention* :
    indique aussi, pour chacun, le mobile qui recevra le code de signature par
    SMS, ou « Courriel seul » : un téléphone n'est transmis à Sign.vet que s'il
    est confirmé comme mobile dans la demande de convention (case *Ce numéro est
-   un mobile*, sous chaque téléphone) et s'il a la forme d'un mobile (mobile
-   français, outre-mer compris, ou mobile étranger saisi avec son indicatif).
+   un mobile*, sous chaque téléphone) et s'il a la forme d'un mobile du pays
+   choisi dans la liste *Indicatif du pays* (France par défaut, outre-mer
+   compris ; l'indicatif peut aussi être saisi dans le numéro).
    Sans confirmation, une ligne fixe ou un numéro non reconnu n'est pas
    transmis : la personne signe par courriel seul.
 2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de

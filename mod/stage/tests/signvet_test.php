@@ -521,6 +521,28 @@ final class signvet_test extends \advanced_testcase {
         ]);
         $this->assertSame(['hostphonemobile', 'tutorphonemobile'], array_keys($errors));
 
+        // Indicatif choisi dans la liste : le numéro national est contrôlé et enregistré avec lui.
+        $this->assertSame('+32 470 12 34 56', stage_phone_with_country('0470 12 34 56', '32'));
+        $this->assertSame('+39 347 123 4567', stage_phone_with_country('347 123 4567', '39'));
+        $this->assertSame('06 12 34 56 78', stage_phone_with_country('06 12 34 56 78', '33'));
+        $this->assertSame('+41 79 123 45 67', stage_phone_with_country('+41 79 123 45 67', '32'));
+        $this->assertSame('+32470123456', manager::normalise_mobile(stage_phone_with_country('0470 12 34 56', '32')));
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'tutorphone' => '0470 12 34 56', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1,
+        ]));
+        $this->assertSame(['tutorphonemobile'], array_keys(stage_validate_phone_mobile_flags([
+            'tutorphone' => '02 123 45 67', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1,
+        ])));
+        $this->assertSame('33', (string) array_key_first(stage_phone_country_options()));
+        $target = (object) ['tutorphone' => '0470 12 34 56'];
+        stage_copy_phone_mobile_flags(
+            $target,
+            (object) ['tutorphone' => '0470 12 34 56', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1],
+            0
+        );
+        $this->assertSame('+32 470 12 34 56', $target->tutorphone);
+        $this->assertSame(1, $target->tutorphonemobile);
+
         // Case absente du formulaire (activité papier) : la confirmation enregistrée est gardée.
         $target = new \stdClass();
         stage_copy_phone_mobile_flags($target, (object) ['studentphonemobile' => 1], (int) $entry->id);

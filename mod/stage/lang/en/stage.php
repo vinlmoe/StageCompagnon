@@ -1610,9 +1610,12 @@ $string['signvetmobileinfo'] = "The signing code is sent by SMS only to a number
     . "phone, no confirmation or a landline, the signatory signs by email only; correct the agreement "
     . "request before sending if needed.";
 $string['signvetnomobile'] = "Email only";
+$string['phonecountry'] = "Country code";
+$string['phonecountryfrance'] = "France (+33), or country code typed in the number";
 $string['phoneismobile'] = "This number is a mobile";
-$string['phonemobileinfo'] = "Electronic signature: the signing code is sent by SMS. For each phone below, tick \"This number is a "
-    . "mobile\" only if it really is one. Without this confirmation (no mobile, landline), the person will "
+$string['phonemobileinfo'] = "Electronic signature: the signing code is sent by SMS. For each phone below, choose the country "
+    . "code and tick \"This number is a mobile\" only if it really is one. Without this confirmation (no mobile, landline), the person will "
     . "sign by email only.";
-$string['phonenotmobile'] = "This number is not recognised as a mobile. Check it (a foreign number is entered with its country "
-    . "code: +32..., 0041...) or untick the box: the person will then sign by email only.";
+$string['phonenotmobile'] = "This number is not recognised as a mobile of the given country. Check the number and the country "
+    . "code (the number may also be entered with its country code: +32..., 0041...) or untick the box: the "
+    . "person will then sign by email only.";

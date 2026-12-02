@@ -15,7 +15,10 @@ changements. À tenir à jour à chaque modification de `version.php`.
   signe par courriel seul. Auparavant, toute ligne française à dix chiffres, fixe comprise,
   était transmise comme mobile. Dans une activité en signature électronique, la demande de
   convention (étudiant, enseignant validateur, DEVE) affiche un avertissement et, sous chaque
-  téléphone (stagiaire, organisme d'accueil, tuteur), une case *Ce numéro est un mobile* : sans
+  téléphone (stagiaire, organisme d'accueil, tuteur), une liste *Indicatif du pays* (France par
+  défaut ; un numéro étranger saisi sans indicatif est enregistré avec celui du pays choisi,
+  « 0470 12 34 56 » en Belgique devenant « +32 470 12 34 56 ») et une case *Ce numéro est un
+  mobile* : sans
   cette confirmation, le numéro n'est pas transmis et la personne signe par courriel seul ; une
   case cochée sur un numéro qui n'a pas la forme d'un mobile est refusée à l'enregistrement. Les
   conventions déjà saisies n'ont aucune confirmation : leurs signataires signent par courriel
