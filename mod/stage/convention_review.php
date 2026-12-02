@@ -198,7 +198,8 @@ if ($mform->is_cancelled()) {
             );
         }
         // Activité qui signe par Sign.vet : sans cadre de signatures, la convention part aussitôt
-        // en signature électronique et la DEVE arrive sur le suivi des signatures. Avec le cadre,
+        // en signature électronique et la DEVE arrive sur le suivi des signatures, qui crée la
+        // demande chez Sign.vet et en montre l'avancement. Avec le cadre,
         // c'est une convention papier : rien n'est envoyé, le PDF se télécharge comme d'habitude.
         // La génération du PDF reste proposée dans les deux cas (liste des conventions).
         if (empty($data->withsignatures) && \mod_stage\local\signvet\manager::is_enabled_for($stage)) {

@@ -1563,6 +1563,18 @@ $string['signvetorderinfo'] = "L'établissement est sollicité en dernier : sa d
 $string['signvetphase'] = 'Étape';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Établissement';
+$string['signvetprogress_done'] = 'Traitement terminé, la page se met à jour…';
+$string['signvetprogress_step0'] = 'Création de la demande chez Sign.vet…';
+$string['signvetprogress_step1'] = 'Enregistrement des signataires ({$a->done} sur {$a->total})…';
+$string['signvetprogress_step2'] = 'Dépôt de la convention à signer…';
+$string['signvetprogress_step3'] = 'Envoi des invitations aux signataires…';
+$string['signvetprogressinfo'] = "L'opération prend quelques secondes. Vous pouvez quitter cette page : l'envoi se poursuit sans vous, "
+    . 'et vous retrouverez ici où il en est.';
+$string['signvetprogressnojs'] = "Cette page ne se met pas à jour toute seule dans votre navigateur : utilisez « Actualiser » dans "
+    . 'un instant pour voir où en est l\'envoi.';
+$string['signvetprogressslow'] = "L'envoi prend plus de temps que prévu. Il se poursuit en arrière-plan : revenez sur cette page "
+    . 'dans quelques minutes, ou utilisez « Actualiser ».';
+$string['signvetprogresstitle'] = 'Envoi en signature en cours';
 $string['signvetpurge'] = 'Supprimer le document chez Sign.vet après récupération';
 $string['signvetpurge_desc'] = 'Une fois la convention signée enregistrée dans Moodle, elle est supprimée chez Sign.vet sans '
     . 'attendre les 30 jours de sa suppression automatique. Le fichier de preuve y reste disponible.';

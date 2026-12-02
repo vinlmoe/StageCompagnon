@@ -1541,6 +1541,18 @@ $string['signvetorderinfo'] = 'The institution is asked last: its signature requ
 $string['signvetphase'] = 'Step';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Institution';
+$string['signvetprogress_done'] = 'Processing complete, the page is updating…';
+$string['signvetprogress_step0'] = 'Creating the request at Sign.vet…';
+$string['signvetprogress_step1'] = 'Registering signatories ({$a->done} of {$a->total})…';
+$string['signvetprogress_step2'] = 'Uploading the agreement to sign…';
+$string['signvetprogress_step3'] = 'Sending invitations to signatories…';
+$string['signvetprogressinfo'] = 'This takes a few seconds. You may leave this page: sending carries on without you, '
+    . 'and you will find its progress here.';
+$string['signvetprogressnojs'] = 'This page does not update by itself in your browser: use "Refresh" in a moment to see '
+    . 'how sending is going.';
+$string['signvetprogressslow'] = 'Sending is taking longer than expected. It carries on in the background: come back to this page '
+    . 'in a few minutes, or use "Refresh".';
+$string['signvetprogresstitle'] = 'Sending for signature in progress';
 $string['signvetpurge'] = 'Delete the document at Sign.vet after retrieval';
 $string['signvetpurge_desc'] = 'Once the signed agreement is stored in Moodle, it is deleted at Sign.vet without waiting for its '
     . 'automatic deletion after 30 days. The proof file remains available there.';

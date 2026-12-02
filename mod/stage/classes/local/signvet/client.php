@@ -52,6 +52,9 @@ class client {
     /** @var string Jeton d'accès. */
     protected string $token;
 
+    /** @var \CurlShareHandle|resource|null Connexions gardées ouvertes d'un appel au suivant. */
+    private static $share = null;
+
     /**
      * Constructeur.
      *
@@ -308,6 +311,10 @@ class client {
             'CURLOPT_TIMEOUT' => 90,
             'CURLOPT_FOLLOWLOCATION' => 0,
         ];
+        $share = self::share();
+        if ($share) {
+            $options['CURLOPT_SHARE'] = $share;
+        }
         $url = $this->baseurl . $path;
         if ($method === 'GET') {
             $response = $curl->get($url, [], $options);
@@ -323,5 +330,28 @@ class client {
             throw new api_exception($httpcode, (string) $response);
         }
         return (string) $response;
+    }
+
+    /**
+     * Connexions partagées par tous les appels du passage. La classe curl de Moodle ouvre une
+     * connexion par requête ; or créer une demande en prend une dizaine, toutes vers le même
+     * service. Partagées, la connexion et sa négociation TLS ne sont établies qu'une fois.
+     *
+     * @return \CurlShareHandle|resource|null Null si la version de cURL ne le permet pas.
+     */
+    private static function share() {
+        if (self::$share === null && defined('CURL_LOCK_DATA_CONNECT')) {
+            $share = curl_share_init();
+            // Le partage des connexions peut être refusé par une bibliothèque cURL ancienne :
+            // on s'en passe alors, sans rien partager d'autre.
+            if (curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT)) {
+                curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
+                curl_share_setopt($share, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
+                self::$share = $share;
+            } else {
+                self::$share = false;
+            }
+        }
+        return self::$share ?: null;
     }
 }

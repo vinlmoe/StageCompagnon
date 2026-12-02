@@ -8,6 +8,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique : l'envoi d'une convention en signature rend la main tout de suite. La
+  demande est enregistrée, puis créée chez Sign.vet hors de la requête : la page de suivi déclenche
+  ce traitement et affiche un bandeau *Envoi en signature en cours* qui en suit les étapes
+  (création de la demande, enregistrement des signataires, dépôt de la convention, envoi des
+  invitations), puis dit ce qu'il en est advenu. On peut quitter la page : une tâche fait le même
+  travail. Auparavant, la page attendait la dizaine d'appels au service avant de répondre.
+  `manager::send()` ne fait plus d'appel au service ; `manager::outcome()` et
+  `manager::progress()` rendent le résultat et l'avancement. Version `2026120206`, sans
+  changement de schéma.
+- Signature électronique : les appels à Sign.vet d'un même passage (envoi d'une convention,
+  actualisation, rapatriement des fichiers signés, tâche planifiée) réutilisent la même connexion
+  au lieu d'en ouvrir une par appel, ce qui raccourcit l'envoi en signature, fait d'une dizaine
+  d'appels. La page de suivi ne cherche plus qu'une fois l'étape à renvoyer à l'établissement.
+  Sans changement de schéma ni de comportement.
 - *Générer la convention* n'est plus proposé une fois la convention signée (tableau de pilotage,
   liste des conventions, enregistrement des stages), et `convention.php` le refuse : seule la
   convention signée fait alors foi. Dans la liste des conventions, le bouton n'apparaît plus non

@@ -418,35 +418,66 @@ final class signvet_test extends \advanced_testcase {
 
     /**
      * Envoi depuis les pages de la DEVE (validation d'une demande sans cadre de signatures, bouton
-     * « Envoyer en signature ») : la demande part et le message dit ce qu'il en est. Le PDF envoyé
-     * ne porte pas le cadre de signatures, réservé à la convention papier. Un signataire sans
-     * adresse donne un message d'erreur, sans exception.
+     * « Envoyer en signature ») : la demande est enregistrée sans qu'aucun appel au service soit fait
+     * dans la requête, et une tâche est mise en file pour la créer. Le PDF envoyé ne porte pas le
+     * cadre de signatures, réservé à la convention papier. Le traitement passé, le message dit ce
+     * qu'il en est. Un envoi refusé d'emblée donne un message d'erreur, sans exception.
      */
     public function test_send_reports_outcome(): void {
         global $DB, $USER;
 
         [$stage, $entry, $context] = $this->prepare();
         $outcome = manager::send($stage, $entry, $context, (int) $USER->id);
-        $this->assertTrue($outcome['sent']);
-        $this->assertSame(get_string('signvetsent', 'mod_stage'), $outcome['message']);
+        $this->assertTrue($outcome['queued']);
+        $this->assertSame('', $outcome['message']);
+        $this->assertSame([], $this->service->calls);
         $request = manager::active_request((int) $entry->id);
-        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertSame((int) $request->id, $outcome['requestid']);
+        $this->assertSame(manager::STATE_PENDING, $request->state);
+        $this->assertCount(1, \core\task\manager::get_adhoc_tasks(\mod_stage\task\signvet_advance::class));
         $withframe = stage_build_convention_pdf($stage, $entry, $context, true)['pdf']->Output('', 'S');
         $this->assertLessThan(strlen($withframe), strlen(manager::stored_file($request, 'envoi')->get_content()));
 
+        // En attente de traitement : le bandeau annonce la première étape, il n'y a rien à dire encore.
+        $progress = manager::progress($request);
+        $this->assertTrue($progress['running']);
+        $this->assertSame(get_string('signvetprogress_step0', 'mod_stage'), $progress['label']);
+        $this->assertSame('', manager::outcome($request)['message']);
+
         // Déjà en cours : pas de seconde demande.
         $again = manager::send($stage, $entry, $context, (int) $USER->id);
-        $this->assertFalse($again['sent']);
+        $this->assertFalse($again['queued']);
+        $this->assertSame(\core\output\notification::NOTIFY_ERROR, $again['type']);
         $this->assertSame(1, $DB->count_records('stage_signvet_request'));
+
+        // La tâche (ou la page de suivi) crée la demande : elle part chez les signataires.
+        $this->runAdhocTasks(\mod_stage\task\signvet_advance::class);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertFalse(manager::progress($request)['running']);
+        $sent = manager::outcome($request);
+        $this->assertSame(get_string('signvetsent', 'mod_stage'), $sent['message']);
+        $this->assertSame(\core\output\notification::NOTIFY_SUCCESS, $sent['type']);
 
         // Service injoignable : l'envoi est remis à plus tard, la demande reste à créer.
         manager::cancel((int) $request->id);
         manager::advance((int) $request->id);
-        $this->service->fail_next(503);
         $later = manager::send($stage, $entry, $context, (int) $USER->id);
-        $this->assertFalse($later['sent']);
-        $this->assertSame(\core\output\notification::NOTIFY_WARNING, $later['type']);
-        $this->assertSame(manager::STATE_PENDING, manager::active_request((int) $entry->id)->state);
+        $this->assertTrue($later['queued']);
+        $this->service->fail_next(503);
+        manager::advance($later['requestid']);
+        $request = manager::active_request((int) $entry->id);
+        $this->assertSame(manager::STATE_PENDING, $request->state);
+        $this->assertFalse(manager::progress($request)['running']);
+        $this->assertSame(\core\output\notification::NOTIFY_WARNING, manager::outcome($request)['type']);
+
+        // Reprise : l'avancement suit les appels déjà passés.
+        $this->service->fail_next(503, false, 2);
+        manager::advance((int) $request->id);
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        $this->assertSame(1, (int) $request->step);
+        $a = (object) ['done' => 2, 'total' => count(manager::recipients($request))];
+        $this->assertSame(get_string('signvetprogress_step1', 'mod_stage', $a), manager::progress($request)['label']);
     }
 
     /**

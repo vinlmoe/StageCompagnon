@@ -38,6 +38,7 @@ $entryid = required_param('entryid', PARAM_INT);
 $action = optional_param('action', '', PARAM_ALPHA);
 $requestid = optional_param('requestid', 0, PARAM_INT);
 $returnurlparam = optional_param('returnurl', '', PARAM_LOCALURL);
+$done = optional_param('done', 0, PARAM_INT);
 
 $cm = get_coursemodule_from_id('stage', $id, 0, false, MUST_EXIST);
 $course = get_course($cm->course);
@@ -91,6 +92,27 @@ if ($action === 'file') {
     send_stored_file($file, 0, 0, true);
 }
 
+// Appels du bandeau de progression, qui répondent en JSON. « process » crée la demande chez
+// Sign.vet : c'est la page de suivi qui le déclenche, pour que l'envoi n'attende pas le passage de
+// la tâche. « progress » dit où en est cette création. La session est libérée avant les appels au
+// service, pour ne pas bloquer les autres pages de l'utilisateur pendant ce temps.
+if ($action === 'process' || $action === 'progress') {
+    $request = $DB->get_record('stage_signvet_request', ['id' => $requestid, 'entryid' => $entry->id], '*', MUST_EXIST);
+    if ($action === 'process') {
+        require_sesskey();
+        \core\session\manager::write_close();
+        if (data_submitted()) {
+            manager::advance((int) $request->id);
+            $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        }
+    } else {
+        \core\session\manager::write_close();
+    }
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(manager::progress($request));
+    exit;
+}
+
 if ($action !== '' && data_submitted()) {
     require_sesskey();
     $message = '';
@@ -98,6 +120,10 @@ if ($action !== '' && data_submitted()) {
     try {
         if ($action === 'send' || $action === 'sendestablishment') {
             $outcome = manager::send($stage, $entry, $context, (int) $USER->id, $action === 'sendestablishment');
+            if ($outcome['queued']) {
+                // Demande enregistrée : la page de suivi la crée chez Sign.vet et montre l'avancement.
+                redirect($baseurl);
+            }
             $message = $outcome['message'];
             $type = $outcome['type'];
         } else {
@@ -130,6 +156,8 @@ $conventionstatus = (int) $entry->conventionstatus;
 $edited = $conventionstatus === STAGE_CONVENTION_EDITED && (int) $entry->status !== STAGE_STATUS_ANNULE;
 $requests = manager::requests((int) $entry->id);
 $active = manager::active_request((int) $entry->id);
+// Étape 1 signée dont l'envoi à l'établissement reste à refaire : cherchée une seule fois.
+$resumable = !$active && $edited ? manager::resumable_parent((int) $entry->id) : null;
 
 // Demandes affichées en détail : la dernière étape 1 et la dernière étape 2 qui en découle.
 [$parties, $establishment] = manager::current_requests((int) $entry->id);
@@ -182,6 +210,86 @@ if ($conventionstatus === STAGE_CONVENTION_SIGNED) {
     echo $OUTPUT->notification(get_string('conventionmarkedsigned', 'mod_stage'), 'success');
 }
 
+// Création de la demande chez Sign.vet en cours : le bandeau la déclenche, en suit les étapes et
+// recharge la page quand elle a abouti ou échoué. Sans lui (page quittée, JavaScript absent), la
+// tâche fait le même travail.
+$sending = $active ? manager::progress($active) : null;
+if ($sending && $sending['running']) {
+    $processurl = new moodle_url($baseurl, ['action' => 'process', 'requestid' => $active->id, 'sesskey' => sesskey()]);
+    $progressurl = new moodle_url($baseurl, ['action' => 'progress', 'requestid' => $active->id]);
+    $doneurl = new moodle_url($baseurl, ['done' => $active->id]);
+    echo html_writer::div(
+        html_writer::tag(
+            'strong',
+            html_writer::span('', 'spinner-border spinner-border-sm mr-2 me-2', ['aria-hidden' => 'true'])
+                . get_string('signvetprogresstitle', 'mod_stage')
+        )
+        . html_writer::div(s($sending['label']), 'mt-1', ['data-region' => 'label'])
+        . html_writer::div(get_string('signvetprogressinfo', 'mod_stage'), 'small mt-1', ['data-region' => 'info'])
+        . html_writer::tag('noscript', html_writer::div(get_string('signvetprogressnojs', 'mod_stage'), 'small mt-1')),
+        'alert alert-info',
+        [
+            'id' => 'stage-signvet-progress',
+            'role' => 'status',
+            'aria-live' => 'polite',
+            'data-process' => $processurl->out(false),
+            'data-progress' => $progressurl->out(false),
+            'data-done' => $doneurl->out(false),
+            'data-slow' => get_string('signvetprogressslow', 'mod_stage'),
+        ]
+    );
+    $PAGE->requires->js_amd_inline(<<<'JS'
+require([], function() {
+    var box = document.getElementById('stage-signvet-progress');
+    if (!box) {
+        return;
+    }
+    var label = box.querySelector('[data-region="label"]');
+    var info = box.querySelector('[data-region="info"]');
+    var started = Date.now();
+    var finished = false;
+    var timer = null;
+    // Affiche l'étape en cours ; recharge la page dès que la création a abouti ou échoué.
+    var update = function(data) {
+        if (finished || !data || typeof data.label !== 'string') {
+            return;
+        }
+        label.textContent = data.label;
+        if (!data.running) {
+            finished = true;
+            window.clearInterval(timer);
+            window.location.replace(box.dataset.done);
+        }
+    };
+    var read = function(url, options) {
+        return window.fetch(url, options).then(function(response) {
+            return response.ok ? response.json() : null;
+        }).then(update).catch(function() {
+            // Réponse perdue : la lecture suivante, ou la tâche, prend le relais.
+        });
+    };
+    timer = window.setInterval(function() {
+        if (Date.now() - started > 180000) {
+            window.clearInterval(timer);
+            info.textContent = box.dataset.slow;
+            return;
+        }
+        read(box.dataset.progress, {credentials: 'same-origin'});
+    }, 1500);
+    read(box.dataset.process, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({process: 1})});
+});
+JS
+    );
+} else if ($done) {
+    // Retour du bandeau : ce qu'il est advenu de l'envoi.
+    foreach ($requests as $request) {
+        $result = (int) $request->id === $done ? manager::outcome($request) : null;
+        if ($result && $result['message'] !== '') {
+            echo $OUTPUT->notification($result['message'], $result['type']);
+        }
+    }
+}
+
 // Signataires : ceux de la demande en cours ou de la dernière demande, ou, avant tout envoi, ceux
 // qui seront sollicités.
 $table = new html_table();
@@ -195,7 +303,7 @@ $table->head = [
 ];
 $table->attributes['class'] = 'generaltable';
 $preview = null;
-if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->id))) {
+if ($parties && ($active || !$edited || $resumable)) {
     $table->data = $recipientrows($parties);
     if ($establishment) {
         $table->data = array_merge($table->data, $recipientrows($establishment));
@@ -238,7 +346,7 @@ if ($table->data) {
 }
 
 // Dernière erreur de la demande en cours : Sign.vet injoignable, appel refusé...
-if ($active && $active->lasterror !== '') {
+if ($active && $active->lasterror !== '' && (int) $active->id !== $done) {
     echo $OUTPUT->notification(get_string('signvetlasterror', 'mod_stage', s($active->lasterror)), 'warning');
 }
 
@@ -267,7 +375,7 @@ if ($active) {
             'error'
         );
     }
-    if (manager::resumable_parent((int) $entry->id)) {
+    if ($resumable) {
         echo $OUTPUT->single_button(
             new moodle_url($baseurl, ['action' => 'sendestablishment']),
             get_string('signvetsendestablishment', 'mod_stage'),

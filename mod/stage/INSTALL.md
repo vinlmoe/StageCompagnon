@@ -475,7 +475,10 @@ convention* :
    la page de suivi. *Envoyer en signature*, sur cette page, fait la même
    chose à la main (convention validée en papier puis finalement signée en
    ligne, nouvel envoi après un refus). L'envoi fige le PDF de la convention,
-   sans cadre de signatures. Chaque
+   sans cadre de signatures. La demande est ensuite créée chez Sign.vet en
+   quelques secondes : la page de suivi affiche un bandeau *Envoi en
+   signature en cours* qui en suit les étapes, et l'on peut la quitter sans
+   interrompre l'envoi (une tâche le termine au passage suivant du cron). Chaque
    signataire reçoit de Sign.vet une invitation par courriel et a 30 jours pour
    signer.
 3. **L'établissement signe en dernier.** Il n'est sollicité qu'une fois toutes
