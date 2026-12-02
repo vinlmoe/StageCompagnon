@@ -59,8 +59,8 @@ l'usage attendu du module.
   Chaque ligne ouvre le détail de l'étudiant. En tête de page, comme sur la
   page *Actions DEVE en attente* de `mod_stage` :
   - une **alerte** liste les stages de vos étudiants qui commencent dans moins
-    d'une semaine (ou ont commencé) sans convention signée ni dispensée, avec
-    ce qu'attend la convention (étudiant, enseignant, DEVE, signataires) ;
+    d'une semaine (ou ont commencé) alors que leur demande de convention attend
+    encore votre validation ;
   - les **actions à mener** que vous seul pouvez réaliser sur les stages de vos
     étudiants (évaluation, validation d'une demande de convention), chacune
     avec son bouton, classées par priorité (*Urgent* : alerte ci-dessus ;
@@ -135,7 +135,7 @@ vendor/bin/phpunit --testsuite mod_stagesynthesis_testsuite
 |---|---|
 | `managelinks_access_test.php` | Qui peut gérer les liens et qui voit le lien : l'enseignant non éditeur n'a ni l'un ni l'autre mais garde l'accès à la synthèse ; l'enseignant éditeur et le manager ont les deux. |
 | `backup_restore_test.php` | Restauration des liens : un lien vers une activité sauvegardée en même temps suit sa copie, un lien vers une activité extérieure reste en l'état sur le même site. |
-| `action_rows_test.php` | Actions à mener et alerte de la page de synthèse : seuls les étudiants attribués et les actions que l'enseignant peut réaliser, classées par priorité et munies de leur bouton ; l'alerte signale toute convention non signée de ses étudiants. |
+| `action_rows_test.php` | Actions à mener et alerte de la page de synthèse : seuls les étudiants attribués et les actions que l'enseignant peut réaliser, classées par priorité et munies de leur bouton ; l'alerte se limite aux conventions qu'il a à valider. |
 
 ## Licence
 

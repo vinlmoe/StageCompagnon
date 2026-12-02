@@ -36,8 +36,7 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
 final class action_rows_test extends \advanced_testcase {
     /**
      * Seules les actions que l'enseignant peut réaliser lui-même, sur ses seuls étudiants, classées
-     * par priorité ; l'alerte, elle, signale toute convention non signée de ses étudiants, quel que
-     * soit celui qu'elle attend.
+     * par priorité ; l'alerte se limite de même aux conventions qu'il a à valider.
      */
     public function test_action_rows_and_alerts(): void {
         global $DB;
@@ -75,7 +74,7 @@ final class action_rows_test extends \advanced_testcase {
             'conventionstatus' => STAGE_CONVENTION_TEACHERPENDING,
             'datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS,
         ]);
-        // Convention à demander par l'étudiant : signalée en alerte, mais pas une action de l'enseignant.
+        // Convention à demander par l'étudiant : pas une action de l'enseignant, ni dans la liste ni en alerte.
         $imminent = $newentry(['datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS]);
         $validated = $newentry(['status' => STAGE_STATUS_VALIDE_DEVE, 'conventionstatus' => STAGE_CONVENTION_SIGNED]);
         $notmine = $newentry(['datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS], false);
@@ -90,9 +89,9 @@ final class action_rows_test extends \advanced_testcase {
         $this->assertSame(['teachereval'], $rows[1]->pendingactions);
 
         $cm = get_coursemodule_from_instance('stagesynthesis', $synthesis->id);
-        $alerts = stagesynthesis_render_convention_alerts($activelinks, $cm);
-        $this->assertStringContainsString(fullname($DB->get_record('user', ['id' => $imminent->userid])), $alerts);
+        $alerts = stagesynthesis_render_convention_alerts($rows, $cm);
         $this->assertStringContainsString(fullname($DB->get_record('user', ['id' => $tovalidate->userid])), $alerts);
+        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $imminent->userid])), $alerts);
         $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $notmine->userid])), $alerts);
 
         // Chaque action a son bouton ; l'étudiant qui doit seul agir n'apparaît pas.

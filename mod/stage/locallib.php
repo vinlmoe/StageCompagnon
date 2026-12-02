@@ -2984,12 +2984,26 @@ function stage_get_convention_alert_entries($stageid, ?array $userids = null) {
  * stage_get_convention_alert_entries()), chaque étudiant menant à sa situation détaillée dans le
  * tableau de pilotage.
  *
+ * Pour un enseignant référent ($teacherid), l'alerte se limite à ce qu'il peut faire lui-même :
+ * les demandes de convention qu'il a encore à valider (voir stage_convention_user_validations()).
+ *
  * @param stdClass $cm Course-module de l'activité.
  * @param int[]|null $userids Si fourni, limite aux étudiants de cette liste (enseignant référent).
+ * @param int|null $teacherid Si fourni, limite aux conventions que cet enseignant doit valider.
  * @return string HTML, vide s'il n'y a rien à signaler.
  */
-function stage_render_stage_convention_alerts(stdClass $cm, ?array $userids = null) {
+function stage_render_stage_convention_alerts(stdClass $cm, ?array $userids = null, $teacherid = null) {
+    global $DB;
+
     $entries = stage_get_convention_alert_entries($cm->instance, $userids);
+    if ($entries && $teacherid) {
+        $stage = $DB->get_record('stage', ['id' => $cm->instance], '*', MUST_EXIST);
+        $context = context_module::instance($cm->id);
+        $entries = array_filter(
+            $entries,
+            fn($entry) => stage_convention_user_validations($stage, $entry, $context, $teacherid) !== []
+        );
+    }
     if (empty($entries)) {
         return '';
     }

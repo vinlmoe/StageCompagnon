@@ -16,7 +16,8 @@ changements. À tenir à jour à chaque modification de `version.php`.
   - Alerte *Signature manquante* en tête de page : les stages à moins d'une semaine de leur début
     sans convention signée, quels que soient les filtres, avec ce qu'attend la convention
     (étudiant, enseignant, DEVE, signataires). Reprise sur le tableau de pilotage, pour toute la
-    promotion (DEVE) ou pour ses seuls étudiants (enseignant référent).
+    promotion (DEVE) ou, pour un enseignant référent, limitée aux demandes de convention de ses
+    étudiants qu'il a lui-même à valider.
   - Nouvelle action DEVE *Convention non signée à l'approche du stage : relancer*, quand la
     convention d'un stage imminent attend encore l'étudiant ou l'enseignant ; elle mène à la
     situation de l'étudiant.
@@ -333,9 +334,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ### mod_stagesynthesis
 - Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont
-  reprises pour les étudiants de l'enseignant, toutes promotions confondues. La liste ne garde que
-  les actions qu'il peut réaliser lui-même (évaluation, validation d'une demande de convention),
-  chacune avec son bouton. Tests `action_rows_test`.
+  reprises pour les étudiants de l'enseignant, toutes promotions confondues, limitées à ce qu'il
+  peut réaliser lui-même : évaluation et validation d'une demande de convention, chacune avec son
+  bouton ; l'alerte ne signale que les demandes de convention qu'il a à valider. Tests `action_rows_test`.
   Version `2026120200`, dépendance portée à `mod_stage` `2026120200`.
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
   les pages appellent des fonctions arrivées avec les versions `2026100301` à `2026102600`.

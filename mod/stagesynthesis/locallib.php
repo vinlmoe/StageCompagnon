@@ -484,36 +484,32 @@ function stagesynthesis_get_action_rows(array $activelinks, $userid) {
 
 /**
  * Encadré d'alerte des conventions non signées à moins d'une semaine du stage (voir
- * stage_render_convention_alerts()), pour les étudiants attribués à l'enseignant dans toutes les
- * activités actives.
+ * stage_render_convention_alerts()), limité comme la liste des actions à ce que l'enseignant peut
+ * faire lui-même : parmi ses actions à mener (voir stagesynthesis_get_action_rows()), celles des
+ * stages en alerte, c'est-à-dire les demandes de convention qu'il a encore à valider.
  *
- * @param array $activelinks Voir stagesynthesis_get_active_links().
+ * @param array $rows Voir stagesynthesis_get_action_rows().
  * @param stdClass $cm Course-module de la synthèse.
  * @return string HTML, vide s'il n'y a rien à signaler.
  */
-function stagesynthesis_render_convention_alerts(array $activelinks, stdClass $cm) {
+function stagesynthesis_render_convention_alerts(array $rows, stdClass $cm) {
     $items = [];
-    foreach ($activelinks as $link) {
-        $entries = stage_get_convention_alert_entries($link->stage->id, $link->assignedids);
-        if (empty($entries)) {
+    foreach ($rows as $row) {
+        if (empty($row->conventionalert)) {
             continue;
         }
-        $students = stage_get_entry_users($entries);
-        foreach ($entries as $entry) {
-            $student = $students[$entry->userid] ?? null;
-            $items[] = (object) [
-                'entry' => $entry,
-                'coursename' => $link->coursename,
-                'student' => $student ? html_writer::link(
-                    new moodle_url(
-                        '/mod/stagesynthesis/dashboard.php',
-                        ['id' => $cm->id, 'studentid' => $student->id, 'cmid' => $link->cm->id]
-                    ),
-                    fullname($student)
-                ) : '-',
-                'themename' => isset($link->themes[$entry->themeid]) ? format_string($link->themes[$entry->themeid]->name) : '-',
-            ];
-        }
+        $items[] = (object) [
+            'entry' => $row,
+            'coursename' => $row->coursename,
+            'student' => html_writer::link(
+                new moodle_url(
+                    '/mod/stagesynthesis/dashboard.php',
+                    ['id' => $cm->id, 'studentid' => $row->userid, 'cmid' => $row->cmid]
+                ),
+                s($row->studentfullname)
+            ),
+            'themename' => $row->themename,
+        ];
     }
 
     usort($items, fn($a, $b) => ((int) $a->entry->datestart <=> (int) $b->entry->datestart)
