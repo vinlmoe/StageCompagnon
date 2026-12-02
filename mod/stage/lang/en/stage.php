@@ -1609,3 +1609,37 @@ $string['signvetdepositinfo'] = 'If electronic signature runs into trouble: the 
     . 'cancels the request in progress.';
 $string['signvetfollow'] = 'Follow signatures';
 $string['signvetpagetitle'] = 'Agreement signature follow-up';
+$string['signvetchoiceinfo'] = "This activity signs its agreements through Sign.vet. Box ticked: paper agreement, to print and sign "
+    . "by hand; nothing is sent to Sign.vet. Box unticked: the agreement is sent for electronic signature "
+    . "as soon as it is validated.";
+$string['signvetinvalidtoken'] = "This follow-up link is not valid or is no longer active.";
+$string['signvetnorequest'] = "This agreement has not been sent for electronic signature.";
+$string['signvetstatusfor'] = "Internship agreement of {\$a->student} - {\$a->structure}";
+$string['signvetstatushelp'] = "Each signatory signs from the invitation Sign.vet sent them by email. This page only shows where "
+    . "signatures stand.";
+$string['signvetsummary_running'] = "The agreement is being signed.";
+$string['signvetsummary_signed'] = "The agreement is signed by every party.";
+$string['signvetsummary_stopped'] = "Electronic signature of this agreement has stopped (request {\$a}). The registrar is handling it.";
+$string['signvettutorbody'] = "Hello,\n\nThe internship agreement of {\$a->student} ({\$a->stage}) has just been sent for "
+    . "electronic signature. You will also receive an email from the Sign.vet service inviting you to sign "
+    . "it.\n\nYou can follow where every party's signature stands at this address:\n{\$a->url}\n\nThis page "
+    . "is read-only.";
+$string['signvettutorsubject'] = "Internship agreement of {\$a->student}: signature follow-up";
+$string['saveandrequestconvention'] = 'Save and request the agreement';
+$string['signvetmobile'] = "Mobile (SMS)";
+$string['signvetmobileinfo'] = "The signing code is sent by SMS only to a number confirmed as a mobile in the agreement request "
+    . "(\"This number is a mobile\" box) and of a recognised form: French mobile (06, 07, overseas "
+    . "departments included) or foreign mobile entered with its country code (+32..., 0041...). With no "
+    . "phone, no confirmation or a landline, the signatory signs by email only; correct the agreement "
+    . "request before sending if needed.";
+$string['signvetnomobile'] = "Email only";
+$string['phonecountry'] = "Country code";
+$string['phonecountryemailonly'] = ": signs by email only";
+$string['phonecountryfrance'] = "France (+33), or country code typed in the number";
+$string['phoneismobile'] = "This number is a mobile";
+$string['phonemobileinfo'] = "Electronic signature: the signing code is sent by SMS. For each phone below, choose the country "
+    . "code and tick \"This number is a mobile\" only if it really is one. Without this confirmation (no mobile, landline), the person will "
+    . "sign by email only.";
+$string['phonenotmobile'] = "This number is not recognised as a mobile of the given country. Check the number and the country "
+    . "code (the number may also be entered with its country code: +32..., 0041...) or untick the box: the "
+    . "person will then sign by email only.";

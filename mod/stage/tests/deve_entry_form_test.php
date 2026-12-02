@@ -187,4 +187,27 @@ final class deve_entry_form_test extends \advanced_testcase {
         $this->assertArrayNotHasKey('enabled', $start);
         $this->assertTrue($mform->elementExists('perioddelete[0]'));
     }
+
+    /**
+     * Le formulaire propose d'enregistrer le stage puis d'enchaîner sur sa demande de convention,
+     * en plus de l'enregistrement simple.
+     */
+    public function test_form_offers_save_and_request_convention(): void {
+        $this->resetAfterTest();
+        /** @var \mod_stage_generator $generator */
+        $generator = $this->getDataGenerator()->get_plugin_generator('mod_stage');
+        $course = $this->getDataGenerator()->create_course();
+        $stage = $this->getDataGenerator()->create_module('stage', ['course' => $course]);
+        $theme = $generator->create_theme($stage);
+        $student = $this->getDataGenerator()->create_user();
+
+        $mform = new deve_entry_form(null, [
+            'themes' => [$theme], 'students' => [$student], 'stageid' => $stage->id, 'periods' => [],
+        ]);
+        $html = $mform->render();
+        $this->assertStringContainsString('name="submitbutton"', $html);
+        $this->assertStringContainsString('name="saveandrequest"', $html);
+        $this->assertStringContainsString(get_string('saveandrequestconvention', 'mod_stage'), $html);
+        $this->assertStringContainsString('name="cancel"', $html);
+    }
 }

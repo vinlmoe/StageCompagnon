@@ -180,6 +180,7 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
             'studentaddress', 'studentphone', 'hostaddress', 'hostrepresentative',
             'hostrepresentativetitle', 'hostservice', 'hostphone', 'hostemail', 'hostlocation',
             'tutorname', 'tutorfunction', 'tutorphone', 'tutoremail',
+            'studentphonemobile', 'hostphonemobile', 'tutorphonemobile',
             'nightpresence', 'sundaypresence', 'holidaypresence', 'homebased', 'othermodality',
             'hasleave', 'leavedays', 'leavemodalities', 'gratificationamount', 'siret',
             'paperrequestedbystudent', 'paperrequestedbyteacher', 'timecreated', 'timemodified',

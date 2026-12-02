@@ -125,7 +125,15 @@ class deve_entry_form extends \moodleform {
         // en sont déduites (première et dernière date couvertes, voir stage_save_entry_periods()).
         stage_add_period_fields($this, $mform, count($this->_customdata['periods'] ?? []));
 
-        $this->add_action_buttons();
+        // Deux enregistrements possibles : revenir à la liste, ou enchaîner sur la demande de
+        // convention de ce stage, que la DEVE dépose alors au nom de l'étudiant (voir register.php).
+        $buttons = [
+            $mform->createElement('submit', 'submitbutton', get_string('savechanges')),
+            $mform->createElement('submit', 'saveandrequest', get_string('saveandrequestconvention', 'mod_stage')),
+            $mform->createElement('cancel'),
+        ];
+        $mform->addGroup($buttons, 'buttonar', '', [' '], false);
+        $mform->closeHeaderBefore('buttonar');
     }
 
     /**

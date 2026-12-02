@@ -105,6 +105,7 @@ final class signvet_test extends \advanced_testcase {
             'yearsituation' => 'normal',
             'stagetype' => 'obligatoire',
             'studentphone' => '06 12 34 56 78',
+            'studentphonemobile' => 1,
             'tutorname' => 'Alex Durand',
             'tutoremail' => 'tuteur@example.com',
             'tutorphone' => '04 72 00 00 00',
@@ -171,6 +172,10 @@ final class signvet_test extends \advanced_testcase {
             $this->service->emails($first)
         );
         $this->assertSame('ANYONE_SIGNATURE', $this->service->transactions[$first]['data']['useCase']);
+        // Le mobile de l'étudiant, confirmé comme tel, est transmis pour le SMS ; la ligne fixe du
+        // maître de stage ne l'est pas : il signe par courriel seul.
+        $mobiles = array_column($this->service->transactions[$first]['recipients'], 'mobile', 'email');
+        $this->assertSame(['etudiant@example.com' => '+33612345678'], $mobiles);
         $sent = reset($this->service->transactions[$first]['documents']);
         $this->assertSame('pdf', client::file_extension($sent));
         $this->assertSame($request->sourcehash, hash('sha256', $sent));
@@ -334,7 +339,9 @@ final class signvet_test extends \advanced_testcase {
         $second = $DB->get_record('stage_signvet_request', ['id' => $second->id], '*', MUST_EXIST);
         $this->assertSame(manager::STATE_REFUSED, $second->state);
         $this->assertStringContainsString('Dates à corriger', $second->lasterror);
-        $this->assertCount(1, $sink->get_messages());
+        // Deux courriels : le lien de suivi remis au maître de stage à l'envoi, puis le refus
+        // signalé à la personne qui a envoyé la convention.
+        $this->assertCount(2, $sink->get_messages());
         $this->assertEquals(STAGE_CONVENTION_EDITED, $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id]));
 
         $this->assertSame((int) $request->id, (int) manager::resumable_parent((int) $entry->id)->id);
@@ -407,6 +414,151 @@ final class signvet_test extends \advanced_testcase {
         $this->assertSame('CANCELLED', $this->service->transactions[$request->externalref]['status']);
         $this->assertSame(manager::STATE_CANCELLED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
         $this->assertNull(manager::active_request((int) $entry->id));
+    }
+
+    /**
+     * Envoi depuis les pages de la DEVE (validation d'une demande sans cadre de signatures, bouton
+     * « Envoyer en signature ») : la demande part et le message dit ce qu'il en est. Le PDF envoyé
+     * ne porte pas le cadre de signatures, réservé à la convention papier. Un signataire sans
+     * adresse donne un message d'erreur, sans exception.
+     */
+    public function test_send_reports_outcome(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $outcome = manager::send($stage, $entry, $context, (int) $USER->id);
+        $this->assertTrue($outcome['sent']);
+        $this->assertSame(get_string('signvetsent', 'mod_stage'), $outcome['message']);
+        $request = manager::active_request((int) $entry->id);
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $withframe = stage_build_convention_pdf($stage, $entry, $context, true)['pdf']->Output('', 'S');
+        $this->assertLessThan(strlen($withframe), strlen(manager::stored_file($request, 'envoi')->get_content()));
+
+        // Déjà en cours : pas de seconde demande.
+        $again = manager::send($stage, $entry, $context, (int) $USER->id);
+        $this->assertFalse($again['sent']);
+        $this->assertSame(1, $DB->count_records('stage_signvet_request'));
+
+        // Service injoignable : l'envoi est remis à plus tard, la demande reste à créer.
+        manager::cancel((int) $request->id);
+        manager::advance((int) $request->id);
+        $this->service->fail_next(503);
+        $later = manager::send($stage, $entry, $context, (int) $USER->id);
+        $this->assertFalse($later['sent']);
+        $this->assertSame(\core\output\notification::NOTIFY_WARNING, $later['type']);
+        $this->assertSame(manager::STATE_PENDING, manager::active_request((int) $entry->id)->state);
+    }
+
+    /**
+     * Suivi en lecture seule (étudiant, enseignant référent, maître de stage) : les signataires et
+     * leur état, sans adresse. Le maître de stage reçoit à l'envoi un lien à jeton, qui désigne
+     * la saisie tant que la demande existe.
+     */
+    public function test_readonly_follow_up(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $this->assertStringContainsString(
+            get_string('signvetnorequest', 'mod_stage'),
+            manager::readonly_status($stage, $entry)
+        );
+
+        $sink = $this->redirectEmails();
+        $request = $this->send($stage, $entry, $context);
+        $messages = $sink->get_messages();
+        $this->assertCount(1, $messages);
+        $this->assertSame('tuteur@example.com', $messages[0]->to);
+        $this->assertSame(64, strlen($request->viewtoken));
+        $body = str_replace("=\r\n", '', $messages[0]->body);
+        $this->assertStringContainsString('signvet_status.php?token=3D' . $request->viewtoken, $body);
+
+        $this->assertEquals($entry->id, manager::entry_by_view_token($request->viewtoken)->id);
+        $this->assertNull(manager::entry_by_view_token(str_repeat('a', 64)));
+        $this->assertNull(manager::entry_by_view_token('court'));
+
+        $this->service->sign($request->externalref, 'tuteur@example.com');
+        manager::advance((int) $request->id);
+        $html = manager::readonly_status($stage, $entry);
+        $this->assertStringContainsString('Alex Durand', $html);
+        $this->assertStringContainsString(get_string('signvetrecipientstatus_completed', 'mod_stage'), $html);
+        $this->assertStringContainsString(get_string('signvetestablishmentwaiting', 'mod_stage'), $html);
+        $this->assertStringContainsString(get_string('signvetsummary_running', 'mod_stage'), $html);
+        $this->assertStringNotContainsString('@example.com', $html);
+
+        // L'étape 2 ne porte pas de jeton, et n'adresse pas de second courriel au maître de stage.
+        $this->service->sign($request->externalref);
+        manager::advance((int) $request->id);
+        $this->assertNull($this->establishment_request((int) $entry->id)->viewtoken);
+        $this->assertCount(1, $sink->get_messages());
+
+        stage_delete_entries([$entry->id], $context);
+        $this->assertNull(manager::entry_by_view_token($request->viewtoken));
+    }
+
+    /**
+     * Un téléphone n'est transmis que s'il est confirmé comme mobile dans la convention : un mobile
+     * non confirmé donne une signature par courriel seul. Une confirmation sur un numéro qui n'a
+     * pas la forme d'un mobile est refusée par les formulaires.
+     */
+    public function test_mobile_must_be_confirmed(): void {
+        [$stage, $entry] = $this->prepare(['studentphonemobile' => 0, 'tutorphone' => '07 51 22 33 44']);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('', $mobiles['etudiant@example.com']);
+        $this->assertSame('', $mobiles['tuteur@example.com']);
+
+        stage_save_convention_detail($entry->id, (object) ['tutorphonemobile' => 1]);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('+33751223344', $mobiles['tuteur@example.com']);
+
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'studentphone' => '06 12 34 56 78', 'studentphonemobile' => 1,
+            'hostphone' => '04 72 00 00 00', 'hostphonemobile' => 0,
+            'tutorphone' => '+32 470 12 34 56', 'tutorphonemobile' => 1,
+        ]));
+        $errors = stage_validate_phone_mobile_flags([
+            'hostphone' => '04 72 00 00 00', 'hostphonemobile' => 1,
+            'tutorphone' => '087 123 4567', 'tutorphonemobile' => 1,
+        ]);
+        $this->assertSame(['hostphonemobile', 'tutorphonemobile'], array_keys($errors));
+
+        // Indicatif choisi dans la liste : le numéro national est contrôlé et enregistré avec lui.
+        $this->assertSame('+32 470 12 34 56', stage_phone_with_country('0470 12 34 56', '32'));
+        $this->assertSame('+39 347 123 4567', stage_phone_with_country('347 123 4567', '39'));
+        $this->assertSame('06 12 34 56 78', stage_phone_with_country('06 12 34 56 78', '33'));
+        $this->assertSame('+41 79 123 45 67', stage_phone_with_country('+41 79 123 45 67', '32'));
+        $this->assertSame('+32470123456', manager::normalise_mobile(stage_phone_with_country('0470 12 34 56', '32')));
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'tutorphone' => '0470 12 34 56', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1,
+        ]));
+        $this->assertSame(['tutorphonemobile'], array_keys(stage_validate_phone_mobile_flags([
+            'tutorphone' => '02 123 45 67', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1,
+        ])));
+        $this->assertSame('33', (string) array_key_first(stage_phone_country_options()));
+
+        // Amérique du Nord : le numéro est gardé avec son indicatif, mais n'est jamais transmis.
+        $this->assertArrayHasKey('1', stage_phone_country_options());
+        $this->assertSame('+1 212 555 0123', stage_phone_with_country('212 555 0123', '1'));
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'tutorphone' => '212 555 0123', 'tutorphonecountry' => '1', 'tutorphonemobile' => 1,
+        ]));
+        stage_save_convention_detail($entry->id, (object) ['tutorphone' => '+1 212 555 0123', 'tutorphonemobile' => 1]);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('', $mobiles['tuteur@example.com']);
+        $target = (object) ['tutorphone' => '0470 12 34 56'];
+        stage_copy_phone_mobile_flags(
+            $target,
+            (object) ['tutorphone' => '0470 12 34 56', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1],
+            0
+        );
+        $this->assertSame('+32 470 12 34 56', $target->tutorphone);
+        $this->assertSame(1, $target->tutorphonemobile);
+
+        // Case absente du formulaire (activité papier) : la confirmation enregistrée est gardée.
+        $target = new \stdClass();
+        stage_copy_phone_mobile_flags($target, (object) ['studentphonemobile' => 1], (int) $entry->id);
+        $this->assertSame(1, $target->studentphonemobile);
+        $this->assertSame(1, $target->tutorphonemobile);
+        $this->assertSame(0, $target->hostphonemobile);
     }
 
     /**
@@ -503,9 +655,25 @@ final class signvet_test extends \advanced_testcase {
      * corps de l'envoi du document, contenu des fichiers rendus.
      */
     public function test_formatting(): void {
+        // Mobiles reconnus : français (métropole et outre-mer), étrangers avec indicatif.
         $this->assertSame('+33612345678', manager::normalise_mobile('06 12.34-56 78'));
+        $this->assertSame('+33752345678', manager::normalise_mobile('+33 (0)7 52 34 56 78'));
+        $this->assertSame('+262692123456', manager::normalise_mobile('0692 12 34 56'));
+        $this->assertSame('+596696123456', manager::normalise_mobile('06 96 12 34 56'));
         $this->assertSame('+41791234567', manager::normalise_mobile('0041 79 123 45 67'));
-        $this->assertSame('+3225551234', manager::normalise_mobile('+32 (2) 555 12 34'));
+        $this->assertSame('+32470123456', manager::normalise_mobile('+32 470 12 34 56'));
+        $this->assertSame('+353871234567', manager::normalise_mobile('+353 87 123 4567'));
+        // Pas de SMS : ligne fixe, numéro étranger sans indicatif, pays inconnu, saisie illisible.
+        $this->assertSame('+41731234567', manager::normalise_mobile('+41 73 123 45 67'));
+        $this->assertSame('+262709212345', manager::normalise_mobile('07 09 21 23 45'));
+        // Tranches non attribuées aux mobiles, Amérique du Nord (mobiles et fixes indistincts).
+        $this->assertSame('', manager::normalise_mobile('07 12 34 56 78'));
+        $this->assertSame('', manager::normalise_mobile('+1 212 555 0123'));
+        $this->assertSame('', manager::normalise_mobile('04 72 00 00 00'));
+        $this->assertSame('', manager::normalise_mobile('+33 4 72 00 00 00'));
+        $this->assertSame('', manager::normalise_mobile('+32 (2) 555 12 34'));
+        $this->assertSame('', manager::normalise_mobile('087 123 4567'));
+        $this->assertSame('', manager::normalise_mobile('+998 90 123 45 67'));
         $this->assertSame('', manager::normalise_mobile('poste 12'));
         $this->assertSame('', manager::normalise_mobile(''));
 

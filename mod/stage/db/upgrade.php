@@ -1465,5 +1465,35 @@ function xmldb_stage_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120100, 'stage');
     }
 
+    if ($oldversion < 2026120200) {
+        // Jeton de consultation du suivi des signatures, pour le maître de stage sans compte.
+        $table = new xmldb_table('stage_signvet_request');
+        $field = new xmldb_field('viewtoken', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'documentref');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $index = new xmldb_index('viewtoken', XMLDB_INDEX_UNIQUE, ['viewtoken']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+
+        upgrade_mod_savepoint(true, 2026120200, 'stage');
+    }
+
+    if ($oldversion < 2026120202) {
+        // Signature électronique : confirmation, pour chaque téléphone de la convention, qu'il
+        // s'agit d'un mobile. Les numéros déjà enregistrés ne sont pas confirmés : sans
+        // confirmation, la personne signe par courriel seul.
+        $table = new xmldb_table('stage_convention_detail');
+        foreach (['studentphone', 'hostphone', 'tutorphone'] as $phone) {
+            $field = new xmldb_field($phone . 'mobile', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', $phone);
+            if (!$dbman->field_exists($table, $field)) {
+                $dbman->add_field($table, $field);
+            }
+        }
+
+        upgrade_mod_savepoint(true, 2026120202, 'stage');
+    }
+
     return true;
 }

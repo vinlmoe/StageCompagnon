@@ -170,7 +170,7 @@ class manager {
             $student->firstname,
             $student->lastname,
             $student->email,
-            (string) ($detail->studentphone ?? '')
+            !empty($detail->studentphonemobile) ? (string) ($detail->studentphone ?? '') : ''
         );
 
         [$firstname, $lastname] = self::split_name((string) ($detail->tutorname ?? ''));
@@ -179,7 +179,7 @@ class manager {
             $firstname,
             $lastname,
             (string) ($detail->tutoremail ?? ''),
-            (string) ($detail->tutorphone ?? '')
+            !empty($detail->tutorphonemobile) ? (string) ($detail->tutorphone ?? '') : ''
         );
 
         // À défaut de représentant nommé, la demande est adressée à l'organisme lui-même.
@@ -190,7 +190,7 @@ class manager {
             $firstname,
             $lastname,
             (string) ($detail->hostemail ?? ''),
-            (string) ($detail->hostphone ?? '')
+            !empty($detail->hostphonemobile) ? (string) ($detail->hostphone ?? '') : ''
         );
 
         // Même choix que sur la convention : l'enseignant retenu à la demande, à défaut le premier
@@ -319,6 +319,121 @@ class manager {
     }
 
     /**
+     * Demandes à présenter pour une saisie : la dernière étape 1 et, si elle existe, la dernière
+     * étape 2 qui en découle. Les demandes antérieures ne figurent qu'à l'historique.
+     *
+     * @param int $entryid
+     * @return array Étape 1 et étape 2 (chacune stdClass ou null).
+     */
+    public static function current_requests(int $entryid): array {
+        $parties = null;
+        $establishment = null;
+        foreach (self::requests($entryid) as $request) {
+            if ((int) $request->phase === self::PHASE_PARTIES) {
+                $parties = $request;
+                $establishment = null;
+            } else if ($parties && (int) $request->parentid === (int) $parties->id) {
+                $establishment = $request;
+            }
+        }
+        return [$parties, $establishment];
+    }
+
+    /**
+     * Libellé de l'état d'un signataire : sollicité, a signé (avec la date), a refusé (avec le motif).
+     *
+     * @param array $recipient Signataire d'une demande.
+     * @param bool $withrefusal Afficher le motif d'un refus.
+     * @return string HTML.
+     */
+    public static function recipient_state_label(array $recipient, bool $withrefusal = true): string {
+        $status = $recipient['status'] !== '' ? $recipient['status'] : 'NONE';
+        $known = ['NONE', 'CREATED', 'REQUESTED', 'IN_PROGRESS', 'COMPLETED', 'REFUSED'];
+        $label = in_array($status, $known, true)
+            ? get_string('signvetrecipientstatus_' . strtolower($status), 'mod_stage') : s($status);
+        if (in_array($status, ['COMPLETED', 'REFUSED'], true) && !empty($recipient['statustime'])) {
+            $label .= ' (' . userdate($recipient['statustime'], get_string('strftimedatetimeshort', 'langconfig')) . ')';
+        }
+        if ($withrefusal && $status === 'REFUSED' && $recipient['refusal'] !== '') {
+            $label .= ' : ' . s($recipient['refusal']);
+        }
+        return $label;
+    }
+
+    /**
+     * Suivi des signatures en lecture seule, pour l'étudiant, l'enseignant référent et le maître de
+     * stage : qui doit signer, à quel titre, et où chacun en est. Ni adresse, ni fichier, ni action.
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @return string HTML.
+     */
+    public static function readonly_status(\stdClass $stage, \stdClass $entry): string {
+        [$parties, $establishment] = self::current_requests((int) $entry->id);
+        if (!$parties) {
+            return \html_writer::div(get_string('signvetnorequest', 'mod_stage'), 'alert alert-info');
+        }
+        $table = new \html_table();
+        $table->head = [get_string('signvetrole', 'mod_stage'), get_string('name'), get_string('status')];
+        $table->attributes['class'] = 'generaltable';
+        $rows = [];
+        foreach ([$parties, $establishment] as $request) {
+            foreach ($request ? self::recipients($request) : [] as $recipient) {
+                $roles = array_map(fn($role) => get_string('signvetrole_' . $role, 'mod_stage'), $recipient['roles']);
+                $rows[] = [
+                    implode(', ', $roles),
+                    s(trim($recipient['firstname'] . ' ' . $recipient['lastname'])),
+                    self::recipient_state_label($recipient, false),
+                ];
+            }
+        }
+        if (!$establishment) {
+            foreach (self::establishment($stage)['signers'] as $signer) {
+                $rows[] = [
+                    get_string('signvetrole_establishment', 'mod_stage'),
+                    s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
+                    get_string('signvetestablishmentwaiting', 'mod_stage'),
+                ];
+            }
+        }
+        $table->data = $rows;
+
+        // État d'ensemble : celui de la demande la plus avancée.
+        $last = $establishment ?: $parties;
+        if ((int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED) {
+            $summary = \html_writer::div(get_string('signvetsummary_signed', 'mod_stage'), 'alert alert-success');
+        } else if (
+            in_array($last->state, [self::STATE_PENDING, self::STATE_SENT], true)
+                || ($last === $parties && $last->state === self::STATE_COMPLETED)
+        ) {
+            $summary = \html_writer::div(get_string('signvetsummary_running', 'mod_stage'), 'alert alert-info');
+        } else {
+            $summary = \html_writer::div(
+                get_string('signvetsummary_stopped', 'mod_stage', get_string('signvetstate_' . $last->state, 'mod_stage')),
+                'alert alert-warning'
+            );
+        }
+        return $summary . \html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage')) . \html_writer::table($table);
+    }
+
+    /**
+     * Saisie désignée par le jeton de consultation remis au maître de stage.
+     *
+     * @param string $token
+     * @return \stdClass|null Saisie, ou null si le jeton ne désigne aucune demande.
+     */
+    public static function entry_by_view_token(string $token): ?\stdClass {
+        global $DB;
+
+        if (strlen($token) !== 64) {
+            return null;
+        }
+        $entryid = $DB->get_field('stage_signvet_request', 'entryid', ['viewtoken' => $token]);
+        $entry = $entryid ? $DB->get_record('stage_entry', ['id' => $entryid]) : null;
+        return $entry ?: null;
+    }
+
+    /**
      * Dernière étape 1 signée par tous dont l'étape 2 n'a pas abouti (refus, expiration, annulation,
      * erreur) : la convention peut être renvoyée à l'établissement seul, sans redemander les
      * signatures déjà obtenues.
@@ -425,9 +540,9 @@ class manager {
             }
 
             // Le PDF envoyé est figé ici : c'est lui, et non une convention régénérée plus tard,
-            // que les parties signent. Il porte le cadre des signatures, qui nomme chaque partie
-            // et sa qualité.
-            $result = stage_build_convention_pdf($stage, $entry, $context, true);
+            // que les parties signent. Il ne porte pas le cadre des signatures, réservé à la
+            // convention papier signée à la main.
+            $result = stage_build_convention_pdf($stage, $entry, $context, false);
             if ($result['error']) {
                 throw new \moodle_exception($result['error'], 'mod_stage');
             }
@@ -451,6 +566,56 @@ class manager {
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Envoie la convention en signature et crée aussitôt la demande chez Sign.vet, pour les pages
+     * de la DEVE : rend le message à afficher, que l'envoi ait abouti, qu'il soit remis à plus tard
+     * (service injoignable) ou qu'il soit refusé (signataire sans adresse, option désactivée...).
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @param \context $context Contexte du module.
+     * @param int $userid Membre de la DEVE qui envoie la convention.
+     * @param bool $establishmentonly Voir start().
+     * @return array ['message' => string, 'type' => type de notification, 'sent' => bool]
+     */
+    public static function send(
+        \stdClass $stage,
+        \stdClass $entry,
+        \context $context,
+        int $userid,
+        bool $establishmentonly = false
+    ): array {
+        global $DB;
+
+        try {
+            $request = self::start($stage, $entry, $context, $userid, $establishmentonly);
+            self::advance((int) $request->id);
+        } catch (\moodle_exception $e) {
+            return ['message' => $e->getMessage(), 'type' => \core\output\notification::NOTIFY_ERROR, 'sent' => false];
+        }
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        if ($request->state === self::STATE_SENT) {
+            return [
+                'message' => get_string('signvetsent', 'mod_stage'),
+                'type' => \core\output\notification::NOTIFY_SUCCESS,
+                'sent' => true,
+            ];
+        }
+        if ($request->state === self::STATE_FAILED) {
+            return [
+                'message' => get_string('signvetsendfailed', 'mod_stage', $request->lasterror),
+                'type' => \core\output\notification::NOTIFY_ERROR,
+                'sent' => false,
+            ];
+        }
+        // Sign.vet injoignable pour l'instant : la tâche planifiée reprendra l'envoi.
+        return [
+            'message' => get_string('signvetsendpending', 'mod_stage', $request->lasterror),
+            'type' => \core\output\notification::NOTIFY_WARNING,
+            'sent' => false,
+        ];
     }
 
     /**
@@ -720,22 +885,131 @@ class manager {
     }
 
     /**
-     * Met un numéro de téléphone au format international attendu par Sign.vet (+33612345678).
-     * Les numéros français à dix chiffres sont convertis ; un numéro qui n'est ni international
-     * ni français est écarté plutôt que transmis sous une forme que le service refuserait.
+     * Numéros mobiles reconnus, par indicatif de pays : expression que doit vérifier le numéro au
+     * format international, sans le « + ». Un SMS n'arrive pas sur une ligne fixe : seul un numéro
+     * reconnu ici est transmis à Sign.vet.
+     *
+     * Les formes sont celles des plans de numérotation nationaux, telles que les décrit la base
+     * libphonenumber de Google (version 9.0.44, licence Apache 2.0), à laquelle elles ont été
+     * confrontées. L'Amérique du Nord (+1) ne distingue pas ses mobiles de ses fixes par le
+     * numéro : aucun numéro n'y est retenu, ses signataires signent par courriel seul. Aux Pays-Bas, les numéros 097 réservés
+     * aux communications entre machines ne sont pas retenus.
+     *
+     * @return string[] Expressions régulières, indexées par indicatif.
+     */
+    public static function mobile_patterns(): array {
+        return [
+            // France métropolitaine.
+            '33' => '/^33(?:6(?:[0-24-8]\d|3[0-8]|9[589])|7[3-9]\d)\d{6}$/',
+            // La Réunion, Mayotte.
+            '262' => '/^262(?:69(?:2\d\d|3(?:[06][0-6]|1[0-3]|2[0-2]|3[0-39]|4\d|5[0-5]|7[0-37]|8[0-8]|9[0-479]))|7092[0-3]'
+                . '|639(?:0[0-79]|1[019]|[267]\d|3[09]|40|5[05-9]|9[04-79])|7093[5-7])\d{4}$/',
+            // Guadeloupe, Saint-Martin, Saint-Barthélemy.
+            '590' => '/^590(?:69(?:0\d\d|1(?:2[2-9]|3[0-5]))|7090[0-4])\d{4}$/',
+            // Guyane.
+            '594' => '/^594(?:694(?:[0-249]\d|3[0-8])|7093[0-3])\d{4}$/',
+            // Martinique.
+            '596' => '/^596(?:69[67]\d\d|7091[0-3])\d{4}$/',
+            // Belgique.
+            '32' => '/^324[5-9]\d{7}$/',
+            // Suisse.
+            '41' => '/^41(?:6[89]|7[235-9])\d{7}$/',
+            // Luxembourg.
+            '352' => '/^3526(?:[26][18]|5[1568]|7[189]|81|9[128])\d{6}$/',
+            // Allemagne.
+            '49' => '/^49(?:1(?:6[023]|7\d)\d{7,8}|15(?:[0-25-9]\d\d|3(?:10|33)|410)\d{6})$/',
+            // Espagne.
+            '34' => '/^34(?:9(?:6906(?:09|10)|7390\d\d)\d\d|(?:6\d|7[1-48])\d{7})$/',
+            // Italie.
+            '39' => '/^39(?:3[2-9]\d{7,8}|(?:31|43)\d{8})$/',
+            // Royaume-Uni.
+            '44' => '/^44(?:7(?:457[0-57-9]|700[01]|911[028])\d{5}|7(?:[1-3]\d\d|4(?:[0-46-9]\d|5[0-689])'
+                . '|5(?:0[0-8]|[13-9]\d|2[0-35-9])|7(?:0[1-9]|[1-7]\d|8[02-9]|9[0-689])|8(?:[014-9]\d|[23][0-8])'
+                . '|9(?:[024-9]\d|1[02-9]|3[0-689]))\d{6})$/',
+            // Irlande.
+            '353' => '/^3538(?:22|[35-9]\d)\d{6}$/',
+            // Pays-Bas.
+            '31' => '/^316[1-58]\d{7}$/',
+            // Portugal.
+            '351' => '/^351(?:6(?:[06]92(?:30|9\d)|[35]92(?:[049]\d|3[034]))\d{3}|(?:(?:16|6[0356])93|9(?:[1-36]\d\d|480))\d{5})$/',
+            // Autriche.
+            '43' => '/^436(?:485|(?:5[0-3579]|6[013-9]|[7-9]\d)\d)\d{3,9}$/',
+        ];
+    }
+
+    /**
+     * Pays des indicatifs proposés à la saisie d'un téléphone (codes ISO) : ceux dont les mobiles
+     * sont reconnus, et l'Amérique du Nord, dont le numéro est enregistré mais jamais transmis à
+     * Sign.vet. Les départements d'outre-mer se saisissent comme un numéro français.
+     *
+     * @return string[][] Codes de pays, indexés par indicatif.
+     */
+    public static function mobile_countries(): array {
+        return [
+            '33' => ['FR'], '32' => ['BE'], '41' => ['CH'], '352' => ['LU'], '49' => ['DE'], '34' => ['ES'],
+            '39' => ['IT'], '44' => ['GB'], '353' => ['IE'], '31' => ['NL'], '351' => ['PT'], '43' => ['AT'],
+            '1' => ['US', 'CA'],
+        ];
+    }
+
+    /**
+     * Indique un numéro d'Amérique du Nord (+1) de forme valide. Mobiles et fixes ne s'y
+     * distinguent pas : le numéro est gardé dans la convention, mais n'est jamais transmis à
+     * Sign.vet, et son signataire signe par courriel seul.
+     *
+     * @param string $phone Numéro saisi avec son indicatif.
+     * @return bool
+     */
+    public static function is_north_american(string $phone): bool {
+        $phone = preg_replace('/[\s.\-()\/]/u', '', trim($phone));
+        return (bool) preg_match('/^(\+|00)1[2-9]\d{2}[2-9]\d{6}$/', $phone);
+    }
+
+    /**
+     * Numéro de mobile à transmettre à Sign.vet pour l'envoi du code de signature par SMS, au format
+     * international (+33612345678), ou chaîne vide si le téléphone saisi n'est pas reconnu comme un
+     * mobile : numéro absent, ligne fixe, format ou pays inconnu. Le signataire signe alors par
+     * courriel seul.
+     *
+     * Un numéro saisi sans indicatif est lu comme un numéro français : 06 et 07 en métropole, et
+     * les préfixes mobiles des départements d'outre-mer, qui ont leur propre indicatif. Un numéro
+     * étranger doit être saisi avec son indicatif (+32..., 0032...).
      *
      * @param string $phone Numéro saisi librement.
-     * @return string Numéro normalisé, ou chaîne vide.
+     * @return string Numéro de mobile au format international, ou chaîne vide.
      */
     public static function normalise_mobile(string $phone): string {
         $phone = preg_replace('/[\s.\-()\/]/u', '', trim($phone));
         if (strncmp($phone, '00', 2) === 0) {
             $phone = '+' . substr($phone, 2);
         }
-        if (preg_match('/^0[1-9]\d{8}$/', $phone)) {
-            $phone = '+33' . substr($phone, 1);
+        // Indicatif suivi du zéro national, comme dans « +33 (0)6 12 34 56 78 ».
+        $phone = preg_replace('/^\+(33|262|590|594|596|32|41|352|49|39|44|353|31|351|43)0(\d)/', '+$1$2', $phone);
+        if (preg_match('/^0[67]\d{8}$/', $phone)) {
+            // Mobiles d'outre-mer : même forme nationale qu'en métropole, indicatif différent.
+            $overseas = ['0692' => '262', '0693' => '262', '0639' => '262', '0690' => '590', '0691' => '590',
+                '0694' => '594', '0696' => '596', '0697' => '596', '07090' => '590', '07091' => '596',
+                '07092' => '262', '070930' => '594', '070931' => '594', '070932' => '594', '070933' => '594',
+                '070935' => '262', '070936' => '262', '070937' => '262'];
+            $prefix = '33';
+            foreach ($overseas as $start => $code) {
+                if (strncmp($phone, (string) $start, strlen((string) $start)) === 0) {
+                    $prefix = $code;
+                    break;
+                }
+            }
+            $phone = '+' . $prefix . substr($phone, 1);
         }
-        return preg_match('/^\+[1-9]\d{7,14}$/', $phone) ? $phone : '';
+        if (!preg_match('/^\+[1-9]\d{7,14}$/', $phone)) {
+            return '';
+        }
+        $digits = substr($phone, 1);
+        foreach (self::mobile_patterns() as $prefix => $pattern) {
+            if (strncmp($digits, (string) $prefix, strlen((string) $prefix)) === 0 && preg_match($pattern, $digits)) {
+                return $phone;
+            }
+        }
+        return '';
     }
 
     /**
@@ -792,6 +1066,8 @@ class manager {
             'phase' => $phase,
             'externalref' => \core\uuid::generate(),
             'documentref' => \core\uuid::generate(),
+            // Jeton de consultation du suivi, pour le maître de stage qui n'a pas de compte.
+            'viewtoken' => $phase === self::PHASE_PARTIES ? bin2hex(random_bytes(32)) : null,
             'state' => self::STATE_PENDING,
             'step' => 0,
             'attempts' => 0,
@@ -940,6 +1216,63 @@ class manager {
             // La première lecture de l'état suit immédiatement : elle donne le statut des signataires.
             $request->timechecked = 0;
             self::save_progress($request, 4);
+            if ((int) $request->phase === self::PHASE_PARTIES) {
+                self::notify_tutor($request, $entry, $stage);
+            }
+        }
+    }
+
+    /**
+     * Donne au maître de stage, qui n'a pas de compte, le lien de consultation du suivi des
+     * signatures. L'invitation à signer, elle, lui est adressée par Sign.vet.
+     *
+     * @param \stdClass $request Étape 1, envoyée.
+     * @param \stdClass $entry Saisie.
+     * @param \stdClass $stage Activité.
+     * @return void
+     */
+    protected static function notify_tutor(\stdClass $request, \stdClass $entry, \stdClass $stage): void {
+        global $DB;
+
+        $student = $DB->get_record('user', ['id' => $entry->userid, 'deleted' => 0]);
+        if (!$student || empty($request->viewtoken)) {
+            return;
+        }
+        $lang = stage_get_entry_convention_lang($entry);
+        $strings = get_string_manager();
+        foreach (self::recipients($request) as $recipient) {
+            if (!in_array('tutor', $recipient['roles'], true)) {
+                continue;
+            }
+            $a = (object) [
+                'student' => fullname($student),
+                'stage' => stage_plain_string($stage->name),
+                'url' => (new \moodle_url('/mod/stage/signvet_status.php', ['token' => $request->viewtoken]))->out(false),
+            ];
+            $tutor = (object) [
+                'id' => -1,
+                'email' => $recipient['email'],
+                'firstname' => $recipient['firstname'] !== '-' ? $recipient['firstname'] : $recipient['lastname'],
+                'lastname' => $recipient['firstname'] !== '-' ? $recipient['lastname'] : '',
+                'firstnamephonetic' => '',
+                'lastnamephonetic' => '',
+                'middlename' => '',
+                'alternatename' => '',
+                'maildisplay' => true,
+                'mailformat' => 1,
+                'auth' => 'manual',
+                'confirmed' => 1,
+                'suspended' => 0,
+                'deleted' => 0,
+                'emailstop' => 0,
+                'lang' => $lang,
+            ];
+            email_to_user(
+                $tutor,
+                \core_user::get_noreply_user(),
+                $strings->get_string('signvettutorsubject', 'mod_stage', $a, $lang),
+                $strings->get_string('signvettutorbody', 'mod_stage', $a, $lang)
+            );
         }
     }
 
