@@ -407,17 +407,31 @@ if ($active) {
     }
 }
 
-// Voie de secours : déposer une convention signée par un autre moyen (papier, autre outil), qui
-// vaut convention signée. Proposée tant que la convention est éditée, demande en cours ou non.
+// Voies de secours, proposées tant que la convention est éditée, demande en cours ou non : générer
+// la convention avec son cadre de signatures pour la faire signer à la main, puis déposer la
+// convention signée par un autre moyen (papier, autre outil), qui vaut convention signée. Le lien
+// de génération, en GET, ne fait que télécharger le PDF : il ne prévient pas l'étudiant (voir
+// convention.php, qui ne l'avertit qu'à l'envoi de son propre formulaire).
 if ($edited) {
+    $generateurl = new moodle_url('/mod/stage/convention.php', [
+        'id' => $cm->id, 'entryid' => $entry->id, 'confirmgenerate' => 1, 'withsignatures' => 1,
+        'returnurl' => $baseurl->out_as_local_url(false),
+    ]);
     echo html_writer::div(
         html_writer::link(
+            $generateurl,
+            get_string('signvetgeneratepaper', 'mod_stage'),
+            ['class' => 'btn btn-secondary mr-1 mb-1']
+        )
+        . html_writer::link(
             new moodle_url('/mod/stage/convention_sign.php', [
                 'id' => $cm->id, 'entryid' => $entry->id, 'paper' => 1, 'returnurl' => $returnurlparam,
             ]),
             get_string('signvetdeposit', 'mod_stage'),
-            ['class' => 'btn btn-secondary']
-        ) . html_writer::div(get_string('signvetdepositinfo', 'mod_stage'), 'small text-muted mt-1'),
+            ['class' => 'btn btn-secondary mb-1']
+        )
+        . html_writer::div(get_string('signvetgeneratepaperinfo', 'mod_stage'), 'small text-muted mt-1')
+        . html_writer::div(get_string('signvetdepositinfo', 'mod_stage'), 'small text-muted mt-1'),
         'mt-4'
     );
 }

@@ -509,11 +509,15 @@ signer, elle, lui vient de Sign.vet.
 
 **Voie de secours.** Pour assurer la continuité du service si la signature
 électronique ne peut pas aboutir (service indisponible, signataire sans
-courriel, convention signée sur papier), la page de suivi propose *Déposer la
-convention signée* tant que la convention est éditée, qu'une demande soit en
-cours ou non. Le PDF déposé, obligatoire, vaut convention signée : la
-convention passe à **Signée**, et la demande de signature électronique en
-cours est annulée.
+courriel, convention signée sur papier), la page de suivi propose, tant que la
+convention est éditée, qu'une demande soit en cours ou non :
+
+- *Générer la convention avec cadre de signatures* : télécharge la convention
+  à imprimer et faire signer à la main. L'étudiant n'est pas prévenu et la
+  demande en cours n'est pas annulée ;
+- *Déposer la convention signée* : le PDF déposé, obligatoire, vaut convention
+  signée. La convention passe à **Signée**, et la demande de signature
+  électronique en cours est annulée.
 
 > L'intégration suit la documentation de l'API Sign.vet v1.2.3 et est couverte
 > par des tests contre un faux service ; elle doit être essayée en
@@ -737,7 +741,7 @@ vendor/bin/phpunit mod/stage/tests/periods_test.php
 | `stagevet_evaluations_test.php` | Import StageVet des évaluations : export actuel à 60 colonnes (BOM, cellules multilignes, guillemets), mise à jour d'un stage existant sans doublon ni effacement, évaluation saisie dans l'activité conservée, en-têtes tolérants, courriel unique à l'enseignant référent, notes en étoiles (item nouveau, zéro distinct de « Non renseigné »). |
 | `evallists_test.php` | Listes d'évaluation : questions d'une thématique tirées de la liste choisie pour chaque formulaire, question partagée entre listes conservée à son retrait, question isolée supprimée avec ses réponses, suppression d'une liste. Copie des listes avec les thématiques importées d'un autre cours. |
 | `import_duplicates_test.php` | Doublons entre imports : stage historique sans dates ou d'une autre thématique signalé au lieu d'être doublé, rattachement sans toucher à la validation, création ou abandon sur décision de la DEVE, pas de demande d'évaluation pour un stage déjà validé, règles de rapprochement. |
-| `action_priority_test.php` | Actions à mener classées par priorité : alerte des conventions ni signées ni dispensées à moins d'une semaine du stage (ou stage commencé), action DEVE de relance, ordre urgent / proche / à traiter puis par date de début, actions de chaque acteur pour la page de synthèse. |
+| `action_priority_test.php` | Actions à mener classées par priorité : urgence des conventions ni signées ni dispensées à moins d'une semaine du stage (ou stage commencé), action DEVE de relance, ordre urgent / proche / à traiter puis par date de début, actions de chaque acteur pour la page de synthèse. |
 
 `tests/generator/lib.php` fournit un générateur de données de test
 (`mod_stage_generator`), utilisable comme n'importe quel générateur Moodle :

@@ -20,9 +20,9 @@
  * stages" liées où l'utilisateur connecté est enseignant référent. Page d'atterrissage de
  * l'activité (voir view.php, qui y redirige) : mêmes conventions que sur l'écran d'origine.
  *
- * En tête de page, comme sur la page des actions DEVE de mod_stage (deve_actions.php), limitées à
- * ce que l'enseignant peut faire lui-même : l'alerte des conventions non signées à moins d'une
- * semaine du stage qu'il a à valider, puis ses actions à mener, classées par priorité.
+ * En tête de page, comme sur la page des actions DEVE de mod_stage (deve_actions.php) : les
+ * actions que l'enseignant peut réaliser lui-même, classées par priorité (une demande de
+ * convention à valider à moins d'une semaine du stage passe en tête, en urgent).
  *
  * @package   mod_stagesynthesis
  * @copyright 2026 Sébastien Lefebvre
@@ -104,10 +104,8 @@ if (empty($activelinks)) {
 
 $listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir]);
 
-$actionrows = stagesynthesis_get_action_rows($activelinks, $USER->id);
-echo stagesynthesis_render_convention_alerts($actionrows, $cm);
 echo stagesynthesis_render_actions(
-    $actionrows,
+    stagesynthesis_get_action_rows($activelinks, $USER->id),
     $cm,
     new moodle_url($listurl, ['page' => $page]),
     $actionpage

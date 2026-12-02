@@ -93,15 +93,6 @@ $string['startdelay_started'] = 'Déjà commencé';
 $string['startdelay_today'] = 'Commence aujourd\'hui';
 $string['startdelay_tomorrow'] = 'Commence demain';
 $string['startdelay_days'] = 'Commence dans {$a} jours';
-$string['conventionalertheading'] = 'Signature manquante : {$a} stage(s) commencent dans moins d\'une semaine sans convention signée';
-$string['conventionalertintro'] = 'Ces stages commencent dans {$a} jours ou moins, ou ont déjà commencé, alors que leur convention n\'est ni signée ni dispensée.';
-$string['conventionalertstart'] = 'Début du stage';
-$string['conventionalertawaited'] = 'En attente de';
-$string['conventionawaited_none'] = 'L\'étudiant : demande de convention à déposer';
-$string['conventionawaited_rejected'] = 'L\'étudiant : demande de convention à corriger';
-$string['conventionawaited_teacherpending'] = 'L\'enseignant : demande de convention à valider';
-$string['conventionawaited_requested'] = 'La DEVE : convention à générer';
-$string['conventionawaited_edited'] = 'Les signataires : convention à signer';
 $string['pendingaction_conventionrequest'] = 'Demande de convention à déposer';
 $string['pendingaction_conventionvalidate'] = 'Demande de convention à valider';
 $string['pendingaction_selfeval'] = 'Auto-évaluation à faire';
@@ -1633,6 +1624,10 @@ $string['signvetwebhooksecret_desc'] = "Facultatif. S'il est renseigné, Sign.ve
     . "planifiée.";
 $string['tasksignvetsync'] = 'Suivi des conventions en signature chez Sign.vet';
 $string['signvetdeposit'] = 'Déposer la convention signée';
+$string['signvetgeneratepaper'] = 'Générer la convention avec cadre de signatures';
+$string['signvetgeneratepaperinfo'] = 'En cas de difficulté avec la signature électronique, la convention se télécharge avec son '
+    . 'cadre de signatures pour être imprimée et signée à la main, sans prévenir l\'étudiant ; la demande en cours n\'est pas '
+    . 'annulée.';
 $string['signvetdeposit_help'] = 'Voie de secours si la signature électronique ne peut pas aboutir (service indisponible, signataire '
     . 'sans courriel, convention signée sur papier) : déposez le PDF de la convention signée par toutes les '
     . 'parties. La convention est alors considérée comme signée, et ce PDF devient la convention signée du '

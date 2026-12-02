@@ -22,8 +22,8 @@ global $CFG;
 require_once($CFG->dirroot . '/mod/stage/locallib.php');
 
 /**
- * Tests du classement des actions à mener par priorité et de l'alerte des conventions non signées
- * à moins d'une semaine du stage (deve_actions.php, dashboard.php, page de synthèse).
+ * Tests du classement des actions à mener par priorité, en tête desquelles les conventions non
+ * signées à moins d'une semaine du stage (deve_actions.php, page de synthèse).
  *
  * @package    mod_stage
  * @copyright  2026 Sébastien Lefebvre
@@ -31,7 +31,6 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  * @covers     ::stage_entry_has_convention_alert
  * @covers     ::stage_entry_action_priority
  * @covers     ::stage_compare_action_entries
- * @covers     ::stage_get_convention_alert_entries
  * @covers     ::stage_get_deve_entry_actions
  * @covers     ::stage_get_entry_pending_actions
  */
@@ -107,29 +106,6 @@ final class action_priority_test extends \advanced_testcase {
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(-400, ['dateend' => 0])));
         // Terminé hier : plus d'alerte.
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(-10, [], 9)));
-    }
-
-    /**
-     * La liste des alertes d'une activité suit stage_entry_has_convention_alert(), triée par date
-     * de début, et se restreint aux étudiants donnés.
-     */
-    public function test_alert_entries(): void {
-        $later = $this->entry(6, ['conventionstatus' => STAGE_CONVENTION_TEACHERPENDING]);
-        $sooner = $this->entry(1);
-        $this->entry(3, ['conventionstatus' => STAGE_CONVENTION_SIGNED]);
-        $this->entry(15);
-        $this->entry(-30);
-        $this->entry(-30, ['dateend' => 0]);
-
-        $this->assertSame(
-            [(int) $sooner->id, (int) $later->id],
-            array_map('intval', array_keys(stage_get_convention_alert_entries($this->stage->id)))
-        );
-        $this->assertSame(
-            [(int) $later->id],
-            array_map('intval', array_keys(stage_get_convention_alert_entries($this->stage->id, [$later->userid])))
-        );
-        $this->assertSame([], stage_get_convention_alert_entries($this->stage->id, []));
     }
 
     /**

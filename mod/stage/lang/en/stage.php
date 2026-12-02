@@ -91,15 +91,6 @@ $string['startdelay_started'] = 'Already started';
 $string['startdelay_today'] = 'Starts today';
 $string['startdelay_tomorrow'] = 'Starts tomorrow';
 $string['startdelay_days'] = 'Starts in {$a} days';
-$string['conventionalertheading'] = 'Missing signature: {$a} internship(s) start within a week without a signed agreement';
-$string['conventionalertintro'] = 'These internships start in {$a} days or less, or have already started, while their agreement is neither signed nor waived.';
-$string['conventionalertstart'] = 'Internship start';
-$string['conventionalertawaited'] = 'Waiting for';
-$string['conventionawaited_none'] = 'The student: agreement request to submit';
-$string['conventionawaited_rejected'] = 'The student: agreement request to correct';
-$string['conventionawaited_teacherpending'] = 'The teacher: agreement request to approve';
-$string['conventionawaited_requested'] = 'The academic office: agreement to generate';
-$string['conventionawaited_edited'] = 'The signatories: agreement to sign';
 $string['pendingaction_conventionrequest'] = 'Agreement request to submit';
 $string['pendingaction_conventionvalidate'] = 'Agreement request to approve';
 $string['pendingaction_selfeval'] = 'Self-evaluation to complete';
@@ -1609,6 +1600,10 @@ $string['signvetwebhooksecret_desc'] = "Optional. When set, Sign.vet notifies Mo
     . "be reached from the Internet, request statuses are read by the scheduled task.";
 $string['tasksignvetsync'] = 'Follow-up of agreements being signed at Sign.vet';
 $string['signvetdeposit'] = 'Upload the signed agreement';
+$string['signvetgeneratepaper'] = 'Generate the agreement with signature block';
+$string['signvetgeneratepaperinfo'] = 'If electronic signature runs into trouble, the agreement can be downloaded with its '
+    . 'signature block to be printed and signed by hand, without notifying the student; the request in progress is not '
+    . 'cancelled.';
 $string['signvetdeposit_help'] = "Fallback when electronic signature cannot complete (service unavailable, signatory without email, "
     . "agreement signed on paper): upload the PDF of the agreement signed by every party. The agreement is "
     . "then considered signed, and this PDF becomes the internship's signed agreement.";
