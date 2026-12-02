@@ -121,17 +121,17 @@ function stage_convention_is_signed($status) {
 }
 
 /**
- * Indique si la DEVE peut générer le PDF de la convention (convention.php) : une fois la demande
- * éditée, et encore après la signature pour en retirer un exemplaire. Pas avant (demande à
- * relire, ou en attente de l'enseignant référent), ni pour une convention signée sur SignVet ou
- * une dispense, qui n'ont pas de convention dans ce circuit. Les constantes STAGE_CONVENTION_* ne
- * sont pas ordonnées : la liste est explicite.
+ * Indique si la DEVE peut générer le PDF de la convention (convention.php) : seulement une fois la
+ * demande éditée et tant que la convention n'est pas signée. Pas avant (demande à relire, ou en
+ * attente de l'enseignant référent), ni après : une convention dûment signée ne se régénère plus,
+ * c'est la convention signée (convention_signed.php) qui fait foi. Pas non plus pour une
+ * convention signée sur SignVet ou une dispense, qui n'ont pas de convention dans ce circuit.
  *
  * @param int $status
  * @return bool
  */
 function stage_convention_can_be_generated($status) {
-    return in_array((int) $status, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true);
+    return (int) $status === STAGE_CONVENTION_EDITED;
 }
 
 /**

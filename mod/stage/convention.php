@@ -72,13 +72,14 @@ if (!$isdeve && (int) $entry->conventionstatus !== STAGE_CONVENTION_EDITED) {
 }
 // La DEVE elle-même ne génère la convention, et ne prévient l'étudiant qu'elle est prête, que
 // dans les statuts où elle a un sens : pas sur une demande encore à relire ou en attente de
-// l'enseignant référent, que l'étudiant ne pourrait pas télécharger (URL forgée ou page périmée).
+// l'enseignant référent, que l'étudiant ne pourrait pas télécharger (URL forgée ou page périmée),
+// ni sur une convention signée, qui ne se régénère plus.
 if ($isdeve && !stage_convention_can_be_generated($entry->conventionstatus)) {
     throw new moodle_exception('conventionnotgeneratable', 'mod_stage');
 }
 
-// Le titre reflète l'action réelle de l'utilisateur : la DEVE l'édite (et peut la régénérer à
-// tout moment), l'étudiant et l'enseignant référent ne font que la consulter.
+// Le titre reflète l'action réelle de l'utilisateur : la DEVE l'édite (et peut la régénérer
+// jusqu'à sa signature), l'étudiant et l'enseignant référent ne font que la consulter.
 $pagetitle = $isdeve ? get_string('generateconvention', 'mod_stage') : get_string('viewconvention', 'mod_stage');
 
 // L'écran de retour est celui d'où l'on vient (liste des conventions, enregistrement des stages,

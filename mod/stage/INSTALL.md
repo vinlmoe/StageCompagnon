@@ -419,6 +419,11 @@ courriel : c'est voulu, une convention régénérée remplaçant la précédente
 revanche, ni le bouton « Relancer le téléchargement », ni le téléchargement par
 l'étudiant ou son enseignant référent n'envoient quoi que ce soit.
 
+La convention se régénère tant qu'elle n'est pas signée. Une fois **dûment
+signée**, « Générer la convention » n'est plus proposé (ni accepté par une URL
+directe) : c'est la convention signée, téléchargeable depuis le stage, qui fait
+foi.
+
 ### Signature électronique par Sign.vet (optionnelle)
 
 Les conventions peuvent être signées électroniquement par le service

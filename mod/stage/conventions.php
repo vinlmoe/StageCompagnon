@@ -144,7 +144,7 @@ if ($entrytotal === 0) {
                 $status === STAGE_CONVENTION_SIGNED && stage_get_signed_convention_file($context, $entry->id)
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
-            get_string('generateconvention', 'mod_stage') => $status >= STAGE_CONVENTION_EDITED
+            get_string('generateconvention', 'mod_stage') => stage_convention_can_be_generated($status)
                 ? new moodle_url(
                     '/mod/stage/convention.php',
                     ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl]

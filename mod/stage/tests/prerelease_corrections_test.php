@@ -320,11 +320,11 @@ final class prerelease_corrections_test extends \advanced_testcase {
     }
 
     /**
-     * Point 7 : « Générer la convention » n'est proposé que pour une convention éditée ou signée,
-     * pas pour une demande en attente de l'enseignant référent, une convention SignVet ou une
-     * dispense (constantes non ordonnées).
+     * Point 7 : « Générer la convention » n'est proposé que pour une convention éditée, pas pour
+     * une demande en attente de l'enseignant référent, une convention SignVet ou une dispense
+     * (constantes non ordonnées), ni pour une convention dûment signée, qui ne se régénère plus.
      */
-    public function test_generate_convention_only_for_edited_or_signed(): void {
+    public function test_generate_convention_only_for_edited(): void {
         global $PAGE;
         [$stage, $context, $student, , $theme, $generator] = $this->fixture();
         $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
@@ -335,7 +335,7 @@ final class prerelease_corrections_test extends \advanced_testcase {
 
         $expected = [
             STAGE_CONVENTION_REJECTED => false, STAGE_CONVENTION_NONE => false, STAGE_CONVENTION_REQUESTED => false,
-            STAGE_CONVENTION_EDITED => true, STAGE_CONVENTION_SIGNED => true, STAGE_CONVENTION_SIGNVET => false,
+            STAGE_CONVENTION_EDITED => true, STAGE_CONVENTION_SIGNED => false, STAGE_CONVENTION_SIGNVET => false,
             STAGE_CONVENTION_TEACHERPENDING => false, STAGE_CONVENTION_EXEMPT => false,
         ];
         foreach ($expected as $status => $allowed) {

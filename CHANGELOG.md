@@ -8,6 +8,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- *Générer la convention* n'est plus proposé une fois la convention signée (tableau de pilotage,
+  liste des conventions, enregistrement des stages), et `convention.php` le refuse : seule la
+  convention signée fait alors foi. Dans la liste des conventions, le bouton n'apparaît plus non
+  plus pour une convention SignVet, en attente de l'enseignant ou dispensée (comparaison `>=`
+  sur des constantes non ordonnées). Version `2026120205`, sans changement de schéma.
 - Alerte *Signature manquante* : un stage passé n'y figure plus. Un stage sans date de fin (stages
   importés notamment) n'est signalé que tant qu'il n'a pas commencé ; il restait jusqu'ici en
   alerte indéfiniment une fois commencé. Version `2026120204`, sans changement de schéma.
