@@ -56,6 +56,14 @@ class convention_sign_form extends \moodleform {
             'maxbytes' => $this->_customdata['maxbytes'] ?? $CFG->maxbytes,
             'accepted_types' => ['.pdf'],
         ]);
+        // Activité qui signe par Sign.vet : le dépôt remplace la signature électronique, le PDF
+        // signé est donc exigé. En circuit papier, le scan reste facultatif.
+        if (!empty($this->_customdata['required'])) {
+            $mform->addRule('signedfile', null, 'required', null, 'client');
+            $mform->addHelpButton('signedfile', 'signvetdepositfile', 'mod_stage');
+            $this->add_action_buttons(true, get_string('signvetdeposit', 'mod_stage'));
+            return;
+        }
         $mform->addHelpButton('signedfile', 'conventionsignedfile', 'mod_stage');
 
         $this->add_action_buttons(true, get_string('conventionmarksigned', 'mod_stage'));

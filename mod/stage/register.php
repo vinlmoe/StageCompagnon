@@ -208,7 +208,7 @@ if ($mode === 'list') {
                 in_array($conventionstatus, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true)
                     ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                         'returnurl' => $rowreturnurl]) : null,
-            get_string('conventionmarksigned', 'mod_stage') => $conventionstatus === STAGE_CONVENTION_EDITED
+            stage_convention_sign_label($stage) => $conventionstatus === STAGE_CONVENTION_EDITED
                 ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $rowreturnurl]) : null,
             get_string('downloadsignedconvention', 'mod_stage') =>
