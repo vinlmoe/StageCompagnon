@@ -509,11 +509,15 @@ signer, elle, lui vient de Sign.vet.
 
 **Voie de secours.** Pour assurer la continuité du service si la signature
 électronique ne peut pas aboutir (service indisponible, signataire sans
-courriel, convention signée sur papier), la page de suivi propose *Déposer la
-convention signée* tant que la convention est éditée, qu'une demande soit en
-cours ou non. Le PDF déposé, obligatoire, vaut convention signée : la
-convention passe à **Signée**, et la demande de signature électronique en
-cours est annulée.
+courriel, convention signée sur papier), la page de suivi propose, tant que la
+convention est éditée, qu'une demande soit en cours ou non :
+
+- *Générer la convention avec cadre de signatures* : télécharge la convention
+  à imprimer et faire signer à la main. L'étudiant n'est pas prévenu et la
+  demande en cours n'est pas annulée ;
+- *Déposer la convention signée* : le PDF déposé, obligatoire, vaut convention
+  signée. La convention passe à **Signée**, et la demande de signature
+  électronique en cours est annulée.
 
 > L'intégration suit la documentation de l'API Sign.vet v1.2.3 et est couverte
 > par des tests contre un faux service ; elle doit être essayée en

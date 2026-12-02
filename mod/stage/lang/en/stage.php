@@ -1601,6 +1601,10 @@ $string['signvetwebhooksecret_desc'] = "Optional. When set, Sign.vet notifies Mo
     . "be reached from the Internet, request statuses are read by the scheduled task.";
 $string['tasksignvetsync'] = 'Follow-up of agreements being signed at Sign.vet';
 $string['signvetdeposit'] = 'Upload the signed agreement';
+$string['signvetgeneratepaper'] = 'Generate the agreement with signature block';
+$string['signvetgeneratepaperinfo'] = 'If electronic signature runs into trouble, the agreement can be downloaded with its '
+    . 'signature block to be printed and signed by hand, without notifying the student; the request in progress is not '
+    . 'cancelled.';
 $string['signvetdeposit_help'] = "Fallback when electronic signature cannot complete (service unavailable, signatory without email, "
     . "agreement signed on paper): upload the PDF of the agreement signed by every party. The agreement is "
     . "then considered signed, and this PDF becomes the internship's signed agreement.";

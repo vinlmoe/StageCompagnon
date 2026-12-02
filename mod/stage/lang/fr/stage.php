@@ -1625,6 +1625,10 @@ $string['signvetwebhooksecret_desc'] = "Facultatif. S'il est renseigné, Sign.ve
     . "planifiée.";
 $string['tasksignvetsync'] = 'Suivi des conventions en signature chez Sign.vet';
 $string['signvetdeposit'] = 'Déposer la convention signée';
+$string['signvetgeneratepaper'] = 'Générer la convention avec cadre de signatures';
+$string['signvetgeneratepaperinfo'] = 'En cas de difficulté avec la signature électronique, la convention se télécharge avec son '
+    . 'cadre de signatures pour être imprimée et signée à la main, sans prévenir l\'étudiant ; la demande en cours n\'est pas '
+    . 'annulée.';
 $string['signvetdeposit_help'] = 'Voie de secours si la signature électronique ne peut pas aboutir (service indisponible, signataire '
     . 'sans courriel, convention signée sur papier) : déposez le PDF de la convention signée par toutes les '
     . 'parties. La convention est alors considérée comme signée, et ce PDF devient la convention signée du '

@@ -8,6 +8,10 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Suivi des signatures électroniques : nouvelle voie de secours *Générer la convention avec cadre
+  de signatures*, à côté de *Déposer la convention signée*. Elle télécharge la convention à
+  imprimer et faire signer à la main, sans prévenir l'étudiant ni annuler la demande en cours.
+  Version `2026120208`, sans changement de schéma.
 - Encadré d'alerte *Signature manquante* retiré (actions DEVE, tableau de pilotage, page de
   synthèse) : le classement par priorité suffit, les conventions non signées à moins d'une semaine
   du stage restant en tête de liste, en *Urgent*, sur fond rouge. Version `2026120207`, sans
