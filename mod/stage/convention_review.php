@@ -93,8 +93,8 @@ $mform = new convention_review_form($baseurl, [
     // signatures se fait donc ici, et pas seulement lors d'une regénération ultérieure
     // (convention.php).
     'withsignatureoption' => true,
-    // Activité qui signe par Sign.vet : la case décide du circuit de cette convention (cochée :
-    // papier ; décochée : envoi en signature électronique dès la validation).
+    // Activité qui signe par Sign.vet : deux boutons de validation remplacent la case, l'un envoie
+    // la convention en signature électronique, l'autre en fait une convention papier.
     'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
     // Rappelle à la DEVE si l'étudiant et/ou l'enseignant référent a déjà demandé une convention
     // papier, pour expliquer pourquoi la case juste en dessous est précochée le cas échéant.
@@ -158,13 +158,19 @@ if ($mform->is_cancelled()) {
     // reprises telles quelles depuis la demande initiale et sa validation par l'enseignant référent.
     $newdetail->paperrequestedbystudent = !empty($detail->paperrequestedbystudent) ? 1 : 0;
     $newdetail->paperrequestedbyteacher = !empty($detail->paperrequestedbyteacher) ? 1 : 0;
+    // Activité qui signe par Sign.vet : le bouton de validation choisi décide du circuit (envoi en
+    // signature électronique, ou convention papier avec son cadre de signatures). Ailleurs, la
+    // case du cadre de signatures.
+    $signvet = \mod_stage\local\signvet\manager::is_enabled_for($stage);
+    $validated = !empty($data->validateconvention) || !empty($data->validateconventionpaper);
+    $withsignatures = $signvet ? !empty($data->validateconventionpaper) : !empty($data->withsignatures);
     // Détail, plages et décision ensemble, et seulement si la demande attend toujours la DEVE :
     // un autre membre de la DEVE a pu la traiter, ou le stage être annulé, depuis l'ouverture du
     // formulaire (voir stage_update_entry_if_convention()).
     $deveid = $USER->id;
-    $applied = stage_run_entry_transition(function () use ($entry, $newdetail, $data, $deveid) {
+    $applied = stage_run_entry_transition(function () use ($entry, $newdetail, $data, $deveid, $validated) {
         $from = [STAGE_CONVENTION_REQUESTED];
-        if (!empty($data->validateconvention)) {
+        if ($validated) {
             $applied = stage_convention_mark_edited($entry, $deveid, $from);
         } else if (!empty($data->rejectconvention)) {
             $applied = stage_reject_convention($entry, $deveid, $data->rejectcomment, $from);
@@ -181,13 +187,13 @@ if ($mform->is_cancelled()) {
         redirect($backurl, get_string('errorentrychanged', 'mod_stage'), null, \core\output\notification::NOTIFY_WARNING);
     }
 
-    if (!empty($data->validateconvention)) {
+    if ($validated) {
         $outcome = stage_convention_after_review_validation(
             $stage,
             $cm,
             $context,
             $entry,
-            !empty($data->withsignatures)
+            $withsignatures
         );
         if ($outcome['error'] !== null) {
             redirect(
@@ -197,12 +203,12 @@ if ($mform->is_cancelled()) {
                 \core\output\notification::NOTIFY_WARNING
             );
         }
-        // Activité qui signe par Sign.vet : sans cadre de signatures, la convention part aussitôt
-        // en signature électronique et la DEVE arrive sur le suivi des signatures, qui crée la
-        // demande chez Sign.vet et en montre l'avancement. Avec le cadre,
-        // c'est une convention papier : rien n'est envoyé, le PDF se télécharge comme d'habitude.
+        // Activité qui signe par Sign.vet, validation « envoyer en signature » : la convention part
+        // aussitôt en signature électronique et la DEVE arrive sur le suivi des signatures, qui
+        // crée la demande chez Sign.vet et en montre l'avancement. Validation « papier » : rien
+        // n'est envoyé, le PDF se télécharge avec son cadre de signatures.
         // La génération du PDF reste proposée dans les deux cas (liste des conventions).
-        if (empty($data->withsignatures) && \mod_stage\local\signvet\manager::is_enabled_for($stage)) {
+        if ($signvet && !$withsignatures) {
             $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
             $sending = \mod_stage\local\signvet\manager::send($stage, $entry, $context, (int) $USER->id);
             redirect(
@@ -218,7 +224,7 @@ if ($mform->is_cancelled()) {
             'id' => $cm->id,
             'entryid' => $entry->id,
             'confirmgenerate' => 1,
-            'withsignatures' => !empty($data->withsignatures) ? 1 : 0,
+            'withsignatures' => $withsignatures ? 1 : 0,
             'returnurl' => $backurl->out_as_local_url(false),
         ];
         if ($outcome['notified'] !== null) {

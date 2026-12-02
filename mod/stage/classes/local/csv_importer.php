@@ -880,7 +880,7 @@ class csv_importer {
                             'studentselfeval' => $studenteval !== '' ? $studenteval : null,
                             'tutoreval' => $tutoreval !== '' ? $tutoreval : null,
                             'tutortime' => $tutoreval !== '' ? time() : null,
-                            'conventionstatus' => STAGE_CONVENTION_SIGNVET,
+                            'conventionstatus' => STAGE_CONVENTION_STAGEVET,
                             'timecreated' => time(),
                             'timemodified' => time(),
                         ];
@@ -1237,7 +1237,7 @@ class csv_importer {
         // Un stage évalué par l'enseignant, validé, refusé ou annulé est figé : une réimportation ne
         // remplace plus rien, même pour un stage venu de StageVet.
         $open = in_array((int) $entry->status, [STAGE_STATUS_ENREGISTRE, STAGE_STATUS_EVAL_ETUDIANT], true);
-        $fromstagevet = (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNVET && $open;
+        $fromstagevet = (int) $entry->conventionstatus === STAGE_CONVENTION_STAGEVET && $open;
         $replaceable = [
             'student' => $fromstagevet,
             'tutor' => $fromstagevet && empty($entry->tutortoken),

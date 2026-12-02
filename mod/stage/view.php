@@ -51,8 +51,14 @@ $event->add_record_snapshot('course', $course);
 $event->add_record_snapshot('stage', $stage);
 $event->trigger();
 
-// La DEVE et les enseignants référents ont pour page d'atterrissage le tableau de pilotage,
-// plutôt que cette page (tableau de bord de l'étudiant, sans intérêt pour eux).
+// La DEVE arrive sur ce qui l'attend (conventions à générer, signatures à suivre, stages à
+// valider), classé par priorité : c'est ce pour quoi elle ouvre l'activité. Le tableau de pilotage
+// reste à un clic.
+if (has_capability('mod/stage:validatedeve', $context)) {
+    redirect(new moodle_url('/mod/stage/deve_actions.php', ['id' => $cm->id]));
+}
+// Les enseignants référents, et les rôles de consultation, ont pour page d'atterrissage le tableau
+// de pilotage, plutôt que cette page (tableau de bord de l'étudiant, sans intérêt pour eux).
 if (has_capability('mod/stage:viewall', $context) || has_capability('mod/stage:evaluateteacher', $context)) {
     redirect(new moodle_url('/mod/stage/dashboard.php', ['id' => $cm->id]));
 }

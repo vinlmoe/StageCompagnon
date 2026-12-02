@@ -96,7 +96,7 @@ function stage_convention_status_label($status) {
             return get_string('conventionstatus_edited', 'mod_stage');
         case STAGE_CONVENTION_SIGNED:
             return get_string('conventionstatus_signed', 'mod_stage');
-        case STAGE_CONVENTION_SIGNVET:
+        case STAGE_CONVENTION_STAGEVET:
             return get_string('conventionstatus_signvet', 'mod_stage');
         case STAGE_CONVENTION_TEACHERPENDING:
             return get_string('conventionstatus_teacherpending', 'mod_stage');
@@ -110,14 +110,14 @@ function stage_convention_status_label($status) {
 /**
  * Indique si un statut de convention équivaut à "signée" (ouvre le droit à l'auto-évaluation et
  * à l'évaluation) : signée via le circuit de gestion de convention de ce plugin, signée sur
- * SignVet (stages enregistrés en masse par la DEVE, hors de ce circuit), ou dispensée de
+ * StageVet (stages enregistrés en masse par la DEVE, hors de ce circuit), ou dispensée de
  * convention par la DEVE lors de l'enregistrement du stage.
  *
  * @param int $status
  * @return bool
  */
 function stage_convention_is_signed($status) {
-    return in_array((int) $status, [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT], true);
+    return in_array((int) $status, [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_STAGEVET, STAGE_CONVENTION_EXEMPT], true);
 }
 
 /**
@@ -125,7 +125,7 @@ function stage_convention_is_signed($status) {
  * demande éditée et tant que la convention n'est pas signée. Pas avant (demande à relire, ou en
  * attente de l'enseignant référent), ni après : une convention dûment signée ne se régénère plus,
  * c'est la convention signée (convention_signed.php) qui fait foi. Pas non plus pour une
- * convention signée sur SignVet ou une dispense, qui n'ont pas de convention dans ce circuit.
+ * convention signée sur StageVet ou une dispense, qui n'ont pas de convention dans ce circuit.
  *
  * @param int $status
  * @return bool
@@ -295,7 +295,7 @@ function stage_convention_status_badgeclass($status) {
             return 'badge-primary';
         case STAGE_CONVENTION_SIGNED:
             return 'badge-success';
-        case STAGE_CONVENTION_SIGNVET:
+        case STAGE_CONVENTION_STAGEVET:
             return 'badge-success';
         case STAGE_CONVENTION_TEACHERPENDING:
             return 'badge-warning';
@@ -1566,8 +1566,8 @@ function stage_clean_entry_text($value, $maxlength = 255) {
  * @param int $declaredduration
  * @param int $studyyear Année d'étude à laquelle ce stage est rattaché (N, N-1 ou N+1).
  * @param int $conventionstatus Statut de convention initial : STAGE_CONVENTION_NONE par défaut,
- *                               ou STAGE_CONVENTION_SIGNVET pour un enregistrement en masse
- *                               (stages déjà signés sur SignVet, hors circuit de gestion de
+ *                               ou STAGE_CONVENTION_STAGEVET pour un enregistrement en masse
+ *                               (stages déjà signés sur StageVet, hors circuit de gestion de
  *                               convention de ce plugin).
  * @param int $abroad Stage effectué à l'étranger (0 ou 1).
  * @param string $country Pays du stage, si $abroad.
@@ -1629,7 +1629,7 @@ function stage_register_entry(
 /**
  * Enregistre en masse un même stage (thématique, structure, dates, durée) pour plusieurs
  * étudiants, à l'initiative de la DEVE (register.php, mode « bulk »). Ces stages sont déjà signés
- * sur SignVet : ils sont créés avec ce statut de convention.
+ * sur StageVet : ils sont créés avec ce statut de convention.
  *
  * Tout est contrôlé côté serveur, les valeurs venant d'un formulaire HTML simple : la thématique
  * doit appartenir à l'activité et être active, les étudiants y être inscrits, la plage être
@@ -1747,7 +1747,7 @@ function stage_bulk_register_entries_locked(
             $end,
             (int) $fields->declaredduration,
             (int) $fields->studyyear,
-            STAGE_CONVENTION_SIGNVET,
+            STAGE_CONVENTION_STAGEVET,
             (int) $fields->abroad,
             (int) $fields->abroad ? (string) $fields->country : ''
         );
@@ -2729,7 +2729,7 @@ function stage_get_deve_action_entries(stdClass $stage, $search = '', $themeid =
         'validated' => STAGE_STATUS_VALIDE_DEVE, 'alertuntil' => stage_convention_alert_until(),
         'alertregistered' => STAGE_STATUS_ENREGISTRE, 'alertvalidated' => STAGE_STATUS_VALIDE_DEVE,
         'alerttoday' => usergetmidnight(time()), 'signed' => STAGE_CONVENTION_SIGNED,
-        'signvet' => STAGE_CONVENTION_SIGNVET, 'exempt' => STAGE_CONVENTION_EXEMPT,
+        'signvet' => STAGE_CONVENTION_STAGEVET, 'exempt' => STAGE_CONVENTION_EXEMPT,
     ];
     $where = [
         'e.stageid = :stageid',
@@ -2965,7 +2965,7 @@ function stage_get_convention_alert_entries($stageid, ?array $userids = null) {
     }
 
     [$signedsql, $params] = $DB->get_in_or_equal(
-        [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT],
+        [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_STAGEVET, STAGE_CONVENTION_EXEMPT],
         SQL_PARAMS_NAMED,
         'cs',
         false
@@ -3367,7 +3367,7 @@ function stage_get_email_definitions() {
             'label' => get_string('emailkeyconventionreminder', 'mod_stage'),
             'subjectstring' => 'conventionremindernotifsubject',
             'bodystring' => 'conventionremindernotifbody',
-            'vars' => ['student', 'stage', 'theme', 'datestart', 'days', 'url'],
+            'vars' => ['student', 'stage', 'theme', 'datestart', 'days', 'situation', 'url'],
         ],
         'placementresult' => [
             'label' => get_string('emailkeyplacementresult', 'mod_stage'),
@@ -5752,11 +5752,16 @@ function stage_get_promotion_report(stdClass $stage, context $context, ?array $r
 function stage_render_navlinks(stdClass $cm, context $context) {
     global $USER;
 
-    // Les destinations sont rendues en boutons, dans l'ordre du travail quotidien (enregistrer,
-    // suivre les conventions, valider, piloter) puis les usages ponctuels (export, administration)
+    // Les destinations sont rendues en boutons, dans l'ordre du travail quotidien (ce qui attend,
+    // enregistrer, suivre les conventions, valider, piloter) puis les usages ponctuels (export, administration)
     // en fin de barre : en simples liens séparés par des barres verticales, elles se lisaient
     // comme une seule phrase et ne se distinguaient pas du contenu de la page.
     $links = [];
+    if (has_capability('mod/stage:validatedeve', $context)) {
+        // Tout ce qui attend la DEVE, conventions et validations confondues, sur une seule page :
+        // en tête de barre, c'est aussi sa page d'arrivée (voir view.php).
+        $links[get_string('deveactions', 'mod_stage')] = new moodle_url('/mod/stage/deve_actions.php', ['id' => $cm->id]);
+    }
     if (has_capability('mod/stage:registerstages', $context)) {
         $links[get_string('registerstages', 'mod_stage')] =
             new moodle_url('/mod/stage/register.php', ['id' => $cm->id]);
@@ -5764,8 +5769,6 @@ function stage_render_navlinks(stdClass $cm, context $context) {
             new moodle_url('/mod/stage/conventions.php', ['id' => $cm->id]);
     }
     if (has_capability('mod/stage:validatedeve', $context)) {
-        // Tout ce qui attend la DEVE, conventions et validations confondues, sur une seule page.
-        $links[get_string('deveactions', 'mod_stage')] = new moodle_url('/mod/stage/deve_actions.php', ['id' => $cm->id]);
         $links[get_string('devevalidation', 'mod_stage')] = new moodle_url('/mod/stage/deve.php', ['id' => $cm->id]);
     }
     if (has_capability('mod/stage:evaluateteacher', $context)) {
@@ -6298,6 +6301,9 @@ function stage_print_student_dashboard_content(
     // Une ligne sur fond distinct pour chaque stage à l'étranger, pour les repérer d'un coup
     // d'œil dans la liste (voir aussi la colonne dédiée, avec le pays s'il est renseigné).
     $table->rowclasses = [];
+    // Conventions en cours de signature électronique, lues en une requête pour tout le tableau :
+    // sans cette étiquette, « Éditée » se lit comme une convention à imprimer et faire signer.
+    $signing = \mod_stage\local\signvet\manager::entries_in_signature(array_column($entries, 'id'));
     foreach ($entries as $entry) {
         $theme = $themes[$entry->themeid] ?? null;
         $themename = $theme ? format_string($theme->name) : '-';
@@ -6313,6 +6319,23 @@ function stage_print_student_dashboard_content(
             stage_convention_status_label($entry->conventionstatus),
             'badge ' . stage_convention_status_badgeclass($entry->conventionstatus)
         );
+        if (isset($signing[$entry->id])) {
+            $conventionbadge .= ' ' . html_writer::span(
+                get_string('signvetbadge', 'mod_stage'),
+                'badge badge-info bg-info text-white'
+            );
+        }
+        // Demande refusée : le motif sous le statut, sans avoir à rouvrir la demande ni à
+        // retrouver le courriel pour savoir quoi corriger.
+        if (
+            (int) $entry->conventionstatus === STAGE_CONVENTION_REJECTED
+                && trim((string) $entry->conventionrejectcomment) !== ''
+        ) {
+            $conventionbadge .= html_writer::div(
+                get_string('conventionrejectreason', 'mod_stage', s($entry->conventionrejectcomment)),
+                'small text-danger mt-1'
+            );
+        }
         $row = [
             $themename,
             stage_studyyear_label($entry->studyyear),
@@ -6332,8 +6355,12 @@ function stage_print_student_dashboard_content(
                 if (stage_convention_request_allowed($entry)) {
                     $actions .= html_writer::link(
                         new moodle_url('/mod/stage/student_register.php', ['id' => $cm->id, 'entryid' => $entry->id]),
-                        get_string('requestconvention', 'mod_stage'),
-                        $btn
+                        get_string(
+                            (int) $entry->conventionstatus === STAGE_CONVENTION_REJECTED
+                                ? 'conventionfixrequest' : 'requestconvention',
+                            'mod_stage'
+                        ),
+                        ['class' => 'btn btn-sm btn-primary mr-1 mb-1']
                     );
                 } else if (stage_convention_is_signed($entry->conventionstatus)) {
                     // Avant le début du stage, l'auto-évaluation est refusée par entry.php : la
@@ -6356,7 +6383,7 @@ function stage_print_student_dashboard_content(
                     // Le PDF de la convention signée n'existe que pour le circuit de gestion de
                     // convention de ce plugin (STAGE_CONVENTION_SIGNED), et seulement si la DEVE
                     // en a effectivement téléversé un (facultatif, voir convention_sign.php) : les
-                    // stages enregistrés en masse (SignVet) n'en ont jamais.
+                    // stages enregistrés en masse (StageVet) n'en ont jamais.
                     if (
                         (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED
                             && stage_get_signed_convention_file($context, $entry->id)
@@ -7271,7 +7298,7 @@ function stage_import_from_stage_locked(
 
 /**
  * Liste les saisies suivies dans le circuit de gestion de convention de ce plugin, visibles par
- * la DEVE (exclut les stages sans convention, signées sur SignVet, et en attente de validation
+ * la DEVE (exclut les stages sans convention, signées sur StageVet, et en attente de validation
  * par l'enseignant référent, hors de ce circuit ou pas encore transmises à la DEVE), avec
  * recherche par nom d'étudiant et tri, pour la page conventions.php (DEVE).
  *
@@ -7345,7 +7372,7 @@ function stage_convention_entries_where($stageid, $search) {
     global $DB;
 
     $params = [
-        'stageid' => $stageid, 'none' => STAGE_CONVENTION_NONE, 'signvet' => STAGE_CONVENTION_SIGNVET,
+        'stageid' => $stageid, 'none' => STAGE_CONVENTION_NONE, 'signvet' => STAGE_CONVENTION_STAGEVET,
         'pending' => STAGE_CONVENTION_TEACHERPENDING,
     ];
     // "!= none" plutôt que "> none" : une convention refusée (statut -1) doit rester visible ici
@@ -7771,7 +7798,7 @@ function stage_lock_entry_row($entryid) {
  * lors de son enregistrement ou de son édition (voir register.php, case à cocher "Dispenser de
  * convention"). N'a d'effet que si aucune demande de convention réelle n'est en cours ou aboutie
  * (statut "aucune", "dispensée" ou "refusée") : ne touche pas au statut d'un stage dont la
- * convention a déjà été demandée, éditée, signée ou signée sur SignVet, pour ne pas écraser
+ * convention a déjà été demandée, éditée, signée ou signée sur StageVet, pour ne pas écraser
  * silencieusement un circuit de convention en cours.
  *
  * @param stdClass $entry Saisie à évaluer.
@@ -8362,7 +8389,7 @@ function stage_get_entries_needing_convention_reminder($days = STAGE_CONVENTION_
     $until = usergetmidnight($from) + ($days + 1) * DAYSECS - 1;
 
     [$signedsql, $signedparams] = $DB->get_in_or_equal(
-        [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT],
+        [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_STAGEVET, STAGE_CONVENTION_EXEMPT],
         SQL_PARAMS_NAMED,
         'cs',
         false
@@ -8388,6 +8415,41 @@ function stage_get_entries_needing_convention_reminder($days = STAGE_CONVENTION_
        ORDER BY e.datestart ASC",
         $params
     );
+}
+
+/**
+ * Ce que la convention attend, dit à l'étudiant dans le rappel d'avant stage : la demande est-elle
+ * à déposer ou à corriger, attend-elle un enseignant ou la scolarité, ou est-elle à faire signer,
+ * et par qui si elle est en signature électronique. Le rappel ne demande ainsi à l'étudiant que ce
+ * qu'il peut faire lui-même.
+ *
+ * @param stdClass $entry
+ * @param string|null $lang Langue du texte, à défaut la langue courante.
+ * @return string
+ */
+function stage_convention_reminder_situation(stdClass $entry, $lang = null) {
+    $strings = get_string_manager();
+    switch ((int) $entry->conventionstatus) {
+        case STAGE_CONVENTION_NONE:
+            $key = 'none';
+            break;
+        case STAGE_CONVENTION_REJECTED:
+            $key = 'rejected';
+            break;
+        case STAGE_CONVENTION_TEACHERPENDING:
+            $key = 'teacherpending';
+            break;
+        case STAGE_CONVENTION_REQUESTED:
+            $key = 'requested';
+            break;
+        default:
+            $pending = \mod_stage\local\signvet\manager::pending_signers_label((int) $entry->id, $lang);
+            if ($pending !== '') {
+                return $strings->get_string('conventionremindersituation_signing', 'mod_stage', $pending, $lang);
+            }
+            $key = \mod_stage\local\signvet\manager::active_request((int) $entry->id) ? 'sending' : 'edited';
+    }
+    return $strings->get_string('conventionremindersituation_' . $key, 'mod_stage', null, $lang);
 }
 
 /**
@@ -8417,14 +8479,16 @@ function stage_notify_student_convention_reminder(
     // simplement vers la vue d'ensemble : ce lien ne fait rien de plus que convention_request.php
     // ne le faisait déjà dans ce cas.
     $url = new moodle_url('/mod/stage/student_register.php', ['id' => $cm->id, 'entryid' => $entry->id]);
+    $lang = $student->lang ?: null;
     $text = stage_resolve_email_text($stage->id, 'conventionreminder', [
         'student' => fullname($student),
         'stage' => stage_plain_string($stage->name),
         'theme' => $theme ? stage_plain_string($theme->name) : '',
         'datestart' => userdate($entry->datestart, get_string('strftimedate', 'langconfig')),
         'days' => STAGE_CONVENTION_REMINDER_DAYS,
+        'situation' => stage_convention_reminder_situation($entry, $lang),
         'url' => $url->out(false),
-    ], $student->lang ?: null);
+    ], $lang);
 
     if (!email_to_user($student, core_user::get_noreply_user(), $text->subject, $text->body)) {
         return false;
@@ -8645,13 +8709,13 @@ function stage_tutor_invitation_statuses() {
 
 /**
  * Statuts de convention pour lesquels le maître de stage peut être invité : convention signée
- * (ici ou sur SignVet) ou dispense. Une convention seulement demandée, refusée ou en attente du
+ * (ici ou sur StageVet) ou dispense. Une convention seulement demandée, refusée ou en attente du
  * référent ne fait pas encore du stage un stage engagé.
  *
  * @return int[]
  */
 function stage_tutor_invitation_convention_statuses() {
-    return [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT];
+    return [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_STAGEVET, STAGE_CONVENTION_EXEMPT];
 }
 
 /**

@@ -50,13 +50,13 @@ define('STAGE_CONVENTION_EDITED', 2);
 /** Convention de stage : signée. Condition requise pour ouvrir l'auto-évaluation et l'évaluation. */
 define('STAGE_CONVENTION_SIGNED', 3);
 /**
- * Convention de stage : signée électroniquement sur SignVet, hors du circuit de gestion de
+ * Convention de stage : signée électroniquement sur StageVet, hors du circuit de gestion de
  * convention de ce plugin (pas de gabarit, de génération de PDF ni de PDF signé à téléverser).
  * Statut attribué automatiquement aux stages enregistrés en masse par la DEVE (voir
- * register.php, mode "bulk"), qui sont déjà signés sur SignVet au moment de leur enregistrement.
+ * register.php, mode "bulk"), qui sont déjà signés sur StageVet au moment de leur enregistrement.
  * Ouvre le droit à l'auto-évaluation et à l'évaluation au même titre que STAGE_CONVENTION_SIGNED.
  */
-define('STAGE_CONVENTION_SIGNVET', 4);
+define('STAGE_CONVENTION_STAGEVET', 4);
 /**
  * Convention de stage : demande soumise par l'étudiant, en attente de validation par
  * l'enseignant.e référent.e AVANT d'être visible par la DEVE (voir
@@ -96,7 +96,7 @@ define('STAGE_CONVENTION_SIGNMODE_PAPER', 0);
 /**
  * Mode de signature des conventions d'une activité : signature électronique par Sign.vet, proposée
  * à la DEVE en plus du circuit papier (voir \mod_stage\local\signvet\manager). Sans rapport avec
- * STAGE_CONVENTION_SIGNVET, qui désigne les conventions signées hors du module et importées.
+ * STAGE_CONVENTION_STAGEVET, qui désigne les conventions signées hors du module et importées.
  */
 define('STAGE_CONVENTION_SIGNMODE_SIGNVET', 1);
 /**

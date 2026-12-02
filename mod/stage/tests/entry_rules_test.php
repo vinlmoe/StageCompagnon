@@ -207,7 +207,7 @@ final class entry_rules_test extends \advanced_testcase {
         $this->assertSame(1, $result->created);
         $this->assertSame([(int) $outsider->id], $result->ignored);
         $entry = $DB->get_record('stage_entry', ['stageid' => $stage->id], '*', MUST_EXIST);
-        $this->assertEquals(STAGE_CONVENTION_SIGNVET, $entry->conventionstatus);
+        $this->assertEquals(STAGE_CONVENTION_STAGEVET, $entry->conventionstatus);
         $this->assertEquals(3, $entry->studyyear);
         $this->assertSame('', $entry->country);
 

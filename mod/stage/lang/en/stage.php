@@ -781,8 +781,7 @@ $string['emailkeyconventionreminder'] = 'Unsigned agreement reminder (to the stu
 $string['conventionremindernotifsubject'] = 'Internship agreement not signed: {$a}';
 $string['conventionremindernotifbody'] = "Hello {\$a->student},\n\nYour internship \"{\$a->theme}\" starts on "
     . "{\$a->datestart}, in less than {\$a->days} days, and its agreement is still not signed. Without a signed "
-    . "agreement, the internship cannot start.\n\nPlease sort out your agreement request as soon as "
-    . "possible:\n{\$a->url}";
+    . "agreement, the internship cannot start.\n\n{\$a->situation}\n\n{\$a->url}";
 $string['taskconventionreminders'] = 'Send unsigned internship agreement reminders';
 $string['tutoremailinvalid'] = 'This tutor email address is invalid: the evaluation invitation cannot be sent. Correct it in the agreement details, then resend the invitation.';
 $string['tutoremailisstudent'] = 'The tutor email address is the student\'s own address: the evaluation invitation would be sent to the student. Check it before validating.';
@@ -1621,9 +1620,11 @@ $string['signvetdepositinfo'] = 'If electronic signature runs into trouble: the 
     . 'cancels the request in progress.';
 $string['signvetfollow'] = 'Follow signatures';
 $string['signvetpagetitle'] = 'Agreement signature follow-up';
-$string['signvetchoiceinfo'] = "This activity signs its agreements through Sign.vet. Box ticked: paper agreement, to print and sign "
-    . "by hand; nothing is sent to Sign.vet. Box unticked: the agreement is sent for electronic signature "
-    . "as soon as it is validated.";
+$string['signvetchoiceinfo'] = "This activity signs its agreements through Sign.vet: the validation button chooses the circuit "
+    . "of this agreement. \"Validate and send for electronic signature\" sends the agreement to the signatories at "
+    . "once (student, workplace supervisor, host organisation, referent teacher, then the institution). "
+    . "\"Validate as a paper agreement\" sends nothing: the PDF is downloaded with its signature block, to print "
+    . "and sign by hand.";
 $string['signvetinvalidtoken'] = "This follow-up link is not valid or is no longer active.";
 $string['signvetnorequest'] = "This agreement has not been sent for electronic signature.";
 $string['signvetstatusfor'] = "Internship agreement of {\$a->student} - {\$a->structure}";
@@ -1655,3 +1656,34 @@ $string['phonemobileinfo'] = "Electronic signature: the signing code is sent by 
 $string['phonenotmobile'] = "This number is not recognised as a mobile of the given country. Check the number and the country "
     . "code (the number may also be entered with its country code: +32..., 0041...) or untick the box: the "
     . "person will then sign by email only.";
+$string['signvetvalidatesend'] = 'Validate and send for electronic signature';
+$string['signvetvalidatepaper'] = 'Validate as a paper agreement';
+$string['conventionpaperrequestsignvet'] = 'Paper agreement (a signatory cannot sign online)';
+$string['conventionpaperrequestsignvet_help'] = "By default, the agreement is signed online: each signatory receives an "
+    . "email invitation from Sign.vet. Only tick if one of them cannot sign online: the registrar will then issue a "
+    . "copy to print, with a signature block to fill in by hand.";
+$string['conventionrejectreason'] = 'Reason for the refusal: {$a}';
+$string['conventionfixrequest'] = 'Correct the agreement request';
+$string['conventionremindersituation_none'] = "You have not submitted your agreement request yet: please do so as soon as "
+    . "possible, from the link below.";
+$string['conventionremindersituation_rejected'] = "Your agreement request was refused: correct it and submit it again as "
+    . "soon as possible, from the link below.";
+$string['conventionremindersituation_teacherpending'] = "Your request is waiting for your teacher's validation: remind "
+    . "them, or tell the registrar.";
+$string['conventionremindersituation_requested'] = "Your request is with the registrar, who has to issue the agreement: "
+    . "contact them.";
+$string['conventionremindersituation_edited'] = "Your agreement has been issued and still has to be signed: if you were "
+    . "given it to get signed, bring it back signed to the registrar; otherwise, contact the registrar.";
+$string['conventionremindersituation_sending'] = "Your agreement is being sent for electronic signature: watch your "
+    . "mailbox, and contact the registrar if the invitation to sign does not reach you.";
+$string['conventionremindersituation_signing'] = "Your agreement is out for electronic signature and has not yet been "
+    . "signed by: {\$a}. Sign it if you have not done so (email from Sign.vet), and tell the other signatories: "
+    . "they have just been reminded by email. The institution signs last, once the other signatures are in.";
+$string['selfevalquestionnaire'] = 'Self-assessment';
+$string['selfevalfinal'] = "Sending the self-assessment is final: you will no longer be able to change it, nor the "
+    . "actual days. In case of a mistake, only the registrar can reopen the entry.";
+$string['selfevalfinalnotended'] = "Your internship ends on {\$a}. You can already save your actual days, but only send "
+    . "the self-assessment once the internship is over: sending is final, you will no longer be able to change it, "
+    . "nor the actual days.";
+$string['selfevalsubmit'] = 'Send my self-assessment';
+$string['selfevalsubmitconfirm'] = 'Send the self-assessment? It will no longer be editable.';

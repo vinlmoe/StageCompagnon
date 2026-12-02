@@ -115,7 +115,7 @@ $manon = $sgen->create_entry($stage, $user('mbonnet')->id, $themes['Animaux de c
 ]);
 $nathan = $sgen->create_entry($stage, $user('nlambert')->id, $themes['Animaux de compagnie'], [
     'structure' => 'Clinique vétérinaire des Monts d\'Or', 'studyyear' => 5, 'datestart' => $day(2026, 9, 14),
-    'dateend' => $day(2026, 10, 2), 'declaredduration' => 15, 'conventionstatus' => STAGE_CONVENTION_SIGNVET,
+    'dateend' => $day(2026, 10, 2), 'declaredduration' => 15, 'conventionstatus' => STAGE_CONVENTION_STAGEVET,
 ]);
 $answer($nathan, ['Oui, plusieurs', "Consultations\nImagerie\nUrgences et gardes", 'yes', '4', '6', '2026-09-07',
     'Limonest', '']);

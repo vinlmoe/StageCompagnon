@@ -386,7 +386,7 @@ final class csv_importer_test extends \advanced_testcase {
         $this->assertEquals(3, $entry->studyyear);
         $this->assertEquals(6, $entry->declaredduration);
         $this->assertSame('Clinique A', $entry->structure);
-        $this->assertEquals(STAGE_CONVENTION_SIGNVET, $entry->conventionstatus);
+        $this->assertEquals(STAGE_CONVENTION_STAGEVET, $entry->conventionstatus);
         $periods = stage_get_entry_periods($entry->id);
         $this->assertCount(1, $periods);
         $this->assertEquals(strtotime('2026-03-01'), reset($periods)->datestart);

@@ -92,12 +92,12 @@ final class action_priority_test extends \advanced_testcase {
             $this->entry(5, ['conventionstatus' => STAGE_CONVENTION_EDITED])
         ));
 
-        // Trop loin, terminé, convention signée, dispensée ou signée sur SignVet, stage annulé ou validé.
+        // Trop loin, terminé, convention signée, dispensée ou signée sur StageVet, stage annulé ou validé.
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(STAGE_CONVENTION_ALERT_DAYS + 1)));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(-20)));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['conventionstatus' => STAGE_CONVENTION_SIGNED])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['conventionstatus' => STAGE_CONVENTION_EXEMPT])));
-        $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['conventionstatus' => STAGE_CONVENTION_SIGNVET])));
+        $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['conventionstatus' => STAGE_CONVENTION_STAGEVET])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['status' => STAGE_STATUS_ANNULE])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['status' => STAGE_STATUS_VALIDE_DEVE])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['datestart' => 0])));

@@ -4,7 +4,7 @@
 
 % Version du guide : à mettre à jour à chaque modification, avec une ligne dans l'historique.
 \newcommand{\titreguide}{Guide de paramétrage et de gestion}
-\newcommand{\versionguide}{1.13}
+\newcommand{\versionguide}{1.14}
 \newcommand{\dateguide}{2 décembre 2026}
 \newcommand{\versionstage}{0.6.0}
 \newcommand{\versionsynthese}{0.2.2}
@@ -39,6 +39,7 @@
 1.11 & 17 novembre 2026 & Règle d'appariement au choix ; relance avant la clôture ; période d'accueil des organismes ; tour complémentaire limité aux places libres ; renoncement de l'étudiant ; historique des tours, vérifiable et exportable ; origine de la demande. \\
 1.12 & 29 novembre 2026 & Période qui recoupe un autre stage de l'étudiant : confirmation demandée à l'enregistrement et à l'import CSV ; ligne d'import qui correspond à un stage annulé. \\
 1.13 & 2 décembre 2026 & Signature électronique des conventions par Sign.vet, en option : réglages du site et de la promotion, envoi à la validation, confirmation des numéros de mobile, suivi des signatures, l'établissement en dernier, dépôt de secours. \\
+1.14 & 2 décembre 2026 & Arrivée de la DEVE sur les actions en attente ; circuit de signature choisi par le bouton de validation ; rappel d'avant stage adapté à la situation, avec relance des signataires ; variable \og situation\fg{}. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -211,7 +212,9 @@ Après l'import, saisissez les durées par année et la mobilité
 
 \subsection{La page Administration}
 
-À l'ouverture de l'activité, la DEVE arrive sur le tableau de pilotage. Le bouton
+À l'ouverture de l'activité, la DEVE arrive sur la page \chemin{Actions DEVE en
+attente}, qui réunit ce qu'elle a à traiter, classé par priorité ; le tableau de
+pilotage reste à un clic, dans la barre de navigation. Le bouton
 \bouton{Administration} donne accès au paramétrage.
 
 \capture{03_administration}{La page Administration.}
@@ -777,17 +780,19 @@ Cette section ne concerne que les promotions qui ont choisi la signature
 électronique (section~\ref{sec:signvet-parametrage}).
 
 \paragraph{Papier ou électronique : le choix se fait à la validation.} Sur la
-demande ouverte pour génération, la case du cadre de signatures décide du
-circuit de cette convention :
+demande ouverte pour génération, deux boutons remplacent \bouton{Valider} et
+décident du circuit de cette convention :
 \begin{itemize}
-  \item \textbf{case cochée} : convention papier. Le PDF se télécharge avec son
+  \item \bouton{Valider et envoyer en signature électronique} : la convention
+    part aussitôt aux signataires et vous arrivez sur le suivi des signatures ;
+  \item \bouton{Valider en convention papier} : le PDF se télécharge avec son
     cadre de signatures, l'étudiant reçoit le courriel \og convention prête\fg{},
-    et rien n'est envoyé à Sign.vet ;
-  \item \textbf{case décochée} : dès \bouton{Valider}, la convention part en
-    signature électronique et vous arrivez sur le suivi des signatures.
+    et rien n'est envoyé à Sign.vet.
 \end{itemize}
+Un encadré rappelle, au-dessus, si l'étudiant ou le référent a demandé une
+convention papier.
 
-\capture[0.85\linewidth]{100_signvet_review_choice}{La case du cadre de signatures
+\capture[0.85\linewidth]{100_signvet_review_choice}{Le bouton de validation
 décide du circuit.}
 
 \bouton{Générer la convention} reste disponible dans les deux cas, pour
@@ -826,7 +831,9 @@ demande de convention.}
 
 \begin{itemize}
   \item \bouton{Relancer} renvoie l'invitation à un signataire, une fois par
-    24~heures au plus.
+    24~heures au plus. Sept jours avant le début du stage, les signataires qui
+    n'ont pas signé sont relancés automatiquement, en même temps que
+    l'étudiant reçoit son rappel (§\ref{sec:liste-courriels}).
   \item \bouton{Actualiser} relit l'état chez Sign.vet sans attendre le prochain
     passage automatique.
   \item \bouton{Annuler la demande de signature} arrête tout : les signatures déjà
@@ -1163,7 +1170,7 @@ Convention refusée & Étudiant & Le référent ou la DEVE refuse la demande. \\
 Convention prête & Étudiant & La DEVE génère la convention avec le cadre de signatures (à chaque génération). \\
 Invitation du maître de stage & Maître de stage & Tâche quotidienne (6~h~45), à partir du premier jour du stage, une seule fois, si l'option est active pour l'activité et la thématique, la convention signée ou dispensée, et le courriel du maître de stage renseigné. \\
 Demande d'évaluation après import & Référents & Un import StageVet réunit les évaluations de l'étudiant et du maître de stage. \\
-Rappel de convention non signée & Étudiant & Tâche quotidienne (6~h~30), une seule fois, quand le stage commence dans 7~jours ou moins sans convention signée. \\
+Rappel de convention non signée & Étudiant & Tâche quotidienne (6~h~30), une seule fois, quand le stage commence dans 7~jours ou moins sans convention signée. Le courriel dit ce que la convention attend ; en signature électronique, les signataires en retard sont relancés par Sign.vet au même moment. \\
 Résultat de l'appariement & Étudiant & À la clôture des vœux d'une thématique à organismes proposés (tâche horaire), ou quand la DEVE lance l'appariement en demandant de prévenir les étudiants. \\
 Relance avant la clôture des vœux & Étudiant & Tâche horaire, une fois par campagne, trois jours avant la clôture, aux étudiants qui n'ont pas classé tous leurs vœux. \\
 \bottomrule
@@ -1185,6 +1192,7 @@ Relance avant la clôture des vœux & Étudiant & Tâche horaire, une fois par c
 \var{comment} & Motif du refus & Dates manquantes \\
 \var{datestart} & Date de début du stage & 2 novembre 2026 \\
 \var{days} & Délai du rappel, en jours & 7 \\
+\var{situation} & Ce que la convention attend (rappel de convention non signée) & Votre demande attend la validation de votre enseignant\ldots \\
 \var{result} & Résultat de l'appariement & Vous êtes affecté(e) à : Clinique du Parc. \\
 \var{deadline} & Date de clôture des vœux & jeudi 19 novembre 2026, 18:00 \\
 \bottomrule

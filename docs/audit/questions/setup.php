@@ -81,7 +81,7 @@ for ($i = 1; $i <= $n; $i++) {
     $teacher = $teachers[1 + $i % $nt];
     stage_set_student_teachers($stage->id, $u->id, [$teacher->id]);
     $e = $sg->create_entry($stage, $u->id, $tq, ['datestart' => $start, 'dateend' => $end,
-        'conventionstatus' => STAGE_CONVENTION_SIGNVET, 'declaredduration' => 8]);
+        'conventionstatus' => STAGE_CONVENTION_STAGEVET, 'declaredduration' => 8]);
     $lang = $i % 2 ? 'fr' : 'en';
     $DB->set_field('stage_entry', 'conventiontemplateid', $lang === 'fr' ? $tplfr->id : $tplen->id, ['id' => $e->id]);
     $DB->insert_record('stage_convention_detail', (object) ['entryid' => $e->id, 'tutorname' => "MS $i",

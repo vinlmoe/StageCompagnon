@@ -33,7 +33,7 @@
  * qui leur correspond. Le fichier n'a pas besoin d'être téléversé une seconde fois.
  *
  * Chaque stage importé est enregistré au statut "Enregistré" avec le statut de convention
- * "Signée (SignVet)" (voir STAGE_CONVENTION_SIGNVET) : déjà signé hors de ce plugin, l'
+ * "Signée (StageVet)" (voir STAGE_CONVENTION_STAGEVET) : déjà signé hors de ce plugin, l'
  * auto-évaluation de l'étudiant est immédiatement ouverte. Les informations de convention
  * disponibles dans l'export sont malgré tout enregistrées (stage_convention_detail), à titre de
  * référence consultable, mais ne déclenchent aucune génération de PDF ni gestion de convention

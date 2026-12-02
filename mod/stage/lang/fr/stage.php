@@ -795,8 +795,7 @@ $string['emailkeyconventionreminder'] = "Rappel de convention non signée (à l'
 $string['conventionremindernotifsubject'] = 'Convention de stage non signée : {$a}';
 $string['conventionremindernotifbody'] = "Bonjour {\$a->student},\n\nVotre stage \"{\$a->theme}\" commence le "
     . "{\$a->datestart}, soit dans moins de {\$a->days} jours, et sa convention n'est toujours pas signée. Sans "
-    . "convention signée, le stage ne peut pas débuter.\n\nMerci de régulariser votre demande de convention au "
-    . "plus vite :\n{\$a->url}";
+    . "convention signée, le stage ne peut pas débuter.\n\n{\$a->situation}\n\n{\$a->url}";
 $string['taskconventionreminders'] = 'Relance des conventions de stage non signées';
 $string['tutoremailinvalid'] = "Cette adresse du maître de stage n'est pas valide : l'invitation à évaluer le stage ne peut pas partir. Corrigez-la dans les informations de la convention, puis relancez l'invitation.";
 $string['tutoremailisstudent'] = 'L\'adresse du maître de stage est celle de l\'étudiant : l\'invitation à évaluer le stage lui serait envoyée. Vérifiez-la avant de valider.';
@@ -1647,9 +1646,11 @@ $string['signvetdepositinfo'] = 'En cas de difficulté avec la signature électr
     . 'annule la demande en cours.';
 $string['signvetfollow'] = 'Suivre les signatures';
 $string['signvetpagetitle'] = 'Suivi des signatures de la convention';
-$string['signvetchoiceinfo'] = "Cette activité signe ses conventions par Sign.vet. Case cochée : convention papier, à imprimer et "
-    . "faire signer à la main ; rien n'est envoyé à Sign.vet. Case décochée : la convention est envoyée en "
-    . "signature électronique dès la validation.";
+$string['signvetchoiceinfo'] = "Cette activité signe ses conventions par Sign.vet : le bouton de validation choisit le circuit de "
+    . "cette convention. « Valider et envoyer en signature électronique » envoie aussitôt la convention aux "
+    . "signataires (stagiaire, maître de stage, organisme d'accueil, enseignant référent, puis établissement). "
+    . "« Valider en convention papier » n'envoie rien : le PDF se télécharge avec son cadre de signatures, à "
+    . "imprimer et faire signer à la main.";
 $string['signvetinvalidtoken'] = "Ce lien de suivi n'est pas valide ou n'est plus actif.";
 $string['signvetnorequest'] = "Cette convention n'a pas été envoyée en signature électronique.";
 $string['signvetstatusfor'] = "Convention de stage de {\$a->student} - {\$a->structure}";
@@ -1682,3 +1683,35 @@ $string['phonemobileinfo'] = "Signature électronique : le code de signature est
 $string['phonenotmobile'] = "Ce numéro n'est pas reconnu comme un mobile du pays indiqué. Vérifiez le numéro et l'indicatif "
     . "du pays (le numéro peut aussi être saisi avec son indicatif : +32..., 0041...) ou décochez la "
     . "case : la personne signera alors par courriel seul.";
+$string['signvetvalidatesend'] = 'Valider et envoyer en signature électronique';
+$string['signvetvalidatepaper'] = 'Valider en convention papier';
+$string['conventionpaperrequestsignvet'] = 'Convention papier (un signataire ne peut pas signer en ligne)';
+$string['conventionpaperrequestsignvet_help'] = "Par défaut, la convention se signe en ligne : chaque signataire reçoit de "
+    . "Sign.vet une invitation par courriel. Ne cochez que si l'un d'eux ne peut pas signer en ligne : la scolarité "
+    . "éditera alors un exemplaire à imprimer, avec un cadre de signatures à remplir à la main.";
+$string['conventionrejectreason'] = 'Motif du refus : {$a}';
+$string['conventionfixrequest'] = 'Corriger la demande de convention';
+$string['conventionremindersituation_none'] = "Vous n'avez pas encore déposé votre demande de convention : faites-le au "
+    . "plus vite, depuis le lien ci-dessous.";
+$string['conventionremindersituation_rejected'] = "Votre demande de convention a été refusée : corrigez-la et déposez-la "
+    . "de nouveau au plus vite, depuis le lien ci-dessous.";
+$string['conventionremindersituation_teacherpending'] = "Votre demande attend la validation de votre enseignant : "
+    . "relancez-le, ou prévenez la scolarité.";
+$string['conventionremindersituation_requested'] = "Votre demande est entre les mains de la scolarité, qui doit éditer la "
+    . "convention : contactez-la.";
+$string['conventionremindersituation_edited'] = "Votre convention est éditée et reste à signer : si vous l'avez reçue à "
+    . "faire signer, rapportez-la signée à la scolarité ; sinon, contactez la scolarité.";
+$string['conventionremindersituation_sending'] = "Votre convention est en cours d'envoi en signature électronique : "
+    . "surveillez votre messagerie, et contactez la scolarité si l'invitation à signer ne vous parvient pas.";
+$string['conventionremindersituation_signing'] = "Votre convention est en signature électronique et n'a pas encore été "
+    . "signée par : {\$a}. Signez-la si vous ne l'avez pas fait (courriel de Sign.vet), et prévenez les autres "
+    . "signataires : ils viennent d'être relancés par courriel. L'établissement signe en dernier, une fois les "
+    . "autres signatures réunies.";
+$string['selfevalquestionnaire'] = 'Auto-évaluation';
+$string['selfevalfinal'] = "L'envoi de l'auto-évaluation est définitif : vous ne pourrez plus la modifier, ni les jours "
+    . "effectifs. En cas d'erreur, seule la scolarité peut rouvrir la saisie.";
+$string['selfevalfinalnotended'] = "Votre stage se termine le {\$a}. Vous pouvez dès maintenant enregistrer vos jours "
+    . "effectifs, mais n'envoyez l'auto-évaluation qu'une fois le stage terminé : l'envoi est définitif, vous ne "
+    . "pourrez plus la modifier, ni les jours effectifs.";
+$string['selfevalsubmit'] = 'Envoyer mon auto-évaluation';
+$string['selfevalsubmitconfirm'] = "Envoyer l'auto-évaluation ? Elle ne sera plus modifiable.";

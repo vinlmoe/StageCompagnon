@@ -468,11 +468,11 @@ convention* :
    sont jamais transmis, comme ceux des pays absents de la liste.
    Sans confirmation, une ligne fixe ou un numéro non reconnu n'est pas
    transmis : la personne signe par courriel seul.
-2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de
-   signatures* décide du circuit. Cochée : convention papier, le PDF se
-   télécharge avec son cadre et rien n'est envoyé à Sign.vet. Décochée : la
-   convention part aussitôt en signature électronique et la DEVE arrive sur
-   la page de suivi. *Envoyer en signature*, sur cette page, fait la même
+2. **À la validation de la demande par la DEVE**, le bouton choisi décide du
+   circuit. *Valider et envoyer en signature électronique* : la convention
+   part aussitôt chez Sign.vet et la DEVE arrive sur la page de suivi.
+   *Valider en convention papier* : le PDF se télécharge avec son cadre de
+   signatures et rien n'est envoyé à Sign.vet. *Envoyer en signature*, sur cette page, fait la même
    chose à la main (convention validée en papier puis finalement signée en
    ligne, nouvel envoi après un refus). L'envoi fige le PDF de la convention,
    sans cadre de signatures. La demande est ensuite créée chez Sign.vet en

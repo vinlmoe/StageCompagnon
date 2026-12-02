@@ -95,7 +95,13 @@ if ($existingentry) {
 }
 $assignedoffer = $assignment ? $DB->get_record('stage_placement_offer', ['id' => $assignment->offerid]) : null;
 
-$pagetitle = get_string($existingentry ? 'requestconvention' : 'registerstageandconvention', 'mod_stage');
+// Demande refusée : la page dit qu'il s'agit de la corriger, et rappelle le motif plus bas.
+$rejected = $existingentry && (int) $existingentry->conventionstatus === STAGE_CONVENTION_REJECTED;
+if ($rejected) {
+    $pagetitle = get_string('conventionfixrequest', 'mod_stage');
+} else {
+    $pagetitle = get_string($existingentry ? 'requestconvention' : 'registerstageandconvention', 'mod_stage');
+}
 
 $baseparams = ['id' => $cm->id];
 if ($existingentry) {
@@ -398,6 +404,13 @@ if ($mform->is_cancelled()) {
 echo $OUTPUT->header();
 echo $OUTPUT->heading($pagetitle);
 echo html_writer::link($viewurl, get_string('back'));
+
+if ($rejected && trim((string) $existingentry->conventionrejectcomment) !== '') {
+    echo $OUTPUT->notification(
+        get_string('conventionrejectreason', 'mod_stage', s($existingentry->conventionrejectcomment)),
+        \core\output\notification::NOTIFY_WARNING
+    );
+}
 
 if ($assignedoffer && !$existingentry) {
     echo $OUTPUT->notification(

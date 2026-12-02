@@ -48,6 +48,10 @@ class entry_form extends \moodleform {
         $mform->addElement('editor', 'studentselfeval', get_string('studentselfeval', 'mod_stage'));
         $mform->setType('studentselfeval', PARAM_RAW);
 
-        $this->add_action_buttons();
+        // L'envoi est définitif : le bouton le dit, et demande confirmation (voir entry.php).
+        $this->add_action_buttons(true, get_string('selfevalsubmit', 'mod_stage'));
+        $mform->getElement('buttonar')->getElements()[0]->updateAttributes([
+            'onclick' => stage_confirm_onclick(get_string('selfevalsubmitconfirm', 'mod_stage')),
+        ]);
     }
 }
