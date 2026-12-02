@@ -38,7 +38,6 @@ final class action_rows_test extends \advanced_testcase {
      * par priorité : une demande de convention à valider à l'approche du stage passe en tête.
      */
     public function test_action_rows(): void {
-        global $DB;
         $this->resetAfterTest();
         $gen = $this->getDataGenerator();
         $course = $gen->create_course();
@@ -92,8 +91,14 @@ final class action_rows_test extends \advanced_testcase {
         $html = stagesynthesis_render_actions($rows, $cm, new \moodle_url('/mod/stagesynthesis/dashboard.php'), 0);
         $this->assertStringContainsString('/mod/stage/teacher.php', $html);
         $this->assertStringContainsString('/mod/stage/convention_teacher_validate.php', $html);
-        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $imminent->userid])), $html);
-        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $validated->userid])), $html);
-        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $notmine->userid])), $html);
+        // Chaque étudiant est repéré par son identifiant dans le lien vers sa situation, pas par son
+        // nom : le générateur tire les noms au hasard dans une liste courte, deux étudiants peuvent
+        // porter le même.
+        $studentlink = fn($entry) => 'studentid=' . $entry->userid . '&amp;';
+        $this->assertStringContainsString($studentlink($tovalidate), $html);
+        $this->assertStringContainsString($studentlink($toevaluate), $html);
+        $this->assertStringNotContainsString($studentlink($imminent), $html);
+        $this->assertStringNotContainsString($studentlink($validated), $html);
+        $this->assertStringNotContainsString($studentlink($notmine), $html);
     }
 }
