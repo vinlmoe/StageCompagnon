@@ -8541,6 +8541,85 @@ function stage_get_convention_logo_file(context $context, $side) {
 }
 
 /**
+ * Téléphones de la convention dont il faut savoir s'ils sont des mobiles : la signature
+ * électronique envoie son code par SMS, qui n'arrive pas sur une ligne fixe.
+ *
+ * @return string[] Champs de stage_convention_detail.
+ */
+function stage_convention_phone_fields() {
+    return ['studentphone', 'hostphone', 'tutorphone'];
+}
+
+/**
+ * Ajoute sous un téléphone de la convention la case « Ce numéro est un mobile », pour une activité
+ * qui signe par Sign.vet, précédée une fois par formulaire d'un avertissement qui en explique
+ * l'effet. Sans cette confirmation, le numéro n'est pas transmis : la personne signe par courriel
+ * seul. Ne fait rien pour une activité qui signe sur papier.
+ *
+ * @param MoodleQuickForm $mform
+ * @param string $phonefield Champ du téléphone (voir stage_convention_phone_fields()).
+ * @param bool $signvet L'activité signe ses conventions par Sign.vet.
+ * @return void
+ */
+function stage_add_phone_mobile_field(MoodleQuickForm $mform, $phonefield, $signvet) {
+    if (!$signvet) {
+        return;
+    }
+    if (!$mform->elementExists('phonemobileinfo')) {
+        $warning = $mform->createElement(
+            'static',
+            'phonemobileinfo',
+            '',
+            html_writer::div(get_string('phonemobileinfo', 'mod_stage'), 'alert alert-warning')
+        );
+        $mform->insertElementBefore($warning, $phonefield);
+    }
+    $mform->addElement('advcheckbox', $phonefield . 'mobile', '', get_string('phoneismobile', 'mod_stage'));
+}
+
+/**
+ * Contrôle les confirmations « Ce numéro est un mobile » : un numéro confirmé doit être reconnu
+ * comme un mobile de son pays (mobile français, ou mobile étranger saisi avec son indicatif).
+ *
+ * @param array $data Données du formulaire.
+ * @return string[] Erreurs, indexées par champ.
+ */
+function stage_validate_phone_mobile_flags(array $data) {
+    $errors = [];
+    foreach (stage_convention_phone_fields() as $field) {
+        if (
+            !empty($data[$field . 'mobile'])
+                && \mod_stage\local\signvet\manager::normalise_mobile((string) ($data[$field] ?? '')) === ''
+        ) {
+            $errors[$field . 'mobile'] = get_string('phonenotmobile', 'mod_stage');
+        }
+    }
+    return $errors;
+}
+
+/**
+ * Reporte sur le détail de la convention à enregistrer les confirmations « Ce numéro est un
+ * mobile ». Une case absente du formulaire (activité qui signe sur papier, coordonnées de
+ * l'étudiant masquées à un enseignant) garde sa valeur enregistrée.
+ *
+ * @param stdClass $target Détail à enregistrer.
+ * @param stdClass $data Données du formulaire.
+ * @param int $entryid Saisie, ou 0 pour une saisie en cours de création.
+ * @return void
+ */
+function stage_copy_phone_mobile_flags(stdClass $target, stdClass $data, $entryid) {
+    $existing = $entryid ? stage_get_convention_detail($entryid) : null;
+    foreach (stage_convention_phone_fields() as $field) {
+        $flag = $field . 'mobile';
+        if (isset($data->$flag)) {
+            $target->$flag = !empty($data->$flag) ? 1 : 0;
+        } else {
+            $target->$flag = $existing ? (int) ($existing->$flag ?? 0) : 0;
+        }
+    }
+}
+
+/**
  * Libellé de l'action de la DEVE sur une convention éditée : « Marquer signée » pour une activité
  * qui signe sur papier, « Suivre les signatures » pour une activité qui signe par Sign.vet, où la
  * convention passe à « signée » d'elle-même et où l'action ouvre le suivi des signataires.

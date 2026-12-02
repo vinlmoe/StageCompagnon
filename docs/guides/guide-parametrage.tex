@@ -38,7 +38,7 @@
 1.10 & 17 novembre 2026 & Thématiques à organismes proposés : liste des organismes (saisie, import Excel, reprise de stages précédents), vœux des étudiants, appariement, demande de convention préremplie, demandes hors liste avec SIRET obligatoire. \\
 1.11 & 17 novembre 2026 & Règle d'appariement au choix ; relance avant la clôture ; période d'accueil des organismes ; tour complémentaire limité aux places libres ; renoncement de l'étudiant ; historique des tours, vérifiable et exportable ; origine de la demande. \\
 1.12 & 29 novembre 2026 & Période qui recoupe un autre stage de l'étudiant : confirmation demandée à l'enregistrement et à l'import CSV ; ligne d'import qui correspond à un stage annulé. \\
-1.13 & 2 décembre 2026 & Signature électronique des conventions par Sign.vet, en option : réglages du site et de la promotion, envoi à la validation, suivi des signatures, l'établissement en dernier, dépôt de secours. \\
+1.13 & 2 décembre 2026 & Signature électronique des conventions par Sign.vet, en option : réglages du site et de la promotion, envoi à la validation, confirmation des numéros de mobile, suivi des signatures, l'établissement en dernier, dépôt de secours. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -805,6 +805,18 @@ pour signer : le stagiaire, le maître de stage, le représentant de l'organisme
 d'accueil (à l'adresse de l'organisme) et l'enseignant référent. Deux qualités
 portées par la même adresse ne donnent qu'une signature. Une adresse absente ou
 invalide empêche l'envoi : la page la signale.
+
+Le code de signature est envoyé par SMS, mais seulement aux numéros confirmés
+comme mobiles. Dans la demande de convention, une case \og Ce numéro est un
+mobile\fg{} suit chaque téléphone (stagiaire, organisme d'accueil, tuteur) :
+l'étudiant la coche, et vous pouvez la corriger en validant la demande. Un
+numéro confirmé doit avoir la forme d'un mobile, français (06, 07, outre-mer
+compris) ou étranger saisi avec son indicatif (+32\ldots, 0041\ldots) ; sinon
+l'enregistrement est refusé. Sans confirmation, la personne signe par courriel
+seul. La colonne \og Mobile (SMS)\fg{} du suivi indique ce qui a été retenu.
+
+\capture[0.85\linewidth]{108_signvet_mobile}{Confirmation du mobile dans la
+demande de convention.}
 
 \capture{102_signvet_follow}{Suivi des signatures : deux parties ont signé.}
 

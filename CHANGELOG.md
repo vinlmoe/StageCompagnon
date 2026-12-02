@@ -8,6 +8,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique : le téléphone d'un signataire n'est transmis à Sign.vet, pour l'envoi
+  du code par SMS, que s'il est reconnu comme un mobile, avec son indicatif de pays : mobile
+  français (06, 07, outre-mer compris) ou mobile étranger saisi avec son indicatif, contrôlé
+  selon le pays. Sans téléphone, avec une ligne fixe ou un numéro non reconnu, le signataire
+  signe par courriel seul. Auparavant, toute ligne française à dix chiffres, fixe comprise,
+  était transmise comme mobile. Dans une activité en signature électronique, la demande de
+  convention (étudiant, enseignant validateur, DEVE) affiche un avertissement et, sous chaque
+  téléphone (stagiaire, organisme d'accueil, tuteur), une case *Ce numéro est un mobile* : sans
+  cette confirmation, le numéro n'est pas transmis et la personne signe par courriel seul ; une
+  case cochée sur un numéro qui n'a pas la forme d'un mobile est refusée à l'enregistrement. Les
+  conventions déjà saisies n'ont aucune confirmation : leurs signataires signent par courriel
+  seul tant que la case n'est pas cochée. La page de suivi indique pour chaque signataire le
+  mobile retenu ou « Courriel seul ». Version `2026120202` : trois colonnes
+  (`studentphonemobile`, `hostphonemobile`, `tutorphonemobile`) dans `stage_convention_detail`.
 - *Enregistrer des stages* : le formulaire d'un stage (création ou modification par la DEVE) a un
   second bouton, *Enregistrer et demander la convention*, qui enregistre le stage puis ouvre
   aussitôt sa demande de convention, déposée au nom de l'étudiant. Sans effet si la convention ne

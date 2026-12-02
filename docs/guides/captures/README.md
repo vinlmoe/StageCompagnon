@@ -59,7 +59,7 @@ php docs/guides/captures/demo_placement.php /chemin/vers/moodle/config.php
 MOODLE_URL=http://localhost:8001 node shot.js plan_placement.json ../images
 ```
 
-Captures de la signature électronique par Sign.vet (images 98 à 107), après `demo_signvet.php`.
+Captures de la signature électronique par Sign.vet (images 98 à 108), après `demo_signvet.php`.
 Aucun appel n'est fait au service réel : le faux service des tests tient lieu de Sign.vet. Le
 script se joue en trois étapes, avec les captures entre chacune :
 

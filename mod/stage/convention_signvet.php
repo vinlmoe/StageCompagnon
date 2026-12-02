@@ -162,6 +162,7 @@ $recipientrows = function (stdClass $request) use ($baseurl, $OUTPUT): array {
             implode(', ', $roles),
             s(trim($recipient['firstname'] . ' ' . $recipient['lastname'])),
             s($recipient['email']),
+            $recipient['mobile'] !== '' ? s($recipient['mobile']) : get_string('signvetnomobile', 'mod_stage'),
             manager::recipient_state_label($recipient),
             $actions,
         ];
@@ -188,6 +189,7 @@ $table->head = [
     get_string('signvetrole', 'mod_stage'),
     get_string('name'),
     get_string('email'),
+    get_string('signvetmobile', 'mod_stage'),
     get_string('status'),
     get_string('actions', 'mod_stage'),
 ];
@@ -204,6 +206,7 @@ if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->
                 get_string('signvetrole_establishment', 'mod_stage'),
                 s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
                 s($signer['email']),
+                $signer['mobile'] !== '' ? s($signer['mobile']) : get_string('signvetnomobile', 'mod_stage'),
                 get_string('signvetestablishmentwaiting', 'mod_stage'),
                 '',
             ];
@@ -219,6 +222,7 @@ if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->
             implode(', ', $roles),
             s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
             s($signer['email']),
+            $signer['mobile'] !== '' ? s($signer['mobile']) : get_string('signvetnomobile', 'mod_stage'),
             in_array('establishment', $signer['roles'], true)
                 ? get_string('signvetestablishmentlast', 'mod_stage')
                 : get_string('signvetrecipientstatus_none', 'mod_stage'),
@@ -230,6 +234,7 @@ if ($table->data) {
     echo $OUTPUT->heading(get_string('signvetsigners', 'mod_stage'), 3);
     echo html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage'));
     echo html_writer::table($table);
+    echo html_writer::tag('p', get_string('signvetmobileinfo', 'mod_stage'), ['class' => 'small text-muted']);
 }
 
 // Dernière erreur de la demande en cours : Sign.vet injoignable, appel refusé...

@@ -452,7 +452,14 @@ convention* :
    l'organisme d'accueil (à l'adresse de l'organisme), enseignant référent, puis
    l'établissement. Une adresse absente ou invalide empêche l'envoi et est
    signalée. Deux qualités portées par la même adresse (maître de stage qui
-   représente aussi l'organisme) ne donnent qu'une seule signature.
+   représente aussi l'organisme) ne donnent qu'une seule signature. La page
+   indique aussi, pour chacun, le mobile qui recevra le code de signature par
+   SMS, ou « Courriel seul » : un téléphone n'est transmis à Sign.vet que s'il
+   est confirmé comme mobile dans la demande de convention (case *Ce numéro est
+   un mobile*, sous chaque téléphone) et s'il a la forme d'un mobile (mobile
+   français, outre-mer compris, ou mobile étranger saisi avec son indicatif).
+   Sans confirmation, une ligne fixe ou un numéro non reconnu n'est pas
+   transmis : la personne signe par courriel seul.
 2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de
    signatures* décide du circuit. Cochée : convention papier, le PDF se
    télécharge avec son cadre et rien n'est envoyé à Sign.vet. Décochée : la

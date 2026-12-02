@@ -105,6 +105,7 @@ final class signvet_test extends \advanced_testcase {
             'yearsituation' => 'normal',
             'stagetype' => 'obligatoire',
             'studentphone' => '06 12 34 56 78',
+            'studentphonemobile' => 1,
             'tutorname' => 'Alex Durand',
             'tutoremail' => 'tuteur@example.com',
             'tutorphone' => '04 72 00 00 00',
@@ -171,6 +172,10 @@ final class signvet_test extends \advanced_testcase {
             $this->service->emails($first)
         );
         $this->assertSame('ANYONE_SIGNATURE', $this->service->transactions[$first]['data']['useCase']);
+        // Le mobile de l'étudiant, confirmé comme tel, est transmis pour le SMS ; la ligne fixe du
+        // maître de stage ne l'est pas : il signe par courriel seul.
+        $mobiles = array_column($this->service->transactions[$first]['recipients'], 'mobile', 'email');
+        $this->assertSame(['etudiant@example.com' => '+33612345678'], $mobiles);
         $sent = reset($this->service->transactions[$first]['documents']);
         $this->assertSame('pdf', client::file_extension($sent));
         $this->assertSame($request->sourcehash, hash('sha256', $sent));
@@ -491,6 +496,40 @@ final class signvet_test extends \advanced_testcase {
     }
 
     /**
+     * Un téléphone n'est transmis que s'il est confirmé comme mobile dans la convention : un mobile
+     * non confirmé donne une signature par courriel seul. Une confirmation sur un numéro qui n'a
+     * pas la forme d'un mobile est refusée par les formulaires.
+     */
+    public function test_mobile_must_be_confirmed(): void {
+        [$stage, $entry] = $this->prepare(['studentphonemobile' => 0, 'tutorphone' => '07 11 22 33 44']);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('', $mobiles['etudiant@example.com']);
+        $this->assertSame('', $mobiles['tuteur@example.com']);
+
+        stage_save_convention_detail($entry->id, (object) ['tutorphonemobile' => 1]);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('+33711223344', $mobiles['tuteur@example.com']);
+
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'studentphone' => '06 12 34 56 78', 'studentphonemobile' => 1,
+            'hostphone' => '04 72 00 00 00', 'hostphonemobile' => 0,
+            'tutorphone' => '+32 470 12 34 56', 'tutorphonemobile' => 1,
+        ]));
+        $errors = stage_validate_phone_mobile_flags([
+            'hostphone' => '04 72 00 00 00', 'hostphonemobile' => 1,
+            'tutorphone' => '087 123 4567', 'tutorphonemobile' => 1,
+        ]);
+        $this->assertSame(['hostphonemobile', 'tutorphonemobile'], array_keys($errors));
+
+        // Case absente du formulaire (activité papier) : la confirmation enregistrée est gardée.
+        $target = new \stdClass();
+        stage_copy_phone_mobile_flags($target, (object) ['studentphonemobile' => 1], (int) $entry->id);
+        $this->assertSame(1, $target->studentphonemobile);
+        $this->assertSame(1, $target->tutorphonemobile);
+        $this->assertSame(0, $target->hostphonemobile);
+    }
+
+    /**
      * La tâche planifiée suit les demandes sans notification du service : elle reprend les envois
      * inachevés et rapatrie les conventions signées. Les fichiers rendus en base64 sont décodés.
      */
@@ -584,9 +623,20 @@ final class signvet_test extends \advanced_testcase {
      * corps de l'envoi du document, contenu des fichiers rendus.
      */
     public function test_formatting(): void {
+        // Mobiles reconnus : français (métropole et outre-mer), étrangers avec indicatif.
         $this->assertSame('+33612345678', manager::normalise_mobile('06 12.34-56 78'));
+        $this->assertSame('+33712345678', manager::normalise_mobile('+33 (0)7 12 34 56 78'));
+        $this->assertSame('+262692123456', manager::normalise_mobile('0692 12 34 56'));
+        $this->assertSame('+596696123456', manager::normalise_mobile('06 96 12 34 56'));
         $this->assertSame('+41791234567', manager::normalise_mobile('0041 79 123 45 67'));
-        $this->assertSame('+3225551234', manager::normalise_mobile('+32 (2) 555 12 34'));
+        $this->assertSame('+32470123456', manager::normalise_mobile('+32 470 12 34 56'));
+        $this->assertSame('+353871234567', manager::normalise_mobile('+353 87 123 4567'));
+        // Pas de SMS : ligne fixe, numéro étranger sans indicatif, pays inconnu, saisie illisible.
+        $this->assertSame('', manager::normalise_mobile('04 72 00 00 00'));
+        $this->assertSame('', manager::normalise_mobile('+33 4 72 00 00 00'));
+        $this->assertSame('', manager::normalise_mobile('+32 (2) 555 12 34'));
+        $this->assertSame('', manager::normalise_mobile('087 123 4567'));
+        $this->assertSame('', manager::normalise_mobile('+998 90 123 45 67'));
         $this->assertSame('', manager::normalise_mobile('poste 12'));
         $this->assertSame('', manager::normalise_mobile(''));
 

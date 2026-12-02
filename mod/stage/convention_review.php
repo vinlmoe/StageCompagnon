@@ -141,6 +141,7 @@ if ($mform->is_cancelled()) {
     $newdetail->tutorname = $data->tutorname;
     $newdetail->tutorfunction = $data->tutorfunction;
     $newdetail->tutorphone = $data->tutorphone;
+    stage_copy_phone_mobile_flags($newdetail, $data, (int) $entry->id);
     $newdetail->tutoremail = $data->tutoremail;
     $newdetail->nightpresence = !empty($data->nightpresence) ? 1 : 0;
     $newdetail->sundaypresence = !empty($data->sundaypresence) ? 1 : 0;

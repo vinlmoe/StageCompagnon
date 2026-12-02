@@ -170,7 +170,7 @@ class manager {
             $student->firstname,
             $student->lastname,
             $student->email,
-            (string) ($detail->studentphone ?? '')
+            !empty($detail->studentphonemobile) ? (string) ($detail->studentphone ?? '') : ''
         );
 
         [$firstname, $lastname] = self::split_name((string) ($detail->tutorname ?? ''));
@@ -179,7 +179,7 @@ class manager {
             $firstname,
             $lastname,
             (string) ($detail->tutoremail ?? ''),
-            (string) ($detail->tutorphone ?? '')
+            !empty($detail->tutorphonemobile) ? (string) ($detail->tutorphone ?? '') : ''
         );
 
         // À défaut de représentant nommé, la demande est adressée à l'organisme lui-même.
@@ -190,7 +190,7 @@ class manager {
             $firstname,
             $lastname,
             (string) ($detail->hostemail ?? ''),
-            (string) ($detail->hostphone ?? '')
+            !empty($detail->hostphonemobile) ? (string) ($detail->hostphone ?? '') : ''
         );
 
         // Même choix que sur la convention : l'enseignant retenu à la demande, à défaut le premier
@@ -885,22 +885,71 @@ class manager {
     }
 
     /**
-     * Met un numéro de téléphone au format international attendu par Sign.vet (+33612345678).
-     * Les numéros français à dix chiffres sont convertis ; un numéro qui n'est ni international
-     * ni français est écarté plutôt que transmis sous une forme que le service refuserait.
+     * Numéros mobiles reconnus, par indicatif de pays : expression que doit vérifier le numéro au
+     * format international, sans le « + ». Un SMS n'arrive pas sur une ligne fixe : seul un numéro
+     * reconnu ici est transmis à Sign.vet. L'Amérique du Nord (+1) ne distingue pas ses mobiles de
+     * ses fixes par le numéro : tout numéro valide y est accepté.
+     *
+     * @return string[] Expressions régulières, indexées par indicatif.
+     */
+    public static function mobile_patterns(): array {
+        return [
+            '33' => '/^33[67]\d{8}$/', // France métropolitaine.
+            '262' => '/^262(69[23]|639)\d{6}$/', // La Réunion, Mayotte.
+            '590' => '/^59069[01]\d{6}$/', // Guadeloupe, Saint-Martin, Saint-Barthélemy.
+            '594' => '/^594694\d{6}$/', // Guyane.
+            '596' => '/^59669[67]\d{6}$/', // Martinique.
+            '32' => '/^324\d{8}$/', // Belgique.
+            '41' => '/^417[5-9]\d{7}$/', // Suisse.
+            '352' => '/^3526\d{8}$/', // Luxembourg.
+            '49' => '/^491[5-7]\d{8,9}$/', // Allemagne.
+            '34' => '/^34[67]\d{8}$/', // Espagne.
+            '39' => '/^393\d{8,9}$/', // Italie.
+            '44' => '/^447[1-9]\d{8}$/', // Royaume-Uni.
+            '353' => '/^3538[3-9]\d{7}$/', // Irlande.
+            '31' => '/^316\d{8}$/', // Pays-Bas.
+            '351' => '/^3519[1-36]\d{7}$/', // Portugal.
+            '43' => '/^436\d{7,12}$/', // Autriche.
+            '1' => '/^1[2-9]\d{9}$/', // États-Unis, Canada.
+        ];
+    }
+
+    /**
+     * Numéro de mobile à transmettre à Sign.vet pour l'envoi du code de signature par SMS, au format
+     * international (+33612345678), ou chaîne vide si le téléphone saisi n'est pas reconnu comme un
+     * mobile : numéro absent, ligne fixe, format ou pays inconnu. Le signataire signe alors par
+     * courriel seul.
+     *
+     * Un numéro saisi sans indicatif est lu comme un numéro français : 06 et 07 en métropole, et
+     * les préfixes mobiles des départements d'outre-mer, qui ont leur propre indicatif. Un numéro
+     * étranger doit être saisi avec son indicatif (+32..., 0032...).
      *
      * @param string $phone Numéro saisi librement.
-     * @return string Numéro normalisé, ou chaîne vide.
+     * @return string Numéro de mobile au format international, ou chaîne vide.
      */
     public static function normalise_mobile(string $phone): string {
         $phone = preg_replace('/[\s.\-()\/]/u', '', trim($phone));
         if (strncmp($phone, '00', 2) === 0) {
             $phone = '+' . substr($phone, 2);
         }
-        if (preg_match('/^0[1-9]\d{8}$/', $phone)) {
-            $phone = '+33' . substr($phone, 1);
+        // Indicatif suivi du zéro national, comme dans « +33 (0)6 12 34 56 78 ».
+        $phone = preg_replace('/^\+(33|262|590|594|596|32|41|352|49|39|44|353|31|351|43)0(\d)/', '+$1$2', $phone);
+        if (preg_match('/^0[67]\d{8}$/', $phone)) {
+            // Mobiles d'outre-mer : même forme nationale qu'en métropole, indicatif différent.
+            $overseas = ['0692' => '262', '0693' => '262', '0639' => '262', '0690' => '590', '0691' => '590',
+                '0694' => '594', '0696' => '596', '0697' => '596'];
+            $phone = '+' . ($overseas[substr($phone, 0, 4)] ?? '33') . substr($phone, 1);
         }
-        return preg_match('/^\+[1-9]\d{7,14}$/', $phone) ? $phone : '';
+        if (!preg_match('/^\+[1-9]\d{7,14}$/', $phone)) {
+            return '';
+        }
+        $digits = substr($phone, 1);
+        foreach (self::mobile_patterns() as $prefix => $pattern) {
+            if (strncmp($digits, (string) $prefix, strlen((string) $prefix)) === 0 && preg_match($pattern, $digits)) {
+                return $phone;
+            }
+        }
+        return '';
     }
 
     /**

@@ -50,6 +50,9 @@ if ($step === 'parties') {
 
     // Le représentant de l'organisme n'est pas le maître de stage : deux signataires distincts.
     $DB->set_field('stage_convention_detail', 'hostrepresentative', 'Dr Paul Renaud', ['entryid' => $entry->id]);
+    // Le mobile de l'étudiante est confirmé ; l'organisme et le maître de stage n'ont qu'une ligne
+    // fixe, non confirmée : ils signent par courriel seul.
+    $DB->set_field('stage_convention_detail', 'studentphonemobile', 1, ['entryid' => $entry->id]);
     manager::delete_for_entries([(int) $entry->id]);
     get_file_storage()->delete_area_files($context->id, 'mod_stage', STAGE_SIGNVET_DOCUMENT_FILEAREA, $entry->id);
     get_file_storage()->delete_area_files($context->id, 'mod_stage', STAGE_SIGNVET_PROOF_FILEAREA, $entry->id);

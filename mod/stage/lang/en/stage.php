@@ -1603,3 +1603,16 @@ $string['signvettutorbody'] = "Hello,\n\nThe internship agreement of {\$a->stude
     . "is read-only.";
 $string['signvettutorsubject'] = "Internship agreement of {\$a->student}: signature follow-up";
 $string['saveandrequestconvention'] = 'Save and request the agreement';
+$string['signvetmobile'] = "Mobile (SMS)";
+$string['signvetmobileinfo'] = "The signing code is sent by SMS only to a number confirmed as a mobile in the agreement request "
+    . "(\"This number is a mobile\" box) and of a recognised form: French mobile (06, 07, overseas "
+    . "departments included) or foreign mobile entered with its country code (+32..., 0041...). With no "
+    . "phone, no confirmation or a landline, the signatory signs by email only; correct the agreement "
+    . "request before sending if needed.";
+$string['signvetnomobile'] = "Email only";
+$string['phoneismobile'] = "This number is a mobile";
+$string['phonemobileinfo'] = "Electronic signature: the signing code is sent by SMS. For each phone below, tick \"This number is a "
+    . "mobile\" only if it really is one. Without this confirmation (no mobile, landline), the person will "
+    . "sign by email only.";
+$string['phonenotmobile'] = "This number is not recognised as a mobile. Check it (a foreign number is entered with its country "
+    . "code: +32..., 0041...) or untick the box: the person will then sign by email only.";

@@ -1630,3 +1630,17 @@ $string['signvettutorbody'] = "Bonjour,\n\nLa convention de stage de {\$a->stude
     . ":\n{\$a->url}\n\nCette page est en consultation seule.";
 $string['signvettutorsubject'] = "Convention de stage de {\$a->student} : suivi des signatures";
 $string['saveandrequestconvention'] = 'Enregistrer et demander la convention';
+$string['signvetmobile'] = "Mobile (SMS)";
+$string['signvetmobileinfo'] = "Le code de signature n'est envoyé par SMS qu'à un numéro confirmé comme mobile dans la demande de "
+    . "convention (case « Ce numéro est un mobile ») et de forme reconnue : mobile français (06, 07, "
+    . "outre-mer compris) ou mobile étranger saisi avec son indicatif (+32..., 0041...). Sans téléphone, "
+    . "sans confirmation ou avec une ligne fixe, le signataire signe par courriel seul ; corrigez la "
+    . "demande de convention avant l'envoi si besoin.";
+$string['signvetnomobile'] = "Courriel seul";
+$string['phoneismobile'] = "Ce numéro est un mobile";
+$string['phonemobileinfo'] = "Signature électronique : le code de signature est envoyé par SMS. Pour chaque téléphone ci-dessous, "
+    . "cochez « Ce numéro est un mobile » seulement s'il s'agit bien d'un mobile. Sans cette confirmation "
+    . "(pas de mobile, ligne fixe), la personne signera par courriel seul.";
+$string['phonenotmobile'] = "Ce numéro n'est pas reconnu comme un mobile. Vérifiez-le (un numéro étranger se saisit avec "
+    . "l'indicatif de son pays : +32..., 0041...) ou décochez la case : la personne signera alors par "
+    . "courriel seul.";

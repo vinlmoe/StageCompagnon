@@ -101,6 +101,7 @@ $periods = array_values(stage_get_or_seed_entry_periods($entry));
 // du référent et la case « convention papier » du référent ne le concernent pas.
 $asreferent = $isreferent;
 $mform = new convention_review_form($baseurl, [
+    'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
     'referentteachers' => $referentteachers, 'periods' => $periods,
     // Propre à l'enseignant référent : la DEVE ne voit pas cette case (convention_review.php),
     // seulement son résultat combiné à celle de l'étudiant (voir stage_convention_paper_requested_info()).
@@ -146,6 +147,7 @@ if ($mform->is_cancelled()) {
     $newdetail->tutorname = $data->tutorname;
     $newdetail->tutorfunction = $data->tutorfunction;
     $newdetail->tutorphone = $data->tutorphone;
+    stage_copy_phone_mobile_flags($newdetail, $data, (int) $entry->id);
     $newdetail->tutoremail = $data->tutoremail;
     $newdetail->nightpresence = !empty($data->nightpresence) ? 1 : 0;
     $newdetail->sundaypresence = !empty($data->sundaypresence) ? 1 : 0;

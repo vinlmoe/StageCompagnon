@@ -101,6 +101,7 @@ class convention_review_form extends \moodleform {
             $mform->setType('studentaddress', PARAM_TEXT);
             $mform->addElement('text', 'studentphone', get_string('conventionstudentphone', 'mod_stage'));
             $mform->setType('studentphone', PARAM_TEXT);
+            stage_add_phone_mobile_field($mform, 'studentphone', !empty($this->_customdata['signvet']));
         }
 
         $mform->addElement('header', 'hostheader', get_string('conventionhoststructure', 'mod_stage'));
@@ -125,6 +126,7 @@ class convention_review_form extends \moodleform {
         $mform->setType('hostservice', PARAM_TEXT);
         $mform->addElement('text', 'hostphone', get_string('conventionhostphone', 'mod_stage'));
         $mform->setType('hostphone', PARAM_TEXT);
+        stage_add_phone_mobile_field($mform, 'hostphone', !empty($this->_customdata['signvet']));
         $mform->addElement('text', 'hostemail', get_string('conventionhostemail', 'mod_stage'), ['size' => '64']);
         $mform->setType('hostemail', PARAM_TEXT);
         stage_add_siret_field($mform);
@@ -140,6 +142,7 @@ class convention_review_form extends \moodleform {
         $mform->setType('tutorfunction', PARAM_TEXT);
         $mform->addElement('text', 'tutorphone', get_string('conventiontutorphone', 'mod_stage'));
         $mform->setType('tutorphone', PARAM_TEXT);
+        stage_add_phone_mobile_field($mform, 'tutorphone', !empty($this->_customdata['signvet']));
         $mform->addElement('text', 'tutoremail', get_string('conventiontutoremail', 'mod_stage'), ['size' => '64']);
         $mform->setType('tutoremail', PARAM_TEXT);
         // L'invitation à évaluer le stage part à cette adresse : une adresse invalide ne serait
@@ -236,6 +239,8 @@ class convention_review_form extends \moodleform {
      */
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
+        // Un numéro confirmé comme mobile doit en avoir la forme (signature électronique).
+        $errors += stage_validate_phone_mobile_flags($data);
         // Un SIRET invalide n'est enregistré par aucune action, refus compris.
         $errors += stage_validate_siret_field($data);
 

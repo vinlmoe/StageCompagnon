@@ -5,6 +5,8 @@
   "actions": [["expandall"]], "from": "#id_settingshdr", "to": "#id_logoshdr"},
  {"user": "cmartin", "url": "/mod/stage/convention_review.php?id=1&entryid=6", "file": "100_signvet_review_choice",
   "actions": [["expandall"]], "from": "#id_generationheader", "to": "#id_rejectheader"},
+ {"user": "cmartin", "url": "/mod/stage/convention_review.php?id=1&entryid=6", "file": "108_signvet_mobile",
+  "actions": [["expandall"], ["check", "#id_studentphonemobile"]], "from": "#id_studentheader", "to": "#id_hostheader"},
  {"user": "cmartin", "url": "/mod/stage/conventions.php?id=1", "file": "101_signvet_list",
   "from": "h2:has-text('Conventions de stage')", "pad": 24},
  {"user": "cmartin", "url": "/mod/stage/convention_signvet.php?id=1&entryid=5", "file": "102_signvet_follow",
