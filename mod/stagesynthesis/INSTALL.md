@@ -56,7 +56,17 @@ l'usage attendu du module.
 - **Pilotage** (page d'accueil) : une ligne par étudiant attribué, toutes
   promotions confondues, avec son année d'étude courante, ses années validées,
   l'avancement de ses thématiques obligatoires et le total des jours retenus.
-  Chaque ligne ouvre le détail de l'étudiant.
+  Chaque ligne ouvre le détail de l'étudiant. En tête de page, comme sur la
+  page *Actions DEVE en attente* de `mod_stage` :
+  - une **alerte** liste les stages de vos étudiants qui commencent dans moins
+    d'une semaine (ou ont commencé) alors que leur demande de convention attend
+    encore votre validation ;
+  - les **actions à mener** que vous seul pouvez réaliser sur les stages de vos
+    étudiants (évaluation, validation d'une demande de convention), chacune
+    avec son bouton, classées par priorité (*Urgent* : alerte ci-dessus ;
+    *Proche* : stage qui commence dans les 30 jours ; *À traiter* : le reste).
+    Ce qui revient à l'étudiant, à un autre enseignant ou à la DEVE n'y figure
+    pas.
 - **Stages** : la liste combinée des saisies, avec les mêmes filtres que dans
   `mod_stage` (nom d'étudiant, thématique, statut) et un tri global sur toutes
   les activités liées. La page présente aussi, en tête, les **demandes de
@@ -125,6 +135,7 @@ vendor/bin/phpunit --testsuite mod_stagesynthesis_testsuite
 |---|---|
 | `managelinks_access_test.php` | Qui peut gérer les liens et qui voit le lien : l'enseignant non éditeur n'a ni l'un ni l'autre mais garde l'accès à la synthèse ; l'enseignant éditeur et le manager ont les deux. |
 | `backup_restore_test.php` | Restauration des liens : un lien vers une activité sauvegardée en même temps suit sa copie, un lien vers une activité extérieure reste en l'état sur le même site. |
+| `action_rows_test.php` | Actions à mener et alerte de la page de synthèse : seuls les étudiants attribués et les actions que l'enseignant peut réaliser, classées par priorité et munies de leur bouton ; l'alerte se limite aux conventions qu'il a à valider. |
 
 ## Licence
 

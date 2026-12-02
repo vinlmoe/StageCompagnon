@@ -8,6 +8,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- *Actions DEVE en attente* (`deve_actions.php`) classées par priorité : *Urgent* pour une
+  convention ni signée ni dispensée alors que le stage commence dans 7 jours au plus ou a commencé
+  sans être terminé, *Proche* pour un stage qui commence dans les 30 jours, *À traiter* pour le
+  reste ; à priorité égale, la date de début la plus proche passe devant. Nouvelle colonne
+  *Priorité* (délai avant le début du stage), tri par dates, lignes urgentes surlignées.
+  - Alerte *Signature manquante* en tête de page : les stages à moins d'une semaine de leur début
+    sans convention signée, quels que soient les filtres, avec ce qu'attend la convention
+    (étudiant, enseignant, DEVE, signataires). Reprise sur le tableau de pilotage, pour toute la
+    promotion (DEVE) ou, pour un enseignant référent, limitée aux demandes de convention de ses
+    étudiants qu'il a lui-même à valider.
+  - Nouvelle action DEVE *Convention non signée à l'approche du stage : relancer*, quand la
+    convention d'un stage imminent attend encore l'étudiant ou l'enseignant ; elle mène à la
+    situation de l'étudiant.
+  - Tests `action_priority_test`. Version `2026120203`, sans changement de schéma.
 - Signature électronique : le téléphone d'un signataire n'est transmis à Sign.vet, pour l'envoi
   du code par SMS, que s'il est reconnu comme un mobile, avec son indicatif de pays : mobile
   français (06, 07, outre-mer compris) ou mobile étranger saisi avec son indicatif, contrôlé
@@ -360,6 +374,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
     classes). Pas de changement de schéma.
 
 ### mod_stagesynthesis
+- Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont
+  reprises pour les étudiants de l'enseignant, toutes promotions confondues, limitées à ce qu'il
+  peut réaliser lui-même : évaluation et validation d'une demande de convention, chacune avec son
+  bouton ; l'alerte ne signale que les demandes de convention qu'il a à valider. Tests `action_rows_test`.
+  Version `2026120200`, dépendance portée à `mod_stage` `2026120203`.
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
   les pages appellent des fonctions arrivées avec les versions `2026100301` à `2026102600`.
 - Les liens vers les activités « Gestion des stages » sont remplacés dans une transaction : une

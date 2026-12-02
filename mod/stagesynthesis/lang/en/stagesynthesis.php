@@ -60,5 +60,11 @@ $string['hiddenactivity'] = 'hidden activity';
 $string['nostudents'] = 'No student is currently assigned to you as supervising teacher on the linked activities.';
 $string['student'] = 'Student';
 
+$string['actionsheading'] = 'Actions to take';
+$string['actionsintro'] = 'Internships of your students awaiting an action from you (evaluation, approval of an '
+    . 'agreement request), sorted by priority: first agreements not signed within a week of the internship, then '
+    . 'internships starting within the month.';
+$string['noactions'] = 'No action is awaiting you on your students\' internships.';
+
 $string['privacy:metadata'] = 'The Internship tracking plugin stores no personal data of its own: it only displays '
     . 'data already held in the linked "Internship management" activities.';

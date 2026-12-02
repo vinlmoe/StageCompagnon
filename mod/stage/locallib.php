@@ -2646,7 +2646,8 @@ function stage_reject_by_deve(stdClass $entry, $deveuserid, $comment) {
 }
 
 /**
- * Types d'action attendus de la DEVE sur un stage, dans l'ordre du circuit : générer la
+ * Types d'action attendus de la DEVE sur un stage, dans l'ordre du circuit : relancer une
+ * convention qui n'est pas encore entre ses mains alors que le stage approche, générer la
  * convention demandée, la marquer signée, débloquer l'évaluation du maître de stage dont
  * l'invitation automatique a échoué, puis valider le stage.
  *
@@ -2654,7 +2655,7 @@ function stage_reject_by_deve(stdClass $entry, $deveuserid, $comment) {
  */
 function stage_deve_action_types() {
     $types = [];
-    foreach (['conventionreview', 'conventionsign', 'tutorrequestfailed', 'validate'] as $key) {
+    foreach (['conventionchase', 'conventionreview', 'conventionsign', 'tutorrequestfailed', 'validate'] as $key) {
         $types[$key] = get_string('deveaction_' . $key, 'mod_stage');
     }
     return $types;
@@ -2666,8 +2667,10 @@ function stage_deve_action_types() {
  * Mêmes règles que les boutons d'action principale de stage_render_entry_management_actions() et
  * de conventions.php : convention demandée (à générer) ou éditée (à marquer signée), stage évalué
  * par l'enseignant référent (à valider). S'y ajoute l'invitation du maître de stage en échec, que
- * seule la DEVE peut relancer à la main (voir stage_get_entries_needing_tutor_request()). Un stage
- * annulé n'attend plus rien.
+ * seule la DEVE peut relancer à la main (voir stage_get_entries_needing_tutor_request()), et la
+ * convention non signée d'un stage imminent (voir stage_entry_has_convention_alert()) qui attend
+ * encore l'étudiant ou l'enseignant : la DEVE doit alors les relancer. Un stage annulé n'attend
+ * plus rien.
  *
  * @param stdClass $stage
  * @param stdClass $entry
@@ -2684,9 +2687,10 @@ function stage_get_deve_entry_actions(stdClass $stage, stdClass $entry, ?stdClas
     $actions = [];
     if ($conventionstatus === STAGE_CONVENTION_REQUESTED) {
         $actions[] = 'conventionreview';
-    }
-    if ($conventionstatus === STAGE_CONVENTION_EDITED) {
+    } else if ($conventionstatus === STAGE_CONVENTION_EDITED) {
         $actions[] = 'conventionsign';
+    } else if (stage_entry_has_convention_alert($entry)) {
+        $actions[] = 'conventionchase';
     }
     if (
         $status >= STAGE_STATUS_ENREGISTRE && $status < STAGE_STATUS_VALIDE_DEVE
@@ -2722,14 +2726,20 @@ function stage_get_deve_action_entries(stdClass $stage, $search = '', $themeid =
         'stageid' => $stage->id, 'cancelled' => STAGE_STATUS_ANNULE,
         'requested' => STAGE_CONVENTION_REQUESTED, 'edited' => STAGE_CONVENTION_EDITED,
         'evalteacher' => STAGE_STATUS_EVAL_ENSEIGNANT, 'registered' => STAGE_STATUS_ENREGISTRE,
-        'validated' => STAGE_STATUS_VALIDE_DEVE,
+        'validated' => STAGE_STATUS_VALIDE_DEVE, 'alertuntil' => stage_convention_alert_until(),
+        'alertregistered' => STAGE_STATUS_ENREGISTRE, 'alertvalidated' => STAGE_STATUS_VALIDE_DEVE,
+        'alerttoday' => usergetmidnight(time()), 'signed' => STAGE_CONVENTION_SIGNED,
+        'signvet' => STAGE_CONVENTION_SIGNVET, 'exempt' => STAGE_CONVENTION_EXEMPT,
     ];
     $where = [
         'e.stageid = :stageid',
         'e.status <> :cancelled',
         '(e.conventionstatus IN (:requested, :edited) OR e.status = :evalteacher'
             . ' OR (e.tutorrequestfailtime > 0 AND (e.tutortime IS NULL OR e.tutortime = 0) AND e.tutorbypassed = 0'
-            . ' AND e.status >= :registered AND e.status < :validated))',
+            . ' AND e.status >= :registered AND e.status < :validated)'
+            . ' OR (e.datestart > 0 AND e.datestart <= :alertuntil AND e.conventionstatus NOT IN (:signed, :signvet, :exempt)'
+            . ' AND e.status >= :alertregistered AND e.status < :alertvalidated'
+            . ' AND (e.dateend IS NULL OR e.dateend = 0 OR e.dateend >= :alerttoday)))',
     ];
     if ($themeid) {
         $where[] = 'e.themeid = :themeid';
@@ -2758,9 +2768,386 @@ function stage_get_deve_action_entries(stdClass $stage, $search = '', $themeid =
             continue;
         }
         $entry->deveactions = $actions;
+        $entry->conventionalert = stage_entry_has_convention_alert($entry);
+        $entry->priority = stage_entry_action_priority($entry);
         $result[$entry->id] = $entry;
     }
     return $result;
+}
+
+/**
+ * Dernier instant de la fenêtre d'alerte des conventions non signées : fin du jour situé
+ * STAGE_CONVENTION_ALERT_DAYS jours plus tard, pour qu'un stage qui commence dans 7 jours soit
+ * signalé quelle que soit l'heure de consultation (même règle que la relance par courriel, voir
+ * stage_get_entries_needing_convention_reminder()).
+ *
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return int
+ */
+function stage_convention_alert_until($now = null) {
+    $now = $now ?? time();
+    return usergetmidnight($now) + (STAGE_CONVENTION_ALERT_DAYS + 1) * DAYSECS - 1;
+}
+
+/**
+ * Indique si un stage doit être signalé en alerte : il commence dans moins d'une semaine (voir
+ * STAGE_CONVENTION_ALERT_DAYS), ou a déjà commencé sans être terminé, alors que sa convention
+ * n'est ni signée ni dispensée. Seuls les stages encore dans le circuit (ni annulés, ni non
+ * validés, ni validés par la DEVE) sont concernés.
+ *
+ * @param stdClass $entry
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return bool
+ */
+function stage_entry_has_convention_alert(stdClass $entry, $now = null) {
+    $now = $now ?? time();
+    $status = (int) $entry->status;
+    if ($status < STAGE_STATUS_ENREGISTRE || $status >= STAGE_STATUS_VALIDE_DEVE) {
+        return false;
+    }
+    if (stage_convention_is_signed($entry->conventionstatus) || empty($entry->datestart)) {
+        return false;
+    }
+    if ((int) $entry->datestart > stage_convention_alert_until($now)) {
+        return false;
+    }
+    // Un stage terminé n'a plus de signature à attendre avant son début : l'alerte n'aurait plus
+    // d'objet (la suite du circuit, bloquée sans convention, reste dans les actions à mener).
+    return empty($entry->dateend) || (int) $entry->dateend >= usergetmidnight($now);
+}
+
+/**
+ * Priorité d'un stage dans les listes d'actions à mener : urgent si sa convention n'est pas signée
+ * à l'approche du stage (voir stage_entry_has_convention_alert()), proche s'il commence dans les
+ * STAGE_ACTION_SOON_DAYS jours, normal sinon.
+ *
+ * @param stdClass $entry
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return int Une des constantes STAGE_ACTION_PRIORITY_*.
+ */
+function stage_entry_action_priority(stdClass $entry, $now = null) {
+    $now = $now ?? time();
+    if (stage_entry_has_convention_alert($entry, $now)) {
+        return STAGE_ACTION_PRIORITY_URGENT;
+    }
+    $today = usergetmidnight($now);
+    if (
+        !empty($entry->datestart) && (int) $entry->datestart >= $today
+            && (int) $entry->datestart < $today + (STAGE_ACTION_SOON_DAYS + 1) * DAYSECS
+    ) {
+        return STAGE_ACTION_PRIORITY_SOON;
+    }
+    return STAGE_ACTION_PRIORITY_NORMAL;
+}
+
+/**
+ * Ordre des listes d'actions à mener : par priorité (voir stage_entry_action_priority()), puis
+ * par date de début (le stage le plus proche, ou le plus ancien parmi ceux déjà commencés, en
+ * premier ; sans date en dernier), puis du stage en attente depuis le plus longtemps au plus
+ * récent.
+ *
+ * @param stdClass $a Saisie portant sa priorité dans ->priority.
+ * @param stdClass $b Idem.
+ * @return int
+ */
+function stage_compare_action_entries(stdClass $a, stdClass $b) {
+    $startkey = fn($entry) => empty($entry->datestart) ? PHP_INT_MAX : (int) $entry->datestart;
+    return ((int) $a->priority <=> (int) $b->priority)
+        ?: ($startkey($a) <=> $startkey($b))
+        ?: ((int) $a->timemodified <=> (int) $b->timemodified)
+        ?: ((int) $a->id <=> (int) $b->id);
+}
+
+/**
+ * Libellé d'une priorité d'action (voir stage_entry_action_priority()).
+ *
+ * @param int $priority
+ * @return string
+ */
+function stage_action_priority_label($priority) {
+    $keys = [
+        STAGE_ACTION_PRIORITY_URGENT => 'actionpriority_urgent',
+        STAGE_ACTION_PRIORITY_SOON => 'actionpriority_soon',
+        STAGE_ACTION_PRIORITY_NORMAL => 'actionpriority_normal',
+    ];
+    return get_string($keys[(int) $priority] ?? $keys[STAGE_ACTION_PRIORITY_NORMAL], 'mod_stage');
+}
+
+/**
+ * Badge d'une priorité d'action, complété du délai avant le début du stage quand il approche.
+ *
+ * @param stdClass $entry Saisie portant sa priorité dans ->priority.
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return string HTML
+ */
+function stage_render_action_priority(stdClass $entry, $now = null) {
+    $classes = [
+        STAGE_ACTION_PRIORITY_URGENT => 'badge-danger',
+        STAGE_ACTION_PRIORITY_SOON => 'badge-warning',
+        STAGE_ACTION_PRIORITY_NORMAL => 'badge-secondary',
+    ];
+    $priority = (int) $entry->priority;
+    $html = html_writer::span(
+        stage_action_priority_label($priority),
+        'badge ' . ($classes[$priority] ?? $classes[STAGE_ACTION_PRIORITY_NORMAL])
+    );
+    if ($priority !== STAGE_ACTION_PRIORITY_NORMAL) {
+        $html .= html_writer::div(stage_entry_start_delay_label($entry, $now), 'small text-muted');
+    }
+    return $html;
+}
+
+/**
+ * Délai avant le début d'un stage, en clair : « déjà commencé », « aujourd'hui », « demain » ou
+ * « dans N jours ».
+ *
+ * @param stdClass $entry
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return string Vide si le stage n'a pas de date de début.
+ */
+function stage_entry_start_delay_label(stdClass $entry, $now = null) {
+    if (empty($entry->datestart)) {
+        return '';
+    }
+    $now = $now ?? time();
+    $days = (int) round((usergetmidnight((int) $entry->datestart) - usergetmidnight($now)) / DAYSECS);
+    if ($days < 0) {
+        return get_string('startdelay_started', 'mod_stage');
+    }
+    if ($days === 0) {
+        return get_string('startdelay_today', 'mod_stage');
+    }
+    if ($days === 1) {
+        return get_string('startdelay_tomorrow', 'mod_stage');
+    }
+    return get_string('startdelay_days', 'mod_stage', $days);
+}
+
+/**
+ * Ce qu'attend une convention non signée, en clair : l'étudiant (demande à déposer ou à
+ * corriger), l'enseignant (demande à valider), la DEVE (convention à générer) ou les signatures.
+ *
+ * @param int $conventionstatus
+ * @return string
+ */
+function stage_convention_awaited_label($conventionstatus) {
+    $keys = [
+        STAGE_CONVENTION_NONE => 'conventionawaited_none',
+        STAGE_CONVENTION_REJECTED => 'conventionawaited_rejected',
+        STAGE_CONVENTION_TEACHERPENDING => 'conventionawaited_teacherpending',
+        STAGE_CONVENTION_REQUESTED => 'conventionawaited_requested',
+        STAGE_CONVENTION_EDITED => 'conventionawaited_edited',
+    ];
+    $key = $keys[(int) $conventionstatus] ?? null;
+    return $key ? get_string($key, 'mod_stage') : '';
+}
+
+/**
+ * Stages d'une activité signalés en alerte (voir stage_entry_has_convention_alert()) : convention
+ * non signée alors que le stage commence dans moins d'une semaine ou a déjà commencé.
+ *
+ * @param int $stageid
+ * @param int[]|null $userids Si fourni, limite aux étudiants de cette liste (enseignant référent).
+ * @return array Saisies indexées par identifiant, de la plus proche date de début à la plus lointaine.
+ */
+function stage_get_convention_alert_entries($stageid, ?array $userids = null) {
+    global $DB;
+
+    if ($userids !== null && empty($userids)) {
+        return [];
+    }
+
+    [$signedsql, $params] = $DB->get_in_or_equal(
+        [STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT],
+        SQL_PARAMS_NAMED,
+        'cs',
+        false
+    );
+    $params += [
+        'stageid' => $stageid, 'until' => stage_convention_alert_until(),
+        'registered' => STAGE_STATUS_ENREGISTRE, 'validated' => STAGE_STATUS_VALIDE_DEVE,
+    ];
+    $where = "stageid = :stageid AND datestart > 0 AND datestart <= :until AND conventionstatus $signedsql"
+        . ' AND status >= :registered AND status < :validated';
+    if ($userids !== null) {
+        [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
+        $where .= " AND userid $usersql";
+        $params += $userparams;
+    }
+
+    $entries = $DB->get_records_select('stage_entry', $where, $params, 'datestart ASC, id ASC');
+    return array_filter($entries, fn($entry) => stage_entry_has_convention_alert($entry));
+}
+
+/**
+ * Encadré d'alerte des conventions non signées à l'approche du stage pour une activité (voir
+ * stage_get_convention_alert_entries()), chaque étudiant menant à sa situation détaillée dans le
+ * tableau de pilotage.
+ *
+ * Pour un enseignant référent ($teacherid), l'alerte se limite à ce qu'il peut faire lui-même :
+ * les demandes de convention qu'il a encore à valider (voir stage_convention_user_validations()).
+ *
+ * @param stdClass $cm Course-module de l'activité.
+ * @param int[]|null $userids Si fourni, limite aux étudiants de cette liste (enseignant référent).
+ * @param int|null $teacherid Si fourni, limite aux conventions que cet enseignant doit valider.
+ * @return string HTML, vide s'il n'y a rien à signaler.
+ */
+function stage_render_stage_convention_alerts(stdClass $cm, ?array $userids = null, $teacherid = null) {
+    global $DB;
+
+    $entries = stage_get_convention_alert_entries($cm->instance, $userids);
+    if ($entries && $teacherid) {
+        $stage = $DB->get_record('stage', ['id' => $cm->instance], '*', MUST_EXIST);
+        $context = context_module::instance($cm->id);
+        $entries = array_filter(
+            $entries,
+            fn($entry) => stage_convention_user_validations($stage, $entry, $context, $teacherid) !== []
+        );
+    }
+    if (empty($entries)) {
+        return '';
+    }
+    $themes = stage_get_themes($cm->instance);
+    $students = stage_get_entry_users($entries);
+    $items = [];
+    foreach ($entries as $entry) {
+        $student = $students[$entry->userid] ?? null;
+        $items[] = (object) [
+            'entry' => $entry,
+            'student' => $student ? html_writer::link(
+                new moodle_url('/mod/stage/dashboard.php', ['id' => $cm->id, 'studentid' => $student->id]),
+                fullname($student)
+            ) : '-',
+            'themename' => isset($themes[$entry->themeid]) ? format_string($themes[$entry->themeid]->name) : '-',
+        ];
+    }
+    return stage_render_convention_alerts($items);
+}
+
+/**
+ * Encadré d'alerte des conventions non signées à l'approche du stage, en tête des pages d'actions
+ * (actions DEVE, page de synthèse des enseignants référents).
+ *
+ * @param array $items Lignes de l'alerte, chacune avec : entry (saisie), student (HTML, nom de
+ *                     l'étudiant éventuellement en lien), themename (HTML, déjà passé par
+ *                     format_string()) et facultativement coursename (texte brut, vue
+ *                     multi-promotions).
+ * @return string HTML, vide s'il n'y a rien à signaler.
+ */
+function stage_render_convention_alerts(array $items) {
+    if (empty($items)) {
+        return '';
+    }
+
+    $withcourse = false;
+    foreach ($items as $item) {
+        $withcourse = $withcourse || isset($item->coursename);
+    }
+
+    $table = new html_table();
+    $table->attributes['class'] = 'generaltable table-sm mb-0 bg-white';
+    $table->head = array_merge(
+        $withcourse ? [get_string('course')] : [],
+        [
+            get_string('student', 'mod_stage'),
+            get_string('theme', 'mod_stage'),
+            get_string('conventionalertstart', 'mod_stage'),
+            get_string('conventionstatus', 'mod_stage'),
+            get_string('conventionalertawaited', 'mod_stage'),
+        ]
+    );
+    foreach ($items as $item) {
+        $entry = $item->entry;
+        $table->data[] = array_merge(
+            $withcourse ? [isset($item->coursename) ? format_string($item->coursename) : '-'] : [],
+            [
+                $item->student,
+                $item->themename,
+                userdate($entry->datestart, get_string('strftimedate')) . html_writer::div(
+                    stage_entry_start_delay_label($entry),
+                    'small font-weight-bold'
+                ),
+                html_writer::span(
+                    stage_convention_status_label($entry->conventionstatus),
+                    'badge ' . stage_convention_status_badgeclass($entry->conventionstatus)
+                ),
+                stage_convention_awaited_label($entry->conventionstatus),
+            ]
+        );
+    }
+
+    return html_writer::div(
+        html_writer::tag('strong', get_string('conventionalertheading', 'mod_stage', count($items)))
+            . html_writer::div(get_string('conventionalertintro', 'mod_stage', STAGE_CONVENTION_ALERT_DAYS), 'mb-2')
+            . html_writer::table($table),
+        'alert alert-danger stage-convention-alerts',
+        ['role' => 'alert']
+    );
+}
+
+/**
+ * Toutes les actions qu'un stage attend encore, quel qu'en soit l'acteur : l'étudiant (demande de
+ * convention, auto-évaluation), l'enseignant (validation de la demande de convention, évaluation)
+ * et la DEVE (voir stage_get_deve_entry_actions()). Sert à la page de synthèse des enseignants
+ * référents, qui montre où en est chacun de leurs étudiants.
+ *
+ * @param stdClass $stage
+ * @param stdClass $entry
+ * @param stdClass|null $theme Thématique du stage.
+ * @param int|null $now Instant de référence, maintenant par défaut.
+ * @return array Liste de ['key' => string, 'actor' => 'student'|'teacher'|'deve'], dans l'ordre du circuit.
+ */
+function stage_get_entry_pending_actions(stdClass $stage, stdClass $entry, ?stdClass $theme, $now = null) {
+    $now = $now ?? time();
+    $status = (int) $entry->status;
+    if ($status < STAGE_STATUS_ENREGISTRE || $status >= STAGE_STATUS_VALIDE_DEVE) {
+        return [];
+    }
+    $conventionstatus = (int) $entry->conventionstatus;
+    $ended = !empty($entry->dateend) && (int) $entry->dateend < usergetmidnight($now);
+
+    $actions = [];
+    // Une demande de convention n'a plus de sens pour un stage terminé : la DEVE régularise.
+    if (in_array($conventionstatus, [STAGE_CONVENTION_NONE, STAGE_CONVENTION_REJECTED], true) && !$ended) {
+        $actions[] = ['key' => 'conventionrequest', 'actor' => 'student'];
+    }
+    if ($conventionstatus === STAGE_CONVENTION_TEACHERPENDING) {
+        $actions[] = ['key' => 'conventionvalidate', 'actor' => 'teacher'];
+    }
+    foreach (stage_get_deve_entry_actions($stage, $entry, $theme) as $key) {
+        // La relance DEVE double la demande de l'étudiant ou la validation de l'enseignant déjà
+        // listées : dans la vue de tous les acteurs, elle n'apporterait rien.
+        if ($key === 'conventionchase' || $key === 'validate') {
+            continue;
+        }
+        $actions[] = ['key' => $key, 'actor' => 'deve'];
+    }
+    if (
+        $status === STAGE_STATUS_ENREGISTRE && stage_convention_is_signed($conventionstatus)
+            && !stage_entry_not_started_yet($entry)
+    ) {
+        $actions[] = ['key' => 'selfeval', 'actor' => 'student'];
+    }
+    if ($status === STAGE_STATUS_EVAL_ETUDIANT) {
+        $actions[] = ['key' => 'teachereval', 'actor' => 'teacher'];
+    }
+    if ($status === STAGE_STATUS_EVAL_ENSEIGNANT) {
+        $actions[] = ['key' => 'validate', 'actor' => 'deve'];
+    }
+    return $actions;
+}
+
+/**
+ * Libellé d'une action attendue (voir stage_get_entry_pending_actions()).
+ *
+ * @param string $key
+ * @return string
+ */
+function stage_pending_action_label($key) {
+    if (in_array($key, ['conventionrequest', 'conventionvalidate', 'selfeval', 'teachereval'], true)) {
+        return get_string('pendingaction_' . $key, 'mod_stage');
+    }
+    return get_string('deveaction_' . $key, 'mod_stage');
 }
 
 /**
