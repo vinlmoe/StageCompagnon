@@ -5590,8 +5590,12 @@ function stage_render_navlinks(stdClass $cm, context $context) {
     // Les destinations sont rendues en boutons, dans l'ordre du travail quotidien (enregistrer,
     // suivre les conventions, valider, piloter) puis les usages ponctuels (export, administration)
     // en fin de barre : en simples liens séparés par des barres verticales, elles se lisaient
-    // comme une seule phrase et ne se distinguaient pas du contenu de la page.
+    // comme une seule phrase et ne se distinguaient pas du contenu de la page. Pour la DEVE, la
+    // barre s'ouvre sur ses actions en attente, classées par priorité : c'est son point de départ.
     $links = [];
+    if (has_capability('mod/stage:validatedeve', $context)) {
+        $links[get_string('deveactions', 'mod_stage')] = new moodle_url('/mod/stage/deve_actions.php', ['id' => $cm->id]);
+    }
     if (has_capability('mod/stage:registerstages', $context)) {
         $links[get_string('registerstages', 'mod_stage')] =
             new moodle_url('/mod/stage/register.php', ['id' => $cm->id]);
@@ -5599,8 +5603,6 @@ function stage_render_navlinks(stdClass $cm, context $context) {
             new moodle_url('/mod/stage/conventions.php', ['id' => $cm->id]);
     }
     if (has_capability('mod/stage:validatedeve', $context)) {
-        // Tout ce qui attend la DEVE, conventions et validations confondues, sur une seule page.
-        $links[get_string('deveactions', 'mod_stage')] = new moodle_url('/mod/stage/deve_actions.php', ['id' => $cm->id]);
         $links[get_string('devevalidation', 'mod_stage')] = new moodle_url('/mod/stage/deve.php', ['id' => $cm->id]);
     }
     if (has_capability('mod/stage:evaluateteacher', $context)) {

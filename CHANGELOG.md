@@ -8,6 +8,7 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Barre de navigation : pour la DEVE, *Actions DEVE en attente* devient le premier bouton.
 - Suivi des signatures électroniques : nouvelle voie de secours *Générer la convention avec cadre
   de signatures*, à côté de *Déposer la convention signée*. Elle télécharge la convention à
   imprimer et faire signer à la main, sans prévenir l'étudiant ni annuler la demande en cours.
