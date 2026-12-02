@@ -16,8 +16,11 @@
 
 /**
  * Actions DEVE en attente : tous les stages de la promotion qui attendent une action de la DEVE
- * (convention à générer ou à marquer signée, invitation du maître de stage en échec, stage à
- * valider), réunis sur une seule page avec, pour chacun, le bouton qui mène à l'action.
+ * (convention à relancer, à générer ou à marquer signée, invitation du maître de stage en échec,
+ * stage à valider), réunis sur une seule page avec, pour chacun, le bouton qui mène à l'action.
+ * La liste est classée par priorité (voir stage_entry_action_priority()) : d'abord les conventions
+ * non signées à moins d'une semaine du stage, signalées en alerte en tête de page, puis les stages
+ * qui commencent bientôt.
  *
  * Page réservée à la DEVE (capacité de validation DEVE) ; les actions sur les conventions ne sont
  * proposées qu'avec le droit d'enregistrement des stages, exigé par les pages qu'elles ouvrent.
@@ -35,7 +38,7 @@ $id = required_param('id', PARAM_INT);
 $search = optional_param('search', '', PARAM_TEXT);
 $filterthemeid = optional_param('themeid', 0, PARAM_INT);
 $filteraction = optional_param('action', '', PARAM_ALPHA);
-$tsort = optional_param('tsort', 'modified', PARAM_ALPHA);
+$tsort = optional_param('tsort', 'priority', PARAM_ALPHA);
 $tdir = optional_param('tdir', 'ASC', PARAM_ALPHA);
 $page = optional_param('page', 0, PARAM_INT);
 
@@ -72,6 +75,11 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('deveactions', 'mod_stage'));
 echo stage_render_navlinks($cm, $context);
 echo html_writer::div(get_string('deveactionsintro', 'mod_stage'), 'mb-3');
+
+// Conventions non signées à moins d'une semaine du stage : signalées en tête de page, quels que
+// soient les filtres et les droits de l'utilisateur sur les conventions, et quel que soit celui
+// qu'elles attendent (étudiant, enseignant, DEVE ou signataires).
+echo stage_render_stage_convention_alerts($cm);
 
 $listurl = new moodle_url($baseurl, [
     'search' => $search, 'themeid' => $filterthemeid, 'action' => $filteraction, 'tsort' => $tsort, 'tdir' => $tdir,
@@ -132,18 +140,24 @@ $students = stage_get_entry_users($entries);
 // Tri en PHP : la liste est déjà filtrée en PHP (voir stage_get_deve_action_entries()), et ne
 // compte que les stages en attente, quelques dizaines tout au plus.
 $sortkeys = [
+    'priority' => null,
+    'start' => fn($entry) => empty($entry->datestart) ? PHP_INT_MAX : (int) $entry->datestart,
     'student' => fn($entry) => isset($students[$entry->userid])
         ? core_text::strtolower($students[$entry->userid]->lastname . ' ' . $students[$entry->userid]->firstname) : '',
     'theme' => fn($entry) => isset($themes[$entry->themeid]) ? core_text::strtolower($themes[$entry->themeid]->name) : '',
     'modified' => fn($entry) => (int) $entry->timemodified,
 ];
-if (!isset($sortkeys[$tsort])) {
-    $tsort = 'modified';
+if (!array_key_exists($tsort, $sortkeys)) {
+    $tsort = 'priority';
 }
 $tdir = strtoupper($tdir) === 'DESC' ? 'DESC' : 'ASC';
 $sortkey = $sortkeys[$tsort];
 uasort($entries, function ($a, $b) use ($sortkey, $tdir) {
-    $cmp = $sortkey($a) <=> $sortkey($b) ?: (int) $a->id <=> (int) $b->id;
+    // Tri par priorité (par défaut) : voir stage_compare_action_entries() ; les autres clés
+    // départagent les ex aequo dans ce même ordre.
+    $cmp = $sortkey === null
+        ? stage_compare_action_entries($a, $b)
+        : ($sortkey($a) <=> $sortkey($b) ?: stage_compare_action_entries($a, $b));
     return $tdir === 'DESC' ? -$cmp : $cmp;
 });
 
@@ -154,9 +168,10 @@ $rowreturnurl = (new moodle_url($listurl, ['page' => $page]))->out_as_local_url(
 
 $table = new html_table();
 $table->head = [
+    stage_sort_header(get_string('actionpriority', 'mod_stage'), 'priority', $listurl, $tsort, $tdir),
     stage_sort_header(get_string('student', 'mod_stage'), 'student', $listurl, $tsort, $tdir),
     stage_sort_header(get_string('theme', 'mod_stage'), 'theme', $listurl, $tsort, $tdir),
-    get_string('deveactiondates', 'mod_stage'),
+    stage_sort_header(get_string('deveactiondates', 'mod_stage'), 'start', $listurl, $tsort, $tdir),
     get_string('status', 'mod_stage'),
     get_string('conventionstatus', 'mod_stage'),
     get_string('deveactionrequired', 'mod_stage'),
@@ -190,6 +205,7 @@ foreach ($pageentries as $entry) {
     $targets = [
         'conventionreview' => [get_string('conventionreview', 'mod_stage'), '/mod/stage/convention_review.php'],
         'conventionsign' => [stage_convention_sign_label($stage), '/mod/stage/convention_sign.php'],
+        'conventionchase' => [get_string('deveactionopenstudent', 'mod_stage'), '/mod/stage/dashboard.php'],
         'tutorrequestfailed' => [get_string('deveactionopen', 'mod_stage'), '/mod/stage/deve.php'],
         'validate' => [get_string('validate', 'mod_stage'), '/mod/stage/deve.php'],
     ];
@@ -198,10 +214,16 @@ foreach ($pageentries as $entry) {
     foreach ($entry->deveactions as $key) {
         $labels[] = html_writer::div($actiontypes[$key], 'small');
         [$label, $path] = $targets[$key];
-        $links[$label] = new moodle_url($path, $entryparams);
+        // La relance se fait depuis la situation de l'étudiant, où figurent ses stages et leurs actions.
+        $links[$label] = new moodle_url(
+            $path,
+            $key === 'conventionchase' ? ['id' => $cm->id, 'studentid' => $entry->userid] : $entryparams
+        );
     }
 
+    $table->rowclasses[] = $entry->priority === STAGE_ACTION_PRIORITY_URGENT ? 'table-danger' : '';
     $table->data[] = [
+        stage_render_action_priority($entry),
         $studentcell,
         $themename,
         $dates ? implode(' – ', $dates) : '-',

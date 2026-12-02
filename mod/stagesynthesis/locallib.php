@@ -410,3 +410,249 @@ function stagesynthesis_get_pilotage_rows(array $activelinks) {
     }
     return $rows;
 }
+
+/**
+ * Stages des étudiants attribués à l'enseignant qui attendent encore une action, toutes activités
+ * actives confondues et quel qu'en soit l'acteur (voir stage_get_entry_pending_actions()), classés
+ * par priorité (voir stage_compare_action_entries()). Les actions de l'enseignant lui-même
+ * (évaluation de son étudiant, validation d'une demande de convention qu'il peut donner) portent
+ * l'acteur « me » ; celles d'un autre enseignant (responsable de thématique) l'acteur « teacher ».
+ *
+ * @param array $activelinks Voir stagesynthesis_get_active_links().
+ * @param int $userid Enseignant connecté.
+ * @return array Saisies enrichies (cmid, coursename, themename, studentfullname, pendingactions,
+ *               priority, conventionalert), triées.
+ */
+function stagesynthesis_get_action_rows(array $activelinks, $userid) {
+    global $DB;
+
+    $rows = [];
+    foreach ($activelinks as $link) {
+        [$usersql, $params] = $DB->get_in_or_equal($link->assignedids, SQL_PARAMS_NAMED, 'u');
+        $params += [
+            'stageid' => $link->stage->id,
+            'registered' => STAGE_STATUS_ENREGISTRE,
+            'validated' => STAGE_STATUS_VALIDE_DEVE,
+        ];
+        $entries = $DB->get_records_select(
+            'stage_entry',
+            "stageid = :stageid AND userid $usersql AND status >= :registered AND status < :validated",
+            $params
+        );
+        if (empty($entries)) {
+            continue;
+        }
+
+        $students = stage_get_entry_users($entries);
+        foreach ($entries as $entry) {
+            $theme = $link->themes[$entry->themeid] ?? null;
+            $actions = [];
+            foreach (stage_get_entry_pending_actions($link->stage, $entry, $theme) as $action) {
+                if ($action['actor'] === 'teacher') {
+                    $mine = $action['key'] === 'teachereval'
+                        || stage_convention_user_validations($link->stage, $entry, $link->context, $userid) !== [];
+                    $action['actor'] = $mine ? 'me' : 'teacher';
+                }
+                $actions[] = $action;
+            }
+            if (empty($actions)) {
+                continue;
+            }
+
+            $entry->cmid = $link->cm->id;
+            $entry->coursename = $link->coursename;
+            $entry->themename = $theme ? format_string($theme->name) : '-';
+            $student = $students[$entry->userid] ?? null;
+            $entry->studentfullname = $student ? fullname($student) : '-';
+            $entry->pendingactions = $actions;
+            $entry->conventionalert = stage_entry_has_convention_alert($entry);
+            $entry->priority = stage_entry_action_priority($entry);
+            $rows[] = $entry;
+        }
+    }
+
+    usort($rows, 'stage_compare_action_entries');
+    return $rows;
+}
+
+/**
+ * Acteurs des actions à mener, dans l'ordre du filtre de la page de synthèse.
+ *
+ * @return array clé => libellé
+ */
+function stagesynthesis_action_actors() {
+    $actors = [];
+    foreach (['me', 'student', 'teacher', 'deve'] as $key) {
+        $actors[$key] = get_string('actor_' . $key, 'mod_stagesynthesis');
+    }
+    return $actors;
+}
+
+/**
+ * Encadré d'alerte des conventions non signées à moins d'une semaine du stage (voir
+ * stage_render_convention_alerts()), pour les étudiants attribués à l'enseignant dans toutes les
+ * activités actives.
+ *
+ * @param array $activelinks Voir stagesynthesis_get_active_links().
+ * @param stdClass $cm Course-module de la synthèse.
+ * @return string HTML, vide s'il n'y a rien à signaler.
+ */
+function stagesynthesis_render_convention_alerts(array $activelinks, stdClass $cm) {
+    $items = [];
+    foreach ($activelinks as $link) {
+        $entries = stage_get_convention_alert_entries($link->stage->id, $link->assignedids);
+        if (empty($entries)) {
+            continue;
+        }
+        $students = stage_get_entry_users($entries);
+        foreach ($entries as $entry) {
+            $student = $students[$entry->userid] ?? null;
+            $items[] = (object) [
+                'entry' => $entry,
+                'coursename' => $link->coursename,
+                'student' => $student ? html_writer::link(
+                    new moodle_url(
+                        '/mod/stagesynthesis/dashboard.php',
+                        ['id' => $cm->id, 'studentid' => $student->id, 'cmid' => $link->cm->id]
+                    ),
+                    fullname($student)
+                ) : '-',
+                'themename' => isset($link->themes[$entry->themeid]) ? format_string($link->themes[$entry->themeid]->name) : '-',
+            ];
+        }
+    }
+
+    usort($items, fn($a, $b) => ((int) $a->entry->datestart <=> (int) $b->entry->datestart)
+        ?: ((int) $a->entry->id <=> (int) $b->entry->id));
+    return stage_render_convention_alerts($items);
+}
+
+/**
+ * Rend la liste des actions à mener sur les stages des étudiants de l'enseignant (voir
+ * stagesynthesis_get_action_rows()) : décompte par acteur, servant de filtre, puis tableau classé
+ * par priorité avec, pour les actions de l'enseignant lui-même, le bouton qui mène à l'action.
+ *
+ * @param array $rows Voir stagesynthesis_get_action_rows().
+ * @param stdClass $cm Course-module de la synthèse.
+ * @param moodle_url $listurl Url de la page telle qu'affichée (filtres compris).
+ * @param string $actor Filtre d'acteur (clé de stagesynthesis_action_actors()), vide pour tous.
+ * @param int $page Page de la liste (paramètre apage).
+ * @return string HTML
+ */
+function stagesynthesis_render_actions(array $rows, stdClass $cm, moodle_url $listurl, $actor, $page) {
+    global $OUTPUT;
+
+    $html = $OUTPUT->heading(get_string('actionsheading', 'mod_stagesynthesis'), 3);
+    $html .= html_writer::div(get_string('actionsintro', 'mod_stagesynthesis'), 'mb-2');
+
+    if (empty($rows)) {
+        return $html . $OUTPUT->notification(get_string('noactions', 'mod_stagesynthesis'), 'info');
+    }
+
+    $actors = stagesynthesis_action_actors();
+    $counts = array_fill_keys(array_keys($actors), 0);
+    foreach ($rows as $row) {
+        foreach (array_unique(array_column($row->pendingactions, 'actor')) as $key) {
+            $counts[$key]++;
+        }
+    }
+
+    // Décompte par acteur, chaque badge filtrant la liste ; le premier les réaffiche tous.
+    $badges = [html_writer::link(
+        new moodle_url($listurl, ['actor' => '', 'apage' => 0]),
+        html_writer::span(get_string('actorall', 'mod_stagesynthesis') . ' : ' . count($rows), 'badge badge-'
+            . ($actor === '' ? 'primary' : 'light') . ' mr-1')
+    )];
+    foreach ($counts as $key => $count) {
+        if ($count > 0) {
+            $badges[] = html_writer::link(
+                new moodle_url($listurl, ['actor' => $key, 'apage' => 0]),
+                html_writer::span($actors[$key] . ' : ' . $count, 'badge badge-'
+                    . ($actor === $key ? 'primary' : ($key === 'me' ? 'warning' : 'light')) . ' mr-1')
+            );
+        }
+    }
+    $html .= html_writer::div(implode(' ', $badges), 'mb-2');
+
+    if ($actor !== '') {
+        $rows = array_values(array_filter(
+            $rows,
+            fn($row) => in_array($actor, array_column($row->pendingactions, 'actor'), true)
+        ));
+    }
+    if (empty($rows)) {
+        return $html . $OUTPUT->notification(get_string('noactions', 'mod_stagesynthesis'), 'info');
+    }
+
+    $perpage = STAGE_LIST_PERPAGE;
+    $total = count($rows);
+    $page = max(0, min((int) $page, (int) floor(($total - 1) / $perpage)));
+    $returnurl = (new moodle_url($listurl, ['actor' => $actor, 'apage' => $page]))->out_as_local_url(false);
+
+    $table = new html_table();
+    $table->head = [
+        get_string('actionpriority', 'mod_stage'),
+        get_string('course'),
+        get_string('student', 'mod_stage'),
+        get_string('theme', 'mod_stage'),
+        get_string('deveactiondates', 'mod_stage'),
+        get_string('conventionstatus', 'mod_stage'),
+        get_string('deveactionrequired', 'mod_stage'),
+    ];
+    foreach (array_slice($rows, $page * $perpage, $perpage) as $row) {
+        $dates = [];
+        foreach (['datestart', 'dateend'] as $field) {
+            if (!empty($row->$field)) {
+                $dates[] = userdate($row->$field, get_string('strftimedate'));
+            }
+        }
+
+        $entryparams = ['id' => $row->cmid, 'entryid' => $row->id, 'returnurl' => $returnurl];
+        $targets = [
+            'teachereval' => [get_string('evaluate', 'mod_stage'), '/mod/stage/teacher.php'],
+            'conventionvalidate' => [
+                get_string('conventionteachervalidate', 'mod_stage'),
+                '/mod/stage/convention_teacher_validate.php',
+            ],
+        ];
+        $lines = [];
+        $links = [];
+        foreach ($row->pendingactions as $action) {
+            $actorclass = $action['actor'] === 'me' ? 'font-weight-bold' : 'text-muted';
+            $lines[] = html_writer::div(
+                stage_pending_action_label($action['key']) . ' '
+                    . html_writer::span('(' . $actors[$action['actor']] . ')', $actorclass),
+                'small'
+            );
+            if ($action['actor'] === 'me' && isset($targets[$action['key']])) {
+                [$label, $path] = $targets[$action['key']];
+                $links[$label] = new moodle_url($path, $entryparams);
+            }
+        }
+
+        $table->rowclasses[] = $row->priority === STAGE_ACTION_PRIORITY_URGENT ? 'table-danger' : '';
+        $table->data[] = [
+            stage_render_action_priority($row),
+            format_string($row->coursename),
+            html_writer::link(
+                new moodle_url(
+                    '/mod/stagesynthesis/dashboard.php',
+                    ['id' => $cm->id, 'studentid' => $row->userid, 'cmid' => $row->cmid]
+                ),
+                s($row->studentfullname)
+            ),
+            $row->themename,
+            $dates ? implode(' – ', $dates) : '-',
+            html_writer::span(
+                stage_convention_status_label($row->conventionstatus),
+                'badge ' . stage_convention_status_badgeclass($row->conventionstatus)
+            ),
+            implode('', $lines) . ($links ? stage_render_actions($links, 'btn btn-sm btn-primary mr-1 mb-1 mt-1') : ''),
+        ];
+    }
+    $html .= html_writer::table($table);
+    if ($total > $perpage) {
+        $html .= $OUTPUT->render(new paging_bar($total, $page, $perpage, new moodle_url($listurl, ['actor' => $actor]), 'apage'));
+    }
+    return $html;
+}

@@ -20,6 +20,10 @@
  * stages" liées où l'utilisateur connecté est enseignant référent. Page d'atterrissage de
  * l'activité (voir view.php, qui y redirige) : mêmes conventions que sur l'écran d'origine.
  *
+ * En tête de page, comme sur la page des actions DEVE de mod_stage (deve_actions.php) : l'alerte
+ * des conventions non signées à moins d'une semaine du stage, puis les actions à mener sur les
+ * stages des étudiants de l'enseignant, classées par priorité.
+ *
  * @package   mod_stagesynthesis
  * @copyright 2026 Sébastien Lefebvre
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -35,6 +39,8 @@ $search = optional_param('search', '', PARAM_TEXT);
 $tsort = optional_param('tsort', 'student', PARAM_ALPHA);
 $tdir = optional_param('tdir', 'ASC', PARAM_ALPHA);
 $page = optional_param('page', 0, PARAM_INT);
+$actor = optional_param('actor', '', PARAM_ALPHA);
+$actionpage = optional_param('apage', 0, PARAM_INT);
 
 $cm = get_coursemodule_from_id('stagesynthesis', $id, 0, false, MUST_EXIST);
 $course = get_course($cm->course);
@@ -97,7 +103,21 @@ if (empty($activelinks)) {
     exit;
 }
 
-$listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir]);
+if (!array_key_exists($actor, stagesynthesis_action_actors())) {
+    $actor = '';
+}
+$listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir, 'actor' => $actor]);
+
+echo stagesynthesis_render_convention_alerts($activelinks, $cm);
+echo stagesynthesis_render_actions(
+    stagesynthesis_get_action_rows($activelinks, $USER->id),
+    $cm,
+    new moodle_url($listurl, ['page' => $page]),
+    $actor,
+    $actionpage
+);
+
+echo $OUTPUT->heading(get_string('pilotage', 'mod_stage'), 3);
 echo stage_render_pilotage_search_form($baseurl, $cm->id, $search);
 
 $rows = stagesynthesis_get_pilotage_rows($activelinks);
@@ -133,7 +153,8 @@ if (empty($rows)) {
             },
         ],
     ] + $common;
-    echo $OUTPUT->render(new \mod_stage\output\pilotage_table($columns, $rows, $page, $listurl));
+    $pilotageurl = new moodle_url($listurl, ['apage' => $actionpage]);
+    echo $OUTPUT->render(new \mod_stage\output\pilotage_table($columns, $rows, $page, $pilotageurl));
 }
 
 echo $OUTPUT->footer();

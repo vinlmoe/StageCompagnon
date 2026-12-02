@@ -83,6 +83,10 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('pilotage', 'mod_stage'));
 echo stage_render_navlinks($cm, $context);
 
+// Conventions non signées à moins d'une semaine du stage, comme en tête des actions DEVE : la
+// DEVE les voit pour toute la promotion, l'enseignant référent pour ses seuls étudiants.
+echo stage_render_stage_convention_alerts($cm, $restrictuserids);
+
 $listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir]);
 echo stage_render_pilotage_search_form($baseurl, $cm->id, $search);
 

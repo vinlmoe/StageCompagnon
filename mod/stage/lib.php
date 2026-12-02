@@ -145,6 +145,25 @@ define('STAGE_THEME_OBJECTIVE_FILEAREA', 'themeobjective');
 define('STAGE_CONVENTION_REMINDER_DAYS', 7);
 
 /**
+ * Nombre de jours avant le début d'un stage à partir duquel une convention non signée est signalée
+ * en alerte à la DEVE et aux enseignants référents (actions DEVE, page de synthèse).
+ */
+define('STAGE_CONVENTION_ALERT_DAYS', 7);
+
+/**
+ * Horizon, en jours, des stages « proches » : leurs actions passent devant celles des stages plus
+ * lointains ou déjà terminés dans les listes d'actions à mener.
+ */
+define('STAGE_ACTION_SOON_DAYS', 30);
+
+/** Priorité d'une action à mener : convention non signée à l'approche du stage. */
+define('STAGE_ACTION_PRIORITY_URGENT', 1);
+/** Priorité d'une action à mener : stage qui commence dans les STAGE_ACTION_SOON_DAYS jours. */
+define('STAGE_ACTION_PRIORITY_SOON', 2);
+/** Priorité d'une action à mener : tout le reste. */
+define('STAGE_ACTION_PRIORITY_NORMAL', 3);
+
+/**
  * Délai, en jours après la fin d'un stage, au-delà duquel le maître de stage n'est plus invité à
  * l'évaluer (voir \mod_stage\task\send_tutor_evaluation_requests). Sans ce plafond, activer
  * l'évaluation par le maître de stage sur une promotion qui a un historique invitait d'un coup les
