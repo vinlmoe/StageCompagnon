@@ -564,7 +564,7 @@ $string['conventionrequested'] = 'La demande de convention a été enregistrée.
 $string['conventionrequestexempt'] = 'Ce stage est dispensé de convention : aucune demande ne peut être créée.';
 $string['conventionnotedited'] = "La convention de ce stage n'est pas (ou plus) au statut « éditée » : elle n'est "
     . 'donc pas accessible depuis ce lien.';
-$string['conventionnotgeneratable'] = 'La convention de ce stage ne peut pas être générée dans son état actuel : elle doit avoir été éditée (ou signée) dans le circuit des conventions.';
+$string['conventionnotgeneratable'] = 'La convention de ce stage ne peut pas être générée dans son état actuel : elle doit avoir été éditée dans le circuit des conventions et ne pas être déjà signée.';
 $string['conventionnotemplatechosen'] = "Aucun modèle de convention n'a été choisi pour ce stage.";
 $string['conventionpaperrequest'] = 'Convention papier (cadre de signatures)';
 $string['conventionpaperrequest_help'] = "Cochez si un exemplaire imprimé de la convention, avec un cadre de "

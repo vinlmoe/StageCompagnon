@@ -552,7 +552,7 @@ $string['conventionrequested'] = 'The agreement request has been saved.';
 $string['conventionrequestexempt'] = 'This internship is exempt from an agreement, so no request can be created.';
 $string['conventionnotedited'] = 'The agreement for this internship is not (or no longer) in the "edited" status, '
     . 'so it is not accessible from this link.';
-$string['conventionnotgeneratable'] = 'The agreement for this internship cannot be generated in its current status: it must have been edited (or signed) through the agreement workflow.';
+$string['conventionnotgeneratable'] = 'The agreement for this internship cannot be generated in its current status: it must have been edited through the agreement workflow and not be signed yet.';
 $string['conventionnotemplatechosen'] = 'No agreement template has been chosen for this internship.';
 $string['conventionpaperrequest'] = 'Paper agreement (signature block)';
 $string['conventionpaperrequest_help'] = 'Tick if a printed copy of the agreement, with a signature block to fill '

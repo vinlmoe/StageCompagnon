@@ -121,17 +121,17 @@ function stage_convention_is_signed($status) {
 }
 
 /**
- * Indique si la DEVE peut générer le PDF de la convention (convention.php) : une fois la demande
- * éditée, et encore après la signature pour en retirer un exemplaire. Pas avant (demande à
- * relire, ou en attente de l'enseignant référent), ni pour une convention signée sur SignVet ou
- * une dispense, qui n'ont pas de convention dans ce circuit. Les constantes STAGE_CONVENTION_* ne
- * sont pas ordonnées : la liste est explicite.
+ * Indique si la DEVE peut générer le PDF de la convention (convention.php) : seulement une fois la
+ * demande éditée et tant que la convention n'est pas signée. Pas avant (demande à relire, ou en
+ * attente de l'enseignant référent), ni après : une convention dûment signée ne se régénère plus,
+ * c'est la convention signée (convention_signed.php) qui fait foi. Pas non plus pour une
+ * convention signée sur SignVet ou une dispense, qui n'ont pas de convention dans ce circuit.
  *
  * @param int $status
  * @return bool
  */
 function stage_convention_can_be_generated($status) {
-    return in_array((int) $status, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true);
+    return (int) $status === STAGE_CONVENTION_EDITED;
 }
 
 /**
@@ -2791,7 +2791,8 @@ function stage_convention_alert_until($now = null) {
 
 /**
  * Indique si un stage doit être signalé en alerte : il commence dans moins d'une semaine (voir
- * STAGE_CONVENTION_ALERT_DAYS), ou a déjà commencé sans être terminé, alors que sa convention
+ * STAGE_CONVENTION_ALERT_DAYS), ou a déjà commencé sans être terminé (jamais un stage passé, ni un
+ * stage commencé dont la date de fin est inconnue), alors que sa convention
  * n'est ni signée ni dispensée. Seuls les stages encore dans le circuit (ni annulés, ni non
  * validés, ni validés par la DEVE) sont concernés.
  *
@@ -2812,8 +2813,14 @@ function stage_entry_has_convention_alert(stdClass $entry, $now = null) {
         return false;
     }
     // Un stage terminé n'a plus de signature à attendre avant son début : l'alerte n'aurait plus
-    // d'objet (la suite du circuit, bloquée sans convention, reste dans les actions à mener).
-    return empty($entry->dateend) || (int) $entry->dateend >= usergetmidnight($now);
+    // d'objet (la suite du circuit, bloquée sans convention, reste dans les actions à mener). Sans
+    // date de fin (stages importés notamment), rien ne dit que le stage est encore en cours : il
+    // n'est signalé que tant qu'il n'a pas commencé.
+    $today = usergetmidnight($now);
+    if (empty($entry->dateend)) {
+        return (int) $entry->datestart >= $today;
+    }
+    return (int) $entry->dateend >= $today;
 }
 
 /**
@@ -2966,9 +2973,12 @@ function stage_get_convention_alert_entries($stageid, ?array $userids = null) {
     $params += [
         'stageid' => $stageid, 'until' => stage_convention_alert_until(),
         'registered' => STAGE_STATUS_ENREGISTRE, 'validated' => STAGE_STATUS_VALIDE_DEVE,
+        'endtoday' => usergetmidnight(time()), 'starttoday' => usergetmidnight(time()),
     ];
+    // Stages passés écartés dès la requête (voir stage_entry_has_convention_alert(), qui fait foi).
     $where = "stageid = :stageid AND datestart > 0 AND datestart <= :until AND conventionstatus $signedsql"
-        . ' AND status >= :registered AND status < :validated';
+        . ' AND status >= :registered AND status < :validated'
+        . ' AND (dateend >= :endtoday OR ((dateend IS NULL OR dateend = 0) AND datestart >= :starttoday))';
     if ($userids !== null) {
         [$usersql, $userparams] = $DB->get_in_or_equal($userids, SQL_PARAMS_NAMED, 'u');
         $where .= " AND userid $usersql";

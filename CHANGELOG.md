@@ -15,13 +15,21 @@ changements. À tenir à jour à chaque modification de `version.php`.
   invitations), puis dit ce qu'il en est advenu. On peut quitter la page : une tâche fait le même
   travail. Auparavant, la page attendait la dizaine d'appels au service avant de répondre.
   `manager::send()` ne fait plus d'appel au service ; `manager::outcome()` et
-  `manager::progress()` rendent le résultat et l'avancement. Version `2026120204`, sans
+  `manager::progress()` rendent le résultat et l'avancement. Version `2026120206`, sans
   changement de schéma.
 - Signature électronique : les appels à Sign.vet d'un même passage (envoi d'une convention,
   actualisation, rapatriement des fichiers signés, tâche planifiée) réutilisent la même connexion
   au lieu d'en ouvrir une par appel, ce qui raccourcit l'envoi en signature, fait d'une dizaine
   d'appels. La page de suivi ne cherche plus qu'une fois l'étape à renvoyer à l'établissement.
   Sans changement de schéma ni de comportement.
+- *Générer la convention* n'est plus proposé une fois la convention signée (tableau de pilotage,
+  liste des conventions, enregistrement des stages), et `convention.php` le refuse : seule la
+  convention signée fait alors foi. Dans la liste des conventions, le bouton n'apparaît plus non
+  plus pour une convention SignVet, en attente de l'enseignant ou dispensée (comparaison `>=`
+  sur des constantes non ordonnées). Version `2026120205`, sans changement de schéma.
+- Alerte *Signature manquante* : un stage passé n'y figure plus. Un stage sans date de fin (stages
+  importés notamment) n'est signalé que tant qu'il n'a pas commencé ; il restait jusqu'ici en
+  alerte indéfiniment une fois commencé. Version `2026120204`, sans changement de schéma.
 - *Actions DEVE en attente* (`deve_actions.php`) classées par priorité : *Urgent* pour une
   convention ni signée ni dispensée alors que le stage commence dans 7 jours au plus ou a commencé
   sans être terminé, *Proche* pour un stage qui commence dans les 30 jours, *À traiter* pour le
