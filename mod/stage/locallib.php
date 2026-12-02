@@ -8626,9 +8626,9 @@ function stage_phone_with_country($phone, $country) {
     ) {
         return $phone;
     }
-    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie et en Amérique
-    // du Nord, où le numéro national se compose tel quel.
-    if (!in_array($country, ['39', '1'], true)) {
+    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie, où le numéro
+    // national se compose tel quel.
+    if ($country !== '39') {
         $phone = preg_replace('/^0/', '', $phone);
     }
     return '+' . $country . ' ' . $phone;

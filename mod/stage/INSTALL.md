@@ -458,7 +458,9 @@ convention* :
    est confirmé comme mobile dans la demande de convention (case *Ce numéro est
    un mobile*, sous chaque téléphone) et s'il a la forme d'un mobile du pays
    choisi dans la liste *Indicatif du pays* (France par défaut, outre-mer
-   compris ; l'indicatif peut aussi être saisi dans le numéro).
+   compris ; l'indicatif peut aussi être saisi dans le numéro). Les numéros
+   des États-Unis, du Canada et des pays absents de la liste ne sont jamais
+   transmis.
    Sans confirmation, une ligne fixe ou un numéro non reconnu n'est pas
    transmis : la personne signe par courriel seul.
 2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de

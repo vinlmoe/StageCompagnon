@@ -23,7 +23,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
   case cochée sur un numéro qui n'a pas la forme d'un mobile est refusée à l'enregistrement. Les
   conventions déjà saisies n'ont aucune confirmation : leurs signataires signent par courriel
   seul tant que la case n'est pas cochée. La page de suivi indique pour chaque signataire le
-  mobile retenu ou « Courriel seul ». Version `2026120202` : trois colonnes
+  mobile retenu ou « Courriel seul ». Les formes de mobiles reconnues (France et outre-mer,
+  Belgique, Suisse, Luxembourg, Allemagne, Espagne, Italie, Royaume-Uni, Irlande, Pays-Bas,
+  Portugal, Autriche) sont celles de la base libphonenumber, à laquelle elles ont été
+  confrontées. Les numéros d'Amérique du Nord, où mobiles et fixes ne se distinguent pas, et
+  ceux des autres pays ne sont pas transmis : courriel seul. Version `2026120202` : trois colonnes
   (`studentphonemobile`, `hostphonemobile`, `tutorphonemobile`) dans `stage_convention_detail`.
 - *Enregistrer des stages* : le formulaire d'un stage (création ou modification par la DEVE) a un
   second bouton, *Enregistrer et demander la convention*, qui enregistre le stage puis ouvre

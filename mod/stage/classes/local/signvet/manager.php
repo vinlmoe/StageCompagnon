@@ -887,30 +887,53 @@ class manager {
     /**
      * Numéros mobiles reconnus, par indicatif de pays : expression que doit vérifier le numéro au
      * format international, sans le « + ». Un SMS n'arrive pas sur une ligne fixe : seul un numéro
-     * reconnu ici est transmis à Sign.vet. L'Amérique du Nord (+1) ne distingue pas ses mobiles de
-     * ses fixes par le numéro : tout numéro valide y est accepté.
+     * reconnu ici est transmis à Sign.vet.
+     *
+     * Les formes sont celles des plans de numérotation nationaux, telles que les décrit la base
+     * libphonenumber de Google (version 9.0.44, licence Apache 2.0), à laquelle elles ont été
+     * confrontées. L'Amérique du Nord (+1) ne distingue pas ses mobiles de ses fixes par le
+     * numéro : aucun numéro n'y est retenu, ses signataires signent par courriel seul. Aux Pays-Bas, les numéros 097 réservés
+     * aux communications entre machines ne sont pas retenus.
      *
      * @return string[] Expressions régulières, indexées par indicatif.
      */
     public static function mobile_patterns(): array {
         return [
-            '33' => '/^33[67]\d{8}$/', // France métropolitaine.
-            '262' => '/^262(69[23]|639)\d{6}$/', // La Réunion, Mayotte.
-            '590' => '/^59069[01]\d{6}$/', // Guadeloupe, Saint-Martin, Saint-Barthélemy.
-            '594' => '/^594694\d{6}$/', // Guyane.
-            '596' => '/^59669[67]\d{6}$/', // Martinique.
-            '32' => '/^324\d{8}$/', // Belgique.
-            '41' => '/^417[5-9]\d{7}$/', // Suisse.
-            '352' => '/^3526\d{8}$/', // Luxembourg.
-            '49' => '/^491[5-7]\d{8,9}$/', // Allemagne.
-            '34' => '/^34[67]\d{8}$/', // Espagne.
-            '39' => '/^393\d{8,9}$/', // Italie.
-            '44' => '/^447[1-9]\d{8}$/', // Royaume-Uni.
-            '353' => '/^3538[3-9]\d{7}$/', // Irlande.
-            '31' => '/^316\d{8}$/', // Pays-Bas.
-            '351' => '/^3519[1-36]\d{7}$/', // Portugal.
-            '43' => '/^436\d{7,12}$/', // Autriche.
-            '1' => '/^1[2-9]\d{9}$/', // États-Unis, Canada.
+            // France métropolitaine.
+            '33' => '/^33(?:6(?:[0-24-8]\d|3[0-8]|9[589])|7[3-9]\d)\d{6}$/',
+            // La Réunion, Mayotte.
+            '262' => '/^262(?:69(?:2\d\d|3(?:[06][0-6]|1[0-3]|2[0-2]|3[0-39]|4\d|5[0-5]|7[0-37]|8[0-8]|9[0-479]))|7092[0-3]'
+                . '|639(?:0[0-79]|1[019]|[267]\d|3[09]|40|5[05-9]|9[04-79])|7093[5-7])\d{4}$/',
+            // Guadeloupe, Saint-Martin, Saint-Barthélemy.
+            '590' => '/^590(?:69(?:0\d\d|1(?:2[2-9]|3[0-5]))|7090[0-4])\d{4}$/',
+            // Guyane.
+            '594' => '/^594(?:694(?:[0-249]\d|3[0-8])|7093[0-3])\d{4}$/',
+            // Martinique.
+            '596' => '/^596(?:69[67]\d\d|7091[0-3])\d{4}$/',
+            // Belgique.
+            '32' => '/^324[5-9]\d{7}$/',
+            // Suisse.
+            '41' => '/^41(?:6[89]|7[235-9])\d{7}$/',
+            // Luxembourg.
+            '352' => '/^3526(?:[26][18]|5[1568]|7[189]|81|9[128])\d{6}$/',
+            // Allemagne.
+            '49' => '/^49(?:1(?:6[023]|7\d)\d{7,8}|15(?:[0-25-9]\d\d|3(?:10|33)|410)\d{6})$/',
+            // Espagne.
+            '34' => '/^34(?:9(?:6906(?:09|10)|7390\d\d)\d\d|(?:6\d|7[1-48])\d{7})$/',
+            // Italie.
+            '39' => '/^39(?:3[2-9]\d{7,8}|(?:31|43)\d{8})$/',
+            // Royaume-Uni.
+            '44' => '/^44(?:7(?:457[0-57-9]|700[01]|911[028])\d{5}|7(?:[1-3]\d\d|4(?:[0-46-9]\d|5[0-689])'
+                . '|5(?:0[0-8]|[13-9]\d|2[0-35-9])|7(?:0[1-9]|[1-7]\d|8[02-9]|9[0-689])|8(?:[014-9]\d|[23][0-8])'
+                . '|9(?:[024-9]\d|1[02-9]|3[0-689]))\d{6})$/',
+            // Irlande.
+            '353' => '/^3538(?:22|[35-9]\d)\d{6}$/',
+            // Pays-Bas.
+            '31' => '/^316[1-58]\d{7}$/',
+            // Portugal.
+            '351' => '/^351(?:6(?:[06]92(?:30|9\d)|[35]92(?:[049]\d|3[034]))\d{3}|(?:(?:16|6[0356])93|9(?:[1-36]\d\d|480))\d{5})$/',
+            // Autriche.
+            '43' => '/^436(?:485|(?:5[0-3579]|6[013-9]|[7-9]\d)\d)\d{3,9}$/',
         ];
     }
 
@@ -924,7 +947,6 @@ class manager {
         return [
             '33' => ['FR'], '32' => ['BE'], '41' => ['CH'], '352' => ['LU'], '49' => ['DE'], '34' => ['ES'],
             '39' => ['IT'], '44' => ['GB'], '353' => ['IE'], '31' => ['NL'], '351' => ['PT'], '43' => ['AT'],
-            '1' => ['US', 'CA'],
         ];
     }
 
@@ -951,8 +973,17 @@ class manager {
         if (preg_match('/^0[67]\d{8}$/', $phone)) {
             // Mobiles d'outre-mer : même forme nationale qu'en métropole, indicatif différent.
             $overseas = ['0692' => '262', '0693' => '262', '0639' => '262', '0690' => '590', '0691' => '590',
-                '0694' => '594', '0696' => '596', '0697' => '596'];
-            $phone = '+' . ($overseas[substr($phone, 0, 4)] ?? '33') . substr($phone, 1);
+                '0694' => '594', '0696' => '596', '0697' => '596', '07090' => '590', '07091' => '596',
+                '07092' => '262', '070930' => '594', '070931' => '594', '070932' => '594', '070933' => '594',
+                '070935' => '262', '070936' => '262', '070937' => '262'];
+            $prefix = '33';
+            foreach ($overseas as $start => $code) {
+                if (strncmp($phone, (string) $start, strlen((string) $start)) === 0) {
+                    $prefix = $code;
+                    break;
+                }
+            }
+            $phone = '+' . $prefix . substr($phone, 1);
         }
         if (!preg_match('/^\+[1-9]\d{7,14}$/', $phone)) {
             return '';
