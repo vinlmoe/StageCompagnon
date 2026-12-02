@@ -8,6 +8,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Alerte *Signature manquante* : un stage passé n'y figure plus. Un stage sans date de fin (stages
+  importés notamment) n'est signalé que tant qu'il n'a pas commencé ; il restait jusqu'ici en
+  alerte indéfiniment une fois commencé. Version `2026120204`, sans changement de schéma.
 - *Actions DEVE en attente* (`deve_actions.php`) classées par priorité : *Urgent* pour une
   convention ni signée ni dispensée alors que le stage commence dans 7 jours au plus ou a commencé
   sans être terminé, *Proche* pour un stage qui commence dans les 30 jours, *À traiter* pour le

@@ -101,6 +101,12 @@ final class action_priority_test extends \advanced_testcase {
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['status' => STAGE_STATUS_ANNULE])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['status' => STAGE_STATUS_VALIDE_DEVE])));
         $this->assertFalse(stage_entry_has_convention_alert($this->entry(3, ['datestart' => 0])));
+        // Sans date de fin : signalé avant son début seulement, jamais une fois commencé ou passé.
+        $this->assertTrue(stage_entry_has_convention_alert($this->entry(3, ['dateend' => 0])));
+        $this->assertFalse(stage_entry_has_convention_alert($this->entry(-2, ['dateend' => 0])));
+        $this->assertFalse(stage_entry_has_convention_alert($this->entry(-400, ['dateend' => 0])));
+        // Terminé hier : plus d'alerte.
+        $this->assertFalse(stage_entry_has_convention_alert($this->entry(-10, [], 9)));
     }
 
     /**
@@ -112,6 +118,8 @@ final class action_priority_test extends \advanced_testcase {
         $sooner = $this->entry(1);
         $this->entry(3, ['conventionstatus' => STAGE_CONVENTION_SIGNED]);
         $this->entry(15);
+        $this->entry(-30);
+        $this->entry(-30, ['dateend' => 0]);
 
         $this->assertSame(
             [(int) $sooner->id, (int) $later->id],
