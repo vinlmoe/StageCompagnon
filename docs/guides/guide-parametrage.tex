@@ -4,8 +4,8 @@
 
 % Version du guide : à mettre à jour à chaque modification, avec une ligne dans l'historique.
 \newcommand{\titreguide}{Guide de paramétrage et de gestion}
-\newcommand{\versionguide}{1.9}
-\newcommand{\dateguide}{10 novembre 2026}
+\newcommand{\versionguide}{1.13}
+\newcommand{\dateguide}{2 décembre 2026}
 \newcommand{\versionstage}{0.6.0}
 \newcommand{\versionsynthese}{0.2.2}
 
@@ -38,6 +38,7 @@
 1.10 & 17 novembre 2026 & Thématiques à organismes proposés : liste des organismes (saisie, import Excel, reprise de stages précédents), vœux des étudiants, appariement, demande de convention préremplie, demandes hors liste avec SIRET obligatoire. \\
 1.11 & 17 novembre 2026 & Règle d'appariement au choix ; relance avant la clôture ; période d'accueil des organismes ; tour complémentaire limité aux places libres ; renoncement de l'étudiant ; historique des tours, vérifiable et exportable ; origine de la demande. \\
 1.12 & 29 novembre 2026 & Période qui recoupe un autre stage de l'étudiant : confirmation demandée à l'enregistrement et à l'import CSV ; ligne d'import qui correspond à un stage annulé. \\
+1.13 & 2 décembre 2026 & Signature électronique des conventions par Sign.vet, en option : réglages du site et de la promotion, envoi à la validation, suivi des signatures, l'établissement en dernier, dépôt de secours. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -524,6 +525,39 @@ convention.
 \capture[0.85\linewidth]{09c_templates_establishment}{Établissement.}
 \capture[0.85\linewidth]{09d_templates_logos}{Logos.}
 
+\subsection{Signature électronique des conventions (facultatif)}
+\label{sec:signvet-parametrage}
+
+Les conventions peuvent être signées en ligne par le service Sign.vet, à la
+place du circuit papier. L'option se règle une fois sur le site, puis promotion
+par promotion.
+
+\paragraph{Sur le site.} \chemin{Administration du site > Plugins > Modules
+d'activité > Gestion des stages}, par l'administrateur Moodle. Sign.vet fournit
+l'identifiant de l'éditeur (\emph{shortcut}) et le jeton d'accès ; le jeton se
+saisit seul, sans le mot \og Bearer\fg{}. L'environnement
+\bouton{Préproduction} sert aux essais : les signatures n'y ont pas de valeur.
+
+\capture{98_signvet_site_settings}{Réglages de la signature électronique sur le site.}
+
+Le \bouton{Secret des notifications} est facultatif. S'il est renseigné,
+Sign.vet prévient Moodle à chaque signature, à l'adresse indiquée sous le
+champ ; le site doit alors être joignable depuis Internet, et son domaine avoir
+été communiqué à Sign.vet. Sans secret, Moodle relit lui-même l'état des
+demandes, deux fois par heure.
+
+\paragraph{Dans la promotion.} \chemin{Administration > Gabarits de convention}.
+Le champ \bouton{Signature des conventions} n'apparaît qu'une fois les réglages
+du site enregistrés. Choisir \bouton{Signature électronique (Sign.vet)} demande
+le nom et le courriel de la \textbf{personne ayant délégation de signature} :
+c'est elle qui signe pour l'établissement, en dernier.
+
+\capture[0.85\linewidth]{99_signvet_activity}{Mode de signature de la promotion et
+signataire de l'établissement.}
+
+Le traitement des conventions dans ce mode est décrit
+section~\ref{sec:signvet-circuit}.
+
 \subsection{Notifications et courriels}
 \label{sec:notifs}
 
@@ -735,6 +769,91 @@ le télécharger.
 
 Une convention non signée 7~jours avant le début du stage déclenche un rappel
 automatique à l'étudiant (une fois par stage).
+
+\subsection{Faire signer les conventions en ligne (Sign.vet)}
+\label{sec:signvet-circuit}
+
+Cette section ne concerne que les promotions qui ont choisi la signature
+électronique (section~\ref{sec:signvet-parametrage}).
+
+\paragraph{Papier ou électronique : le choix se fait à la validation.} Sur la
+demande ouverte pour génération, la case du cadre de signatures décide du
+circuit de cette convention :
+\begin{itemize}
+  \item \textbf{case cochée} : convention papier. Le PDF se télécharge avec son
+    cadre de signatures, l'étudiant reçoit le courriel \og convention prête\fg{},
+    et rien n'est envoyé à Sign.vet ;
+  \item \textbf{case décochée} : dès \bouton{Valider}, la convention part en
+    signature électronique et vous arrivez sur le suivi des signatures.
+\end{itemize}
+
+\capture[0.85\linewidth]{100_signvet_review_choice}{La case du cadre de signatures
+décide du circuit.}
+
+\bouton{Générer la convention} reste disponible dans les deux cas, pour
+télécharger le PDF.
+
+\paragraph{Suivre les signatures.} Dans \chemin{Conventions de stage}, une
+convention éditée propose \bouton{Suivre les signatures} (et non plus
+\bouton{Marquer signée} : la convention passe à \statut{Signée} d'elle-même).
+Une étiquette signale les conventions en cours de signature.
+
+\capture{101_signvet_list}{Une convention en cours de signature électronique.}
+
+Chaque signataire reçoit de Sign.vet une invitation par courriel et a 30~jours
+pour signer : le stagiaire, le maître de stage, le représentant de l'organisme
+d'accueil (à l'adresse de l'organisme) et l'enseignant référent. Deux qualités
+portées par la même adresse ne donnent qu'une signature. Une adresse absente ou
+invalide empêche l'envoi : la page la signale.
+
+\capture{102_signvet_follow}{Suivi des signatures : deux parties ont signé.}
+
+\begin{itemize}
+  \item \bouton{Relancer} renvoie l'invitation à un signataire, une fois par
+    24~heures au plus.
+  \item \bouton{Actualiser} relit l'état chez Sign.vet sans attendre le prochain
+    passage automatique.
+  \item \bouton{Annuler la demande de signature} arrête tout : les signatures déjà
+    apposées sont perdues et les signataires ne sont pas prévenus.
+\end{itemize}
+
+\paragraph{L'établissement signe en dernier.} La personne ayant délégation de
+signature n'est sollicitée qu'une fois toutes les autres signatures réunies :
+elle reçoit alors, seule, la convention signée par les autres parties.
+
+\capture{106_signvet_establishment}{Toutes les parties ont signé : l'établissement
+est sollicité.}
+
+Après sa signature, la convention passe à \statut{Signée}. Le PDF final devient
+la convention signée du stage, téléchargeable par l'étudiant et son référent.
+Les PDF envoyés et signés et le fichier de preuve de chaque étape restent
+disponibles sur la page de suivi.
+
+\capture{107_signvet_signed}{Convention signée : PDF et fichiers de preuve des deux
+étapes.}
+
+\paragraph{Refus, expiration.} Vous êtes prévenu par courriel et la convention
+reste \statut{Éditée}. Si c'est l'établissement qui n'a pas signé,
+\bouton{Renvoyer à l'établissement seulement} évite de redemander les signatures
+déjà obtenues ; \bouton{Recommencer avec tous les signataires} repart de zéro.
+
+\paragraph{Qui voit le suivi.} L'étudiant et son enseignant référent le
+consultent depuis la ligne du stage, sans pouvoir relancer ni annuler. Le
+maître de stage, qui n'a pas de compte, reçoit à l'envoi un courriel avec un
+lien de consultation.
+
+\paragraph{Voie de secours.} Si la signature électronique ne peut pas aboutir
+(service indisponible, signataire sans courriel, convention finalement signée
+sur papier), \bouton{Déposer la convention signée} reste proposé sur la page de
+suivi tant que la convention est éditée. Le PDF déposé, obligatoire, vaut
+convention signée ; la demande en cours est annulée.
+
+\capture{105_signvet_deposit}{Dépôt d'une convention signée par un autre moyen.}
+
+\begin{attention}
+Tant qu'une demande de signature est en cours, le stage ne se modifie pas :
+annulez d'abord la demande. Annuler ou supprimer le stage annule la demande.
+\end{attention}
 
 \subsection{Pendant et après le stage}
 

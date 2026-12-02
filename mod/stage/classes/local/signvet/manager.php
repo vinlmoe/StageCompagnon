@@ -319,6 +319,121 @@ class manager {
     }
 
     /**
+     * Demandes à présenter pour une saisie : la dernière étape 1 et, si elle existe, la dernière
+     * étape 2 qui en découle. Les demandes antérieures ne figurent qu'à l'historique.
+     *
+     * @param int $entryid
+     * @return array Étape 1 et étape 2 (chacune stdClass ou null).
+     */
+    public static function current_requests(int $entryid): array {
+        $parties = null;
+        $establishment = null;
+        foreach (self::requests($entryid) as $request) {
+            if ((int) $request->phase === self::PHASE_PARTIES) {
+                $parties = $request;
+                $establishment = null;
+            } else if ($parties && (int) $request->parentid === (int) $parties->id) {
+                $establishment = $request;
+            }
+        }
+        return [$parties, $establishment];
+    }
+
+    /**
+     * Libellé de l'état d'un signataire : sollicité, a signé (avec la date), a refusé (avec le motif).
+     *
+     * @param array $recipient Signataire d'une demande.
+     * @param bool $withrefusal Afficher le motif d'un refus.
+     * @return string HTML.
+     */
+    public static function recipient_state_label(array $recipient, bool $withrefusal = true): string {
+        $status = $recipient['status'] !== '' ? $recipient['status'] : 'NONE';
+        $known = ['NONE', 'CREATED', 'REQUESTED', 'IN_PROGRESS', 'COMPLETED', 'REFUSED'];
+        $label = in_array($status, $known, true)
+            ? get_string('signvetrecipientstatus_' . strtolower($status), 'mod_stage') : s($status);
+        if (in_array($status, ['COMPLETED', 'REFUSED'], true) && !empty($recipient['statustime'])) {
+            $label .= ' (' . userdate($recipient['statustime'], get_string('strftimedatetimeshort', 'langconfig')) . ')';
+        }
+        if ($withrefusal && $status === 'REFUSED' && $recipient['refusal'] !== '') {
+            $label .= ' : ' . s($recipient['refusal']);
+        }
+        return $label;
+    }
+
+    /**
+     * Suivi des signatures en lecture seule, pour l'étudiant, l'enseignant référent et le maître de
+     * stage : qui doit signer, à quel titre, et où chacun en est. Ni adresse, ni fichier, ni action.
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @return string HTML.
+     */
+    public static function readonly_status(\stdClass $stage, \stdClass $entry): string {
+        [$parties, $establishment] = self::current_requests((int) $entry->id);
+        if (!$parties) {
+            return \html_writer::div(get_string('signvetnorequest', 'mod_stage'), 'alert alert-info');
+        }
+        $table = new \html_table();
+        $table->head = [get_string('signvetrole', 'mod_stage'), get_string('name'), get_string('status')];
+        $table->attributes['class'] = 'generaltable';
+        $rows = [];
+        foreach ([$parties, $establishment] as $request) {
+            foreach ($request ? self::recipients($request) : [] as $recipient) {
+                $roles = array_map(fn($role) => get_string('signvetrole_' . $role, 'mod_stage'), $recipient['roles']);
+                $rows[] = [
+                    implode(', ', $roles),
+                    s(trim($recipient['firstname'] . ' ' . $recipient['lastname'])),
+                    self::recipient_state_label($recipient, false),
+                ];
+            }
+        }
+        if (!$establishment) {
+            foreach (self::establishment($stage)['signers'] as $signer) {
+                $rows[] = [
+                    get_string('signvetrole_establishment', 'mod_stage'),
+                    s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
+                    get_string('signvetestablishmentwaiting', 'mod_stage'),
+                ];
+            }
+        }
+        $table->data = $rows;
+
+        // État d'ensemble : celui de la demande la plus avancée.
+        $last = $establishment ?: $parties;
+        if ((int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED) {
+            $summary = \html_writer::div(get_string('signvetsummary_signed', 'mod_stage'), 'alert alert-success');
+        } else if (
+            in_array($last->state, [self::STATE_PENDING, self::STATE_SENT], true)
+                || ($last === $parties && $last->state === self::STATE_COMPLETED)
+        ) {
+            $summary = \html_writer::div(get_string('signvetsummary_running', 'mod_stage'), 'alert alert-info');
+        } else {
+            $summary = \html_writer::div(
+                get_string('signvetsummary_stopped', 'mod_stage', get_string('signvetstate_' . $last->state, 'mod_stage')),
+                'alert alert-warning'
+            );
+        }
+        return $summary . \html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage')) . \html_writer::table($table);
+    }
+
+    /**
+     * Saisie désignée par le jeton de consultation remis au maître de stage.
+     *
+     * @param string $token
+     * @return \stdClass|null Saisie, ou null si le jeton ne désigne aucune demande.
+     */
+    public static function entry_by_view_token(string $token): ?\stdClass {
+        global $DB;
+
+        if (strlen($token) !== 64) {
+            return null;
+        }
+        $entryid = $DB->get_field('stage_signvet_request', 'entryid', ['viewtoken' => $token]);
+        $entry = $entryid ? $DB->get_record('stage_entry', ['id' => $entryid]) : null;
+        return $entry ?: null;
+    }
+
+    /**
      * Dernière étape 1 signée par tous dont l'étape 2 n'a pas abouti (refus, expiration, annulation,
      * erreur) : la convention peut être renvoyée à l'établissement seul, sans redemander les
      * signatures déjà obtenues.
@@ -425,9 +540,9 @@ class manager {
             }
 
             // Le PDF envoyé est figé ici : c'est lui, et non une convention régénérée plus tard,
-            // que les parties signent. Il porte le cadre des signatures, qui nomme chaque partie
-            // et sa qualité.
-            $result = stage_build_convention_pdf($stage, $entry, $context, true);
+            // que les parties signent. Il ne porte pas le cadre des signatures, réservé à la
+            // convention papier signée à la main.
+            $result = stage_build_convention_pdf($stage, $entry, $context, false);
             if ($result['error']) {
                 throw new \moodle_exception($result['error'], 'mod_stage');
             }
@@ -451,6 +566,56 @@ class manager {
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * Envoie la convention en signature et crée aussitôt la demande chez Sign.vet, pour les pages
+     * de la DEVE : rend le message à afficher, que l'envoi ait abouti, qu'il soit remis à plus tard
+     * (service injoignable) ou qu'il soit refusé (signataire sans adresse, option désactivée...).
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @param \context $context Contexte du module.
+     * @param int $userid Membre de la DEVE qui envoie la convention.
+     * @param bool $establishmentonly Voir start().
+     * @return array ['message' => string, 'type' => type de notification, 'sent' => bool]
+     */
+    public static function send(
+        \stdClass $stage,
+        \stdClass $entry,
+        \context $context,
+        int $userid,
+        bool $establishmentonly = false
+    ): array {
+        global $DB;
+
+        try {
+            $request = self::start($stage, $entry, $context, $userid, $establishmentonly);
+            self::advance((int) $request->id);
+        } catch (\moodle_exception $e) {
+            return ['message' => $e->getMessage(), 'type' => \core\output\notification::NOTIFY_ERROR, 'sent' => false];
+        }
+        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
+        if ($request->state === self::STATE_SENT) {
+            return [
+                'message' => get_string('signvetsent', 'mod_stage'),
+                'type' => \core\output\notification::NOTIFY_SUCCESS,
+                'sent' => true,
+            ];
+        }
+        if ($request->state === self::STATE_FAILED) {
+            return [
+                'message' => get_string('signvetsendfailed', 'mod_stage', $request->lasterror),
+                'type' => \core\output\notification::NOTIFY_ERROR,
+                'sent' => false,
+            ];
+        }
+        // Sign.vet injoignable pour l'instant : la tâche planifiée reprendra l'envoi.
+        return [
+            'message' => get_string('signvetsendpending', 'mod_stage', $request->lasterror),
+            'type' => \core\output\notification::NOTIFY_WARNING,
+            'sent' => false,
+        ];
     }
 
     /**
@@ -792,6 +957,8 @@ class manager {
             'phase' => $phase,
             'externalref' => \core\uuid::generate(),
             'documentref' => \core\uuid::generate(),
+            // Jeton de consultation du suivi, pour le maître de stage qui n'a pas de compte.
+            'viewtoken' => $phase === self::PHASE_PARTIES ? bin2hex(random_bytes(32)) : null,
             'state' => self::STATE_PENDING,
             'step' => 0,
             'attempts' => 0,
@@ -940,6 +1107,63 @@ class manager {
             // La première lecture de l'état suit immédiatement : elle donne le statut des signataires.
             $request->timechecked = 0;
             self::save_progress($request, 4);
+            if ((int) $request->phase === self::PHASE_PARTIES) {
+                self::notify_tutor($request, $entry, $stage);
+            }
+        }
+    }
+
+    /**
+     * Donne au maître de stage, qui n'a pas de compte, le lien de consultation du suivi des
+     * signatures. L'invitation à signer, elle, lui est adressée par Sign.vet.
+     *
+     * @param \stdClass $request Étape 1, envoyée.
+     * @param \stdClass $entry Saisie.
+     * @param \stdClass $stage Activité.
+     * @return void
+     */
+    protected static function notify_tutor(\stdClass $request, \stdClass $entry, \stdClass $stage): void {
+        global $DB;
+
+        $student = $DB->get_record('user', ['id' => $entry->userid, 'deleted' => 0]);
+        if (!$student || empty($request->viewtoken)) {
+            return;
+        }
+        $lang = stage_get_entry_convention_lang($entry);
+        $strings = get_string_manager();
+        foreach (self::recipients($request) as $recipient) {
+            if (!in_array('tutor', $recipient['roles'], true)) {
+                continue;
+            }
+            $a = (object) [
+                'student' => fullname($student),
+                'stage' => stage_plain_string($stage->name),
+                'url' => (new \moodle_url('/mod/stage/signvet_status.php', ['token' => $request->viewtoken]))->out(false),
+            ];
+            $tutor = (object) [
+                'id' => -1,
+                'email' => $recipient['email'],
+                'firstname' => $recipient['firstname'] !== '-' ? $recipient['firstname'] : $recipient['lastname'],
+                'lastname' => $recipient['firstname'] !== '-' ? $recipient['lastname'] : '',
+                'firstnamephonetic' => '',
+                'lastnamephonetic' => '',
+                'middlename' => '',
+                'alternatename' => '',
+                'maildisplay' => true,
+                'mailformat' => 1,
+                'auth' => 'manual',
+                'confirmed' => 1,
+                'suspended' => 0,
+                'deleted' => 0,
+                'emailstop' => 0,
+                'lang' => $lang,
+            ];
+            email_to_user(
+                $tutor,
+                \core_user::get_noreply_user(),
+                $strings->get_string('signvettutorsubject', 'mod_stage', $a, $lang),
+                $strings->get_string('signvettutorbody', 'mod_stage', $a, $lang)
+            );
         }
     }
 

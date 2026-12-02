@@ -1612,3 +1612,20 @@ $string['signvetdepositinfo'] = 'En cas de difficulté avec la signature électr
     . 'annule la demande en cours.';
 $string['signvetfollow'] = 'Suivre les signatures';
 $string['signvetpagetitle'] = 'Suivi des signatures de la convention';
+$string['signvetchoiceinfo'] = "Cette activité signe ses conventions par Sign.vet. Case cochée : convention papier, à imprimer et "
+    . "faire signer à la main ; rien n'est envoyé à Sign.vet. Case décochée : la convention est envoyée en "
+    . "signature électronique dès la validation.";
+$string['signvetinvalidtoken'] = "Ce lien de suivi n'est pas valide ou n'est plus actif.";
+$string['signvetnorequest'] = "Cette convention n'a pas été envoyée en signature électronique.";
+$string['signvetstatusfor'] = "Convention de stage de {\$a->student} - {\$a->structure}";
+$string['signvetstatushelp'] = "Chaque signataire signe depuis l'invitation que Sign.vet lui a envoyée par courriel. Cette page ne "
+    . "fait qu'indiquer où en sont les signatures.";
+$string['signvetsummary_running'] = "La convention est en cours de signature.";
+$string['signvetsummary_signed'] = "La convention est signée par toutes les parties.";
+$string['signvetsummary_stopped'] = "La signature électronique de cette convention s'est arrêtée (demande {\$a}). La scolarité reprend le "
+    . "dossier.";
+$string['signvettutorbody'] = "Bonjour,\n\nLa convention de stage de {\$a->student} ({\$a->stage}) vient d'être envoyée en "
+    . "signature électronique. Vous recevez par ailleurs, du service Sign.vet, un courriel vous invitant à "
+    . "la signer.\n\nVous pouvez suivre où en sont les signatures de toutes les parties à cette adresse "
+    . ":\n{\$a->url}\n\nCette page est en consultation seule.";
+$string['signvettutorsubject'] = "Convention de stage de {\$a->student} : suivi des signatures";

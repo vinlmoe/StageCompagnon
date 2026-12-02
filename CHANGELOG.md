@@ -37,6 +37,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
     convention signée* reste proposé sur la page de suivi, même pendant une demande ; le PDF
     déposé, obligatoire, vaut convention signée et annule la demande en cours. Version
     `2026120101`, sans changement de schéma.
+  - À la validation d'une demande par la DEVE, la case du cadre de signatures décide du circuit
+    de la convention : cochée, c'est une convention papier et rien n'est envoyé à Sign.vet ;
+    décochée, la convention part en signature électronique dès la validation et la DEVE arrive
+    sur le suivi des signatures. Le PDF envoyé à Sign.vet ne porte plus le cadre de signatures.
+    La génération du PDF reste proposée dans les deux cas.
+  - Suivi des signatures en consultation seule pour l'étudiant et son enseignant référent
+    (*Suivre les signatures* sur la ligne du stage) : signataires et état de chacun, sans adresse
+    ni fichier, sans relance ni annulation. Le maître de stage, qui n'a pas de compte, reçoit à
+    l'envoi un courriel avec un lien à jeton vers la même vue (`signvet_status.php`).
+  - Version `2026120200`. Schéma : champ `stage_signvet_request.viewtoken` (jeton de consultation
+    du maître de stage).
+  - Guides de paramétrage (1.13), étudiant (1.7) et enseignant référent (1.5) : signature
+    électronique, avec captures (`docs/guides/captures/demo_signvet.php`,
+    `plan_signvet*.json`).
   - Version `2026120100`. Schéma : table `stage_signvet_request`, champs
     `stage.conventionsignmode` et `stage.establishmentsignatoryemail`.
   - L'intégration suit la documentation de l'API v1.2.3 et n'a pas été essayée contre le service

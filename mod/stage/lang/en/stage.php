@@ -1586,3 +1586,19 @@ $string['signvetdepositinfo'] = 'If electronic signature runs into trouble: the 
     . 'cancels the request in progress.';
 $string['signvetfollow'] = 'Follow signatures';
 $string['signvetpagetitle'] = 'Agreement signature follow-up';
+$string['signvetchoiceinfo'] = "This activity signs its agreements through Sign.vet. Box ticked: paper agreement, to print and sign "
+    . "by hand; nothing is sent to Sign.vet. Box unticked: the agreement is sent for electronic signature "
+    . "as soon as it is validated.";
+$string['signvetinvalidtoken'] = "This follow-up link is not valid or is no longer active.";
+$string['signvetnorequest'] = "This agreement has not been sent for electronic signature.";
+$string['signvetstatusfor'] = "Internship agreement of {\$a->student} - {\$a->structure}";
+$string['signvetstatushelp'] = "Each signatory signs from the invitation Sign.vet sent them by email. This page only shows where "
+    . "signatures stand.";
+$string['signvetsummary_running'] = "The agreement is being signed.";
+$string['signvetsummary_signed'] = "The agreement is signed by every party.";
+$string['signvetsummary_stopped'] = "Electronic signature of this agreement has stopped (request {\$a}). The registrar is handling it.";
+$string['signvettutorbody'] = "Hello,\n\nThe internship agreement of {\$a->student} ({\$a->stage}) has just been sent for "
+    . "electronic signature. You will also receive an email from the Sign.vet service inviting you to sign "
+    . "it.\n\nYou can follow where every party's signature stands at this address:\n{\$a->url}\n\nThis page "
+    . "is read-only.";
+$string['signvettutorsubject'] = "Internship agreement of {\$a->student}: signature follow-up";

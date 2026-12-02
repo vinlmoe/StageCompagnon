@@ -1465,5 +1465,20 @@ function xmldb_stage_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2026120100, 'stage');
     }
 
+    if ($oldversion < 2026120200) {
+        // Jeton de consultation du suivi des signatures, pour le maître de stage sans compte.
+        $table = new xmldb_table('stage_signvet_request');
+        $field = new xmldb_field('viewtoken', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'documentref');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $index = new xmldb_index('viewtoken', XMLDB_INDEX_UNIQUE, ['viewtoken']);
+        if (!$dbman->index_exists($table, $index)) {
+            $dbman->add_index($table, $index);
+        }
+
+        upgrade_mod_savepoint(true, 2026120200, 'stage');
+    }
+
     return true;
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="mod/stage/db" VERSION="20261201" COMMENT="XMLDB file for module mod_stage"
+<XMLDB PATH="mod/stage/db" VERSION="20261202" COMMENT="XMLDB file for module mod_stage"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="../../../lib/xmldb/xmldb.xsd"
 >
@@ -632,6 +632,7 @@
         <FIELD NAME="phase" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="1 = parties hors établissement, 2 = établissement"/>
         <FIELD NAME="externalref" TYPE="char" LENGTH="36" NOTNULL="true" SEQUENCE="false" COMMENT="Référence de la demande chez Sign.vet (UUID choisi par le module)"/>
         <FIELD NAME="documentref" TYPE="char" LENGTH="36" NOTNULL="true" SEQUENCE="false" COMMENT="Référence du document chez Sign.vet"/>
+        <FIELD NAME="viewtoken" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="Jeton de consultation du suivi des signatures, remis au maître de stage (étape 1 seulement)"/>
         <FIELD NAME="state" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="pending" SEQUENCE="false" COMMENT="pending, sent, completed, refused, expired, cancelling, cancelled ou failed"/>
         <FIELD NAME="step" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Avancement de la création chez Sign.vet : 0 demande, 1 signataires, 2 document, 3 envoi, 4 envoyée"/>
         <FIELD NAME="attempts" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Appels en échec consécutifs"/>
@@ -655,6 +656,7 @@
       </KEYS>
       <INDEXES>
         <INDEX NAME="externalref" UNIQUE="true" FIELDS="externalref"/>
+        <INDEX NAME="viewtoken" UNIQUE="true" FIELDS="viewtoken"/>
         <INDEX NAME="state" UNIQUE="false" FIELDS="state"/>
         <INDEX NAME="parentid" UNIQUE="false" FIELDS="parentid"/>
       </INDEXES>

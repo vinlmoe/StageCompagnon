@@ -194,6 +194,14 @@ class convention_review_form extends \moodleform {
                 $mform->addElement('static', 'paperrequestedinfo', '', $this->_customdata['paperrequestedinfo']);
             }
             $mform->addElement('advcheckbox', 'withsignatures', get_string('includesignatureblock', 'mod_stage'));
+            if (!empty($this->_customdata['signvet'])) {
+                $mform->addElement(
+                    'static',
+                    'signvetchoiceinfo',
+                    '',
+                    \html_writer::div(get_string('signvetchoiceinfo', 'mod_stage'), 'alert alert-info')
+                );
+            }
         }
 
         $mform->addElement('header', 'rejectheader', get_string('conventionrejectcomment', 'mod_stage'));

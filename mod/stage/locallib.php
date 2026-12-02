@@ -5544,6 +5544,13 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
             !$rights->register && $rights->assignedteacher && $conventionstatus === STAGE_CONVENTION_EDITED
                 ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
+        // Convention envoyée en signature électronique : l'enseignant référent suit où en sont
+        // les signatures, en lecture seule (la DEVE y accède par l'action mise en avant ci-dessus).
+        get_string('signvetfollow', 'mod_stage') =>
+            !$rights->register && $rights->assignedteacher && $conventionstatus === STAGE_CONVENTION_EDITED
+                && \mod_stage\local\signvet\manager::active_request((int) $entry->id)
+                ? new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                    'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         // Comme convention_signed.php, la convention signée est ouverte à la DEVE et à
         // l'enseignant référent de l'étudiant, mais pas à un simple droit de lecture.
         get_string('downloadsignedconvention', 'mod_stage') =>
@@ -5970,6 +5977,19 @@ function stage_print_student_dashboard_content(
                         new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                             'returnurl' => $PAGE->url->out_as_local_url(false)]),
                         get_string('viewconvention', 'mod_stage'),
+                        $btn
+                    );
+                }
+                // Convention envoyée en signature électronique : l'étudiant suit où en sont les
+                // signatures, sans pouvoir agir dessus.
+                if (
+                    in_array((int) $entry->conventionstatus, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true)
+                        && \mod_stage\local\signvet\manager::requests((int) $entry->id)
+                ) {
+                    $actions .= html_writer::link(
+                        new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                            'returnurl' => $PAGE->url->out_as_local_url(false)]),
+                        get_string('signvetfollow', 'mod_stage'),
                         $btn
                     );
                 }

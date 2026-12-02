@@ -1,0 +1,18 @@
+[
+ {"user": "admin", "url": "/admin/settings.php?section=modsettingstage", "file": "98_signvet_site_settings",
+  "from": "h3:has-text('Signature électronique')", "pad": 24},
+ {"user": "cmartin", "url": "/mod/stage/convention_templates.php?id=1", "file": "99_signvet_activity",
+  "actions": [["expandall"]], "from": "#id_settingshdr", "to": "#id_logoshdr"},
+ {"user": "cmartin", "url": "/mod/stage/convention_review.php?id=1&entryid=6", "file": "100_signvet_review_choice",
+  "actions": [["expandall"]], "from": "#id_generationheader", "to": "#id_rejectheader"},
+ {"user": "cmartin", "url": "/mod/stage/conventions.php?id=1", "file": "101_signvet_list",
+  "from": "h2:has-text('Conventions de stage')", "pad": 24},
+ {"user": "cmartin", "url": "/mod/stage/convention_signvet.php?id=1&entryid=5", "file": "102_signvet_follow",
+  "from": "h2:has-text('Suivi des signatures')", "pad": 24},
+ {"user": "cleroy", "url": "/mod/stage/convention_signvet.php?id=1&entryid=5", "file": "103_signvet_student",
+  "from": "h2:has-text('Suivi des signatures')", "pad": 24},
+ {"user": "cleroy", "url": "/mod/stage/signvet_status.php?token=dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "file": "104_signvet_tutor", "bottom": "#region-main"},
+ {"user": "cmartin", "url": "/mod/stage/convention_sign.php?id=1&entryid=5&paper=1", "file": "105_signvet_deposit",
+  "from": "h2:has-text('Déposer la convention signée')", "pad": 24}
+]

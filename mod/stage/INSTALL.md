@@ -451,7 +451,14 @@ convention* :
    l'établissement. Une adresse absente ou invalide empêche l'envoi et est
    signalée. Deux qualités portées par la même adresse (maître de stage qui
    représente aussi l'organisme) ne donnent qu'une seule signature.
-2. *Envoyer en signature* fige le PDF de la convention et l'envoie. Chaque
+2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de
+   signatures* décide du circuit. Cochée : convention papier, le PDF se
+   télécharge avec son cadre et rien n'est envoyé à Sign.vet. Décochée : la
+   convention part aussitôt en signature électronique et la DEVE arrive sur
+   la page de suivi. *Envoyer en signature*, sur cette page, fait la même
+   chose à la main (convention validée en papier puis finalement signée en
+   ligne, nouvel envoi après un refus). L'envoi fige le PDF de la convention,
+   sans cadre de signatures. Chaque
    signataire reçoit de Sign.vet une invitation par courriel et a 30 jours pour
    signer.
 3. **L'établissement signe en dernier.** Il n'est sollicité qu'une fois toutes
@@ -472,6 +479,13 @@ redemander les signatures déjà obtenues.
 Tant qu'une demande est en cours, le stage ne se modifie pas : il faut d'abord
 annuler la demande. Annuler ou supprimer le stage annule la demande chez
 Sign.vet.
+
+**Qui voit le suivi.** L'étudiant et son enseignant référent consultent le
+suivi depuis la ligne du stage (*Suivre les signatures*) : signataires et état
+de chacun, sans adresse ni fichier, et sans pouvoir relancer ni annuler. Le
+maître de stage, qui n'a pas de compte, reçoit à l'envoi un courriel de Moodle
+avec un lien à jeton vers la même vue (`signvet_status.php`) ; l'invitation à
+signer, elle, lui vient de Sign.vet.
 
 **Voie de secours.** Pour assurer la continuité du service si la signature
 électronique ne peut pas aboutir (service indisponible, signataire sans
