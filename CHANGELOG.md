@@ -333,9 +333,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ### mod_stagesynthesis
 - Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont
-  reprises pour les étudiants de l'enseignant, toutes promotions confondues, avec l'acteur attendu
-  (vous, étudiant, autre enseignant, DEVE) et un filtre par acteur ; les actions de l'enseignant
-  (évaluation, validation d'une demande de convention) ont leur bouton. Tests `action_rows_test`.
+  reprises pour les étudiants de l'enseignant, toutes promotions confondues. La liste ne garde que
+  les actions qu'il peut réaliser lui-même (évaluation, validation d'une demande de convention),
+  chacune avec son bouton. Tests `action_rows_test`.
   Version `2026120200`, dépendance portée à `mod_stage` `2026120200`.
 - Version `2026112900`, maturité `MATURITY_STABLE`. Dépendance portée à `mod_stage` `2026112900` :
   les pages appellent des fonctions arrivées avec les versions `2026100301` à `2026102600`.

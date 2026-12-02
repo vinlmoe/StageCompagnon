@@ -61,12 +61,12 @@ l'usage attendu du module.
   - une **alerte** liste les stages de vos étudiants qui commencent dans moins
     d'une semaine (ou ont commencé) sans convention signée ni dispensée, avec
     ce qu'attend la convention (étudiant, enseignant, DEVE, signataires) ;
-  - les **actions à mener** sur les stages de vos étudiants, classées par
-    priorité (*Urgent* : alerte ci-dessus ; *Proche* : stage qui commence dans
-    les 30 jours ; *À traiter* : le reste), avec l'acteur attendu (vous,
-    l'étudiant, un autre enseignant, la DEVE). Les badges de décompte filtrent
-    la liste par acteur ; les actions qui vous reviennent (évaluation, validation
-    d'une demande de convention) ont leur bouton.
+  - les **actions à mener** que vous seul pouvez réaliser sur les stages de vos
+    étudiants (évaluation, validation d'une demande de convention), chacune
+    avec son bouton, classées par priorité (*Urgent* : alerte ci-dessus ;
+    *Proche* : stage qui commence dans les 30 jours ; *À traiter* : le reste).
+    Ce qui revient à l'étudiant, à un autre enseignant ou à la DEVE n'y figure
+    pas.
 - **Stages** : la liste combinée des saisies, avec les mêmes filtres que dans
   `mod_stage` (nom d'étudiant, thématique, statut) et un tri global sur toutes
   les activités liées. La page présente aussi, en tête, les **demandes de
@@ -135,7 +135,7 @@ vendor/bin/phpunit --testsuite mod_stagesynthesis_testsuite
 |---|---|
 | `managelinks_access_test.php` | Qui peut gérer les liens et qui voit le lien : l'enseignant non éditeur n'a ni l'un ni l'autre mais garde l'accès à la synthèse ; l'enseignant éditeur et le manager ont les deux. |
 | `backup_restore_test.php` | Restauration des liens : un lien vers une activité sauvegardée en même temps suit sa copie, un lien vers une activité extérieure reste en l'état sur le même site. |
-| `action_rows_test.php` | Actions à mener et alerte de la page de synthèse : seuls les étudiants attribués, classés par priorité, actions de l'enseignant marquées « vous » et munies de leur bouton, stages validés écartés. |
+| `action_rows_test.php` | Actions à mener et alerte de la page de synthèse : seuls les étudiants attribués et les actions que l'enseignant peut réaliser, classées par priorité et munies de leur bouton ; l'alerte signale toute convention non signée de ses étudiants. |
 
 ## Licence
 

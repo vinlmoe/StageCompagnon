@@ -21,8 +21,8 @@
  * l'activité (voir view.php, qui y redirige) : mêmes conventions que sur l'écran d'origine.
  *
  * En tête de page, comme sur la page des actions DEVE de mod_stage (deve_actions.php) : l'alerte
- * des conventions non signées à moins d'une semaine du stage, puis les actions à mener sur les
- * stages des étudiants de l'enseignant, classées par priorité.
+ * des conventions non signées à moins d'une semaine du stage, puis les actions que l'enseignant
+ * peut lui-même réaliser sur les stages de ses étudiants, classées par priorité.
  *
  * @package   mod_stagesynthesis
  * @copyright 2026 Sébastien Lefebvre
@@ -39,7 +39,6 @@ $search = optional_param('search', '', PARAM_TEXT);
 $tsort = optional_param('tsort', 'student', PARAM_ALPHA);
 $tdir = optional_param('tdir', 'ASC', PARAM_ALPHA);
 $page = optional_param('page', 0, PARAM_INT);
-$actor = optional_param('actor', '', PARAM_ALPHA);
 $actionpage = optional_param('apage', 0, PARAM_INT);
 
 $cm = get_coursemodule_from_id('stagesynthesis', $id, 0, false, MUST_EXIST);
@@ -103,17 +102,13 @@ if (empty($activelinks)) {
     exit;
 }
 
-if (!array_key_exists($actor, stagesynthesis_action_actors())) {
-    $actor = '';
-}
-$listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir, 'actor' => $actor]);
+$listurl = new moodle_url($baseurl, ['search' => $search, 'tsort' => $tsort, 'tdir' => $tdir]);
 
 echo stagesynthesis_render_convention_alerts($activelinks, $cm);
 echo stagesynthesis_render_actions(
     stagesynthesis_get_action_rows($activelinks, $USER->id),
     $cm,
     new moodle_url($listurl, ['page' => $page]),
-    $actor,
     $actionpage
 );
 

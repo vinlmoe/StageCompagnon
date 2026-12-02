@@ -62,15 +62,10 @@ $string['nostudents'] = 'Aucun étudiant ne vous est actuellement attribué comm
 $string['student'] = 'Étudiant';
 
 $string['actionsheading'] = 'Actions à mener';
-$string['actionsintro'] = 'Stages de vos étudiants qui attendent encore une action, de vous ou d\'un autre acteur, '
-    . 'classés par priorité : d\'abord les conventions non signées à moins d\'une semaine du stage, puis les stages '
-    . 'qui commencent dans le mois. Les boutons mènent aux actions qui vous reviennent.';
-$string['noactions'] = 'Aucune action en attente sur les stages de vos étudiants.';
-$string['actorall'] = 'Toutes';
-$string['actor_me'] = 'Vous';
-$string['actor_student'] = 'Étudiant';
-$string['actor_teacher'] = 'Autre enseignant';
-$string['actor_deve'] = 'DEVE';
+$string['actionsintro'] = 'Stages de vos étudiants qui attendent une action de votre part (évaluation, validation d\'une '
+    . 'demande de convention), classés par priorité : d\'abord les conventions non signées à moins d\'une semaine du '
+    . 'stage, puis les stages qui commencent dans le mois.';
+$string['noactions'] = 'Aucune action ne vous attend sur les stages de vos étudiants.';
 
 $string['privacy:metadata'] = 'Le plugin Suivi des stages ne stocke aucune donnée personnelle : il affiche uniquement '
     . 'des données déjà présentes dans les activités « Gestion des stages » liées.';
