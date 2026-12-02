@@ -130,6 +130,8 @@ $conventionstatus = (int) $entry->conventionstatus;
 $edited = $conventionstatus === STAGE_CONVENTION_EDITED && (int) $entry->status !== STAGE_STATUS_ANNULE;
 $requests = manager::requests((int) $entry->id);
 $active = manager::active_request((int) $entry->id);
+// Étape 1 signée dont l'envoi à l'établissement reste à refaire : cherchée une seule fois.
+$resumable = !$active && $edited ? manager::resumable_parent((int) $entry->id) : null;
 
 // Demandes affichées en détail : la dernière étape 1 et la dernière étape 2 qui en découle.
 [$parties, $establishment] = manager::current_requests((int) $entry->id);
@@ -195,7 +197,7 @@ $table->head = [
 ];
 $table->attributes['class'] = 'generaltable';
 $preview = null;
-if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->id))) {
+if ($parties && ($active || !$edited || $resumable)) {
     $table->data = $recipientrows($parties);
     if ($establishment) {
         $table->data = array_merge($table->data, $recipientrows($establishment));
@@ -267,7 +269,7 @@ if ($active) {
             'error'
         );
     }
-    if (manager::resumable_parent((int) $entry->id)) {
+    if ($resumable) {
         echo $OUTPUT->single_button(
             new moodle_url($baseurl, ['action' => 'sendestablishment']),
             get_string('signvetsendestablishment', 'mod_stage'),

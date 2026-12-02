@@ -8,6 +8,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique : les appels à Sign.vet d'un même passage (envoi d'une convention,
+  actualisation, rapatriement des fichiers signés, tâche planifiée) réutilisent la même connexion
+  au lieu d'en ouvrir une par appel, ce qui raccourcit l'envoi en signature, fait d'une dizaine
+  d'appels. La page de suivi ne cherche plus qu'une fois l'étape à renvoyer à l'établissement.
+  Sans changement de schéma ni de comportement.
 - *Actions DEVE en attente* (`deve_actions.php`) classées par priorité : *Urgent* pour une
   convention ni signée ni dispensée alors que le stage commence dans 7 jours au plus ou a commencé
   sans être terminé, *Proche* pour un stage qui commence dans les 30 jours, *À traiter* pour le
