@@ -569,16 +569,19 @@ class manager {
     }
 
     /**
-     * Envoie la convention en signature et crée aussitôt la demande chez Sign.vet, pour les pages
-     * de la DEVE : rend le message à afficher, que l'envoi ait abouti, qu'il soit remis à plus tard
-     * (service injoignable) ou qu'il soit refusé (signataire sans adresse, option désactivée...).
+     * Envoie la convention en signature, pour les pages de la DEVE. La demande est enregistrée et
+     * la page rend la main aussitôt : sa création chez Sign.vet (une dizaine d'appels) est faite
+     * hors de la requête, par la page de suivi qui la déclenche et en montre l'avancement, et à
+     * défaut par une tâche. Un envoi refusé d'emblée (signataire sans adresse, option désactivée,
+     * demande déjà en cours...) rend son message d'erreur.
      *
      * @param \stdClass $stage Activité.
      * @param \stdClass $entry Saisie.
      * @param \context $context Contexte du module.
      * @param int $userid Membre de la DEVE qui envoie la convention.
      * @param bool $establishmentonly Voir start().
-     * @return array ['message' => string, 'type' => type de notification, 'sent' => bool]
+     * @return array ['queued' => bool, 'requestid' => int, 'message' => message d'erreur, ou chaîne
+     *         vide si la demande est enregistrée, 'type' => type de notification]
      */
     public static function send(
         \stdClass $stage,
@@ -587,35 +590,74 @@ class manager {
         int $userid,
         bool $establishmentonly = false
     ): array {
-        global $DB;
-
         try {
             $request = self::start($stage, $entry, $context, $userid, $establishmentonly);
-            self::advance((int) $request->id);
         } catch (\moodle_exception $e) {
-            return ['message' => $e->getMessage(), 'type' => \core\output\notification::NOTIFY_ERROR, 'sent' => false];
-        }
-        $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
-        if ($request->state === self::STATE_SENT) {
             return [
-                'message' => get_string('signvetsent', 'mod_stage'),
-                'type' => \core\output\notification::NOTIFY_SUCCESS,
-                'sent' => true,
+                'queued' => false,
+                'requestid' => 0,
+                'message' => $e->getMessage(),
+                'type' => \core\output\notification::NOTIFY_ERROR,
             ];
+        }
+        // Filet de sécurité : si personne ne reste sur la page de suivi, la tâche crée la demande.
+        \mod_stage\task\signvet_advance::queue((int) $request->id);
+        return [
+            'queued' => true,
+            'requestid' => (int) $request->id,
+            'message' => '',
+            'type' => \core\output\notification::NOTIFY_INFO,
+        ];
+    }
+
+    /**
+     * Ce qu'il est advenu de l'envoi d'une demande, à dire à la DEVE une fois le traitement passé :
+     * partie chez les signataires, remise à plus tard (service injoignable) ou abandonnée.
+     *
+     * @param \stdClass $request
+     * @return array ['message' => string, 'type' => type de notification], message vide s'il n'y a
+     *         rien à dire (demande pas encore traitée, annulée...).
+     */
+    public static function outcome(\stdClass $request): array {
+        if (in_array($request->state, [self::STATE_SENT, self::STATE_COMPLETED], true)) {
+            return ['message' => get_string('signvetsent', 'mod_stage'), 'type' => \core\output\notification::NOTIFY_SUCCESS];
         }
         if ($request->state === self::STATE_FAILED) {
             return [
-                'message' => get_string('signvetsendfailed', 'mod_stage', $request->lasterror),
+                'message' => get_string('signvetsendfailed', 'mod_stage', s($request->lasterror)),
                 'type' => \core\output\notification::NOTIFY_ERROR,
-                'sent' => false,
             ];
         }
-        // Sign.vet injoignable pour l'instant : la tâche planifiée reprendra l'envoi.
-        return [
-            'message' => get_string('signvetsendpending', 'mod_stage', $request->lasterror),
-            'type' => \core\output\notification::NOTIFY_WARNING,
-            'sent' => false,
-        ];
+        if ($request->state === self::STATE_PENDING && (int) $request->attempts > 0) {
+            // Sign.vet injoignable pour l'instant : la tâche planifiée reprendra l'envoi.
+            return [
+                'message' => get_string('signvetsendpending', 'mod_stage', s($request->lasterror)),
+                'type' => \core\output\notification::NOTIFY_WARNING,
+            ];
+        }
+        return ['message' => '', 'type' => \core\output\notification::NOTIFY_INFO];
+    }
+
+    /**
+     * Avancement de la création d'une demande chez Sign.vet, pour le bandeau de la page de suivi.
+     *
+     * @param \stdClass $request
+     * @return array ['running' => la création suit son cours (ni aboutie, ni en échec),
+     *         'label' => ce qui est en train de se faire]
+     */
+    public static function progress(\stdClass $request): array {
+        $running = $request->state === self::STATE_PENDING && (int) $request->attempts === 0;
+        if ($request->state !== self::STATE_PENDING) {
+            return ['running' => false, 'label' => get_string('signvetprogress_done', 'mod_stage')];
+        }
+        $step = min(3, max(0, (int) $request->step));
+        $a = null;
+        if ($step === 1) {
+            $recipients = self::recipients($request);
+            $added = count(array_filter($recipients, fn($recipient) => !empty($recipient['added'])));
+            $a = (object) ['done' => min($added + 1, count($recipients)), 'total' => count($recipients)];
+        }
+        return ['running' => $running, 'label' => get_string('signvetprogress_step' . $step, 'mod_stage', $a)];
     }
 
     /**
