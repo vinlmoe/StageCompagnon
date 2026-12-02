@@ -8,6 +8,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- *Enregistrer des stages* : le formulaire d'un stage (création ou modification par la DEVE) a un
+  second bouton, *Enregistrer et demander la convention*, qui enregistre le stage puis ouvre
+  aussitôt sa demande de convention, déposée au nom de l'étudiant. Sans effet si la convention ne
+  peut pas être demandée (stage dispensé ou annulé, convention déjà en cours) : le stage est
+  enregistré et la liste revient. Version `2026120201`, sans changement de schéma.
 - Signature électronique des conventions par Sign.vet, en option (`classes/local/signvet/`,
   `convention_signvet.php`). L'administrateur du site paramètre le service (nouvelle page de
   réglages du module : activation, environnement, identifiant, jeton, mode de signature, secret

@@ -348,7 +348,9 @@ dédiée, puis un formulaire unique, enregistré en une fois, pour le reste :
 
 L'étudiant peut déposer sa demande depuis « Mes stages ». La DEVE peut également
 la déposer en son nom depuis la liste des stages ou le tableau de pilotage, sauf
-si le stage est dispensé de convention. Une demande déposée par la DEVE passe
+si le stage est dispensé de convention. Quand elle enregistre ou modifie un
+stage, le bouton **Enregistrer et demander la convention** l'amène directement
+sur cette demande. Une demande déposée par la DEVE passe
 directement à l'étape de traitement DEVE, sans validation préalable de
 l'enseignant référent, même lorsque cette validation est exigée pour les
 demandes étudiantes. Le même formulaire couvre :

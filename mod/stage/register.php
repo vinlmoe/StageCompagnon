@@ -411,6 +411,21 @@ if ($mode === 'single') {
             );
         }
         if (!$reask) {
+            // « Enregistrer et demander la convention » : la DEVE enchaîne sur la demande de
+            // convention du stage qu'elle vient d'enregistrer, si elle peut être demandée (stage
+            // non dispensé, non annulé, convention pas déjà en cours). Le retour ramène à la liste.
+            $savedid = $entry ? (int) $entry->id : (int) ($newentryid ?? 0);
+            $saved = $savedid ? $DB->get_record('stage_entry', ['id' => $savedid]) : null;
+            if (!empty($data->saveandrequest) && $saved && stage_convention_request_allowed($saved, true)) {
+                redirect(
+                    new moodle_url('/mod/stage/convention_request.php', [
+                        'id' => $cm->id, 'entryid' => $saved->id, 'returnurl' => $backurl->out_as_local_url(false),
+                    ]),
+                    get_string('stagesaved', 'mod_stage'),
+                    null,
+                    \core\output\notification::NOTIFY_SUCCESS
+                );
+            }
             redirect($backurl, get_string('stagesaved', 'mod_stage'), null, \core\output\notification::NOTIFY_SUCCESS);
         }
         $mform->reask_overlap($overlaps);

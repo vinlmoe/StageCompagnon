@@ -1629,3 +1629,4 @@ $string['signvettutorbody'] = "Bonjour,\n\nLa convention de stage de {\$a->stude
     . "la signer.\n\nVous pouvez suivre où en sont les signatures de toutes les parties à cette adresse "
     . ":\n{\$a->url}\n\nCette page est en consultation seule.";
 $string['signvettutorsubject'] = "Convention de stage de {\$a->student} : suivi des signatures";
+$string['saveandrequestconvention'] = 'Enregistrer et demander la convention';

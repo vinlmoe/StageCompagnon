@@ -1602,3 +1602,4 @@ $string['signvettutorbody'] = "Hello,\n\nThe internship agreement of {\$a->stude
     . "it.\n\nYou can follow where every party's signature stands at this address:\n{\$a->url}\n\nThis page "
     . "is read-only.";
 $string['signvettutorsubject'] = "Internship agreement of {\$a->student}: signature follow-up";
+$string['saveandrequestconvention'] = 'Save and request the agreement';
