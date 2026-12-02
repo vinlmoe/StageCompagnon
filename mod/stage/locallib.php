@@ -3351,6 +3351,12 @@ function stage_get_email_definitions() {
             'bodystring' => 'conventionreadynotifbody',
             'vars' => ['student', 'stage', 'theme', 'url'],
         ],
+        'signerrelaunched' => [
+            'label' => get_string('emailkeysignerrelaunched', 'mod_stage'),
+            'subjectstring' => 'signerrelaunchednotifsubject',
+            'bodystring' => 'signerrelaunchednotifbody',
+            'vars' => ['student', 'stage', 'theme', 'signer', 'url'],
+        ],
         'tutorrequest' => [
             'label' => get_string('emailkeytutorrequest', 'mod_stage'),
             'subjectstring' => 'tutorevalnotifsubject',
@@ -8366,6 +8372,45 @@ function stage_notify_student_convention_ready(stdClass $stage, stdClass $cm, st
         'theme' => $theme ? stage_plain_string($theme->name) : '',
         'url' => $url->out(false),
     ], $student->lang ?: null);
+
+    return (bool) email_to_user($student, core_user::get_noreply_user(), $text->subject, $text->body);
+}
+
+/**
+ * Prévient l'étudiant que la scolarité vient de relancer un signataire de sa convention, en
+ * signature électronique : responsable de sa convention, il sait ainsi qui la retient et peut
+ * appuyer la relance. Rien n'est envoyé quand c'est lui-même qui est relancé : Sign.vet lui écrit.
+ *
+ * @param stdClass $stage
+ * @param stdClass $cm Course module.
+ * @param stdClass $entry
+ * @param array $recipient Signataire relancé (voir \mod_stage\local\signvet\manager::recipients()).
+ * @return bool True si le courriel est parti.
+ */
+function stage_notify_student_signer_relaunched(stdClass $stage, stdClass $cm, stdClass $entry, array $recipient) {
+    global $DB;
+
+    if (in_array('student', $recipient['roles'], true)) {
+        return false;
+    }
+    $student = $DB->get_record('user', ['id' => $entry->userid, 'deleted' => 0, 'suspended' => 0]);
+    if (!$student) {
+        return false;
+    }
+    $lang = $student->lang ?: null;
+    $roles = array_map(
+        fn($role) => get_string_manager()->get_string('signvetrole_' . $role, 'mod_stage', null, $lang),
+        $recipient['roles']
+    );
+    $theme = $DB->get_record('stage_theme', ['id' => $entry->themeid]);
+    $url = new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id]);
+    $text = stage_resolve_email_text($stage->id, 'signerrelaunched', [
+        'student' => fullname($student),
+        'stage' => stage_plain_string($stage->name),
+        'theme' => $theme ? stage_plain_string($theme->name) : '',
+        'signer' => implode(', ', $roles),
+        'url' => $url->out(false),
+    ], $lang);
 
     return (bool) email_to_user($student, core_user::get_noreply_user(), $text->subject, $text->body);
 }

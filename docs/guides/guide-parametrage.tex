@@ -39,7 +39,7 @@
 1.11 & 17 novembre 2026 & Règle d'appariement au choix ; relance avant la clôture ; période d'accueil des organismes ; tour complémentaire limité aux places libres ; renoncement de l'étudiant ; historique des tours, vérifiable et exportable ; origine de la demande. \\
 1.12 & 29 novembre 2026 & Période qui recoupe un autre stage de l'étudiant : confirmation demandée à l'enregistrement et à l'import CSV ; ligne d'import qui correspond à un stage annulé. \\
 1.13 & 2 décembre 2026 & Signature électronique des conventions par Sign.vet, en option : réglages du site et de la promotion, envoi à la validation, confirmation des numéros de mobile, suivi des signatures, l'établissement en dernier, dépôt de secours. \\
-1.14 & 2 décembre 2026 & Arrivée de la DEVE sur les actions en attente ; circuit de signature choisi par le bouton de validation ; rappel d'avant stage adapté à la situation, avec relance des signataires ; variable \og situation\fg{}. \\
+1.14 & 2 décembre 2026 & Arrivée de la DEVE sur les actions en attente ; circuit de signature choisi par le bouton de validation ; rappel d'avant stage adapté à la situation, avec relance des signataires ; variable \og situation\fg{} ; étudiant prévenu des relances de signataires. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -833,7 +833,8 @@ demande de convention.}
   \item \bouton{Relancer} renvoie l'invitation à un signataire, une fois par
     24~heures au plus. Sept jours avant le début du stage, les signataires qui
     n'ont pas signé sont relancés automatiquement, en même temps que
-    l'étudiant reçoit son rappel (§\ref{sec:liste-courriels}).
+    l'étudiant reçoit son rappel (§\ref{sec:liste-courriels}). Dans les deux
+    cas, l'étudiant est prévenu par courriel de la relance.
   \item \bouton{Actualiser} relit l'état chez Sign.vet sans attendre le prochain
     passage automatique.
   \item \bouton{Annuler la demande de signature} arrête tout : les signatures déjà
@@ -1171,6 +1172,7 @@ Convention prête & Étudiant & La DEVE génère la convention avec le cadre de 
 Invitation du maître de stage & Maître de stage & Tâche quotidienne (6~h~45), à partir du premier jour du stage, une seule fois, si l'option est active pour l'activité et la thématique, la convention signée ou dispensée, et le courriel du maître de stage renseigné. \\
 Demande d'évaluation après import & Référents & Un import StageVet réunit les évaluations de l'étudiant et du maître de stage. \\
 Rappel de convention non signée & Étudiant & Tâche quotidienne (6~h~30), une seule fois, quand le stage commence dans 7~jours ou moins sans convention signée. Le courriel dit ce que la convention attend ; en signature électronique, les signataires en retard sont relancés par Sign.vet au même moment. \\
+Signataire relancé & Étudiant & Quand la DEVE relance un signataire depuis le suivi des signatures (sauf si c'est l'étudiant qui est relancé). \\
 Résultat de l'appariement & Étudiant & À la clôture des vœux d'une thématique à organismes proposés (tâche horaire), ou quand la DEVE lance l'appariement en demandant de prévenir les étudiants. \\
 Relance avant la clôture des vœux & Étudiant & Tâche horaire, une fois par campagne, trois jours avant la clôture, aux étudiants qui n'ont pas classé tous leurs vœux. \\
 \bottomrule
@@ -1192,6 +1194,7 @@ Relance avant la clôture des vœux & Étudiant & Tâche horaire, une fois par c
 \var{comment} & Motif du refus & Dates manquantes \\
 \var{datestart} & Date de début du stage & 2 novembre 2026 \\
 \var{days} & Délai du rappel, en jours & 7 \\
+\var{signer} & Qualité du signataire relancé & Maître de stage \\
 \var{situation} & Ce que la convention attend (rappel de convention non signée) & Votre demande attend la validation de votre enseignant\ldots \\
 \var{result} & Résultat de l'appariement & Vous êtes affecté(e) à : Clinique du Parc. \\
 \var{deadline} & Date de clôture des vœux & jeudi 19 novembre 2026, 18:00 \\

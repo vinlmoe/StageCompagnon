@@ -1715,3 +1715,9 @@ $string['selfevalfinalnotended'] = "Votre stage se termine le {\$a}. Vous pouvez
     . "pourrez plus la modifier, ni les jours effectifs.";
 $string['selfevalsubmit'] = 'Envoyer mon auto-évaluation';
 $string['selfevalsubmitconfirm'] = "Envoyer l'auto-évaluation ? Elle ne sera plus modifiable.";
+$string['emailkeysignerrelaunched'] = "Signataire relancé par la scolarité (à l'étudiant)";
+$string['signerrelaunchednotifsubject'] = 'Convention de stage : un signataire a été relancé - {$a}';
+$string['signerrelaunchednotifbody'] = "Bonjour {\$a->student},\n\nLa convention de votre stage \"{\$a->theme}\" attend "
+    . "encore une signature. La scolarité vient de relancer par courriel : {\$a->signer}.\n\nVous pouvez appuyer "
+    . "cette relance auprès de la personne concernée, et suivre les signatures ici :\n{\$a->url}";
+$string['signvetrelaunchedstudenttold'] = "Le signataire a été relancé, et l'étudiant en a été prévenu par courriel.";

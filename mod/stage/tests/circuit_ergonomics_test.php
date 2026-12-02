@@ -38,6 +38,7 @@ require_once($CFG->dirroot . '/mod/stage/tests/fixtures/fake_signvet_client.php'
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     ::stage_convention_reminder_situation
  * @covers     ::stage_notify_student_convention_reminder
+ * @covers     ::stage_notify_student_signer_relaunched
  * @covers     ::stage_print_student_dashboard
  * @covers     ::stage_render_navlinks
  * @covers     \mod_stage\form\convention_review_form
@@ -269,6 +270,38 @@ final class circuit_ergonomics_test extends \advanced_testcase {
 
         // Une seconde passe ne relance plus : chaque signataire l'a été dans les 24 heures.
         $this->assertSame(0, manager::relaunch_pending((int) $entry->id));
+    }
+
+    /**
+     * Relance d'un signataire par la scolarité : l'étudiant, responsable de sa convention, en est
+     * prévenu par courriel, sauf si c'est lui qui est relancé.
+     */
+    public function test_student_is_told_when_a_signer_is_relaunched(): void {
+        global $USER;
+
+        [$stage, $entry, $context, $student] = $this->prepare(true);
+        $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
+        $sink = $this->redirectEmails();
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+        manager::advance((int) $request->id);
+        $sink->clear();
+
+        $byrole = [];
+        foreach (manager::recipients(manager::active_request((int) $entry->id)) as $recipient) {
+            $byrole[$recipient['roles'][0]] = $recipient;
+        }
+        $this->assertTrue(stage_notify_student_signer_relaunched($stage, $cm, $entry, $byrole['tutor']));
+        $this->assertFalse(stage_notify_student_signer_relaunched($stage, $cm, $entry, $byrole['student']));
+        $messages = $sink->get_messages();
+        $sink->close();
+
+        $this->assertCount(1, $messages);
+        $this->assertSame($student->email, $messages[0]->to);
+        $this->assertStringContainsString(
+            get_string('signvetrole_tutor', 'mod_stage'),
+            preg_replace('/\\s+/', ' ', quoted_printable_decode($messages[0]->body))
+        );
+        $this->assertArrayHasKey('signerrelaunched', stage_get_email_definitions());
     }
 
     /**

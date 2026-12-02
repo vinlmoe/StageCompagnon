@@ -132,8 +132,18 @@ if ($action !== '' && data_submitted()) {
                 manager::advance((int) $request->id);
                 $message = get_string('signvetrefreshed', 'mod_stage');
             } else if ($action === 'relaunch') {
-                manager::relaunch($request, required_param('recipient', PARAM_ALPHANUMEXT));
+                $recipientref = required_param('recipient', PARAM_ALPHANUMEXT);
+                manager::relaunch($request, $recipientref);
                 $message = get_string('signvetrelaunched', 'mod_stage');
+                // L'étudiant, responsable de sa convention, est prévenu de la relance.
+                foreach (manager::recipients($request) as $recipient) {
+                    if (
+                        $recipient['ref'] === $recipientref
+                            && stage_notify_student_signer_relaunched($stage, $cm, $entry, $recipient)
+                    ) {
+                        $message = get_string('signvetrelaunchedstudenttold', 'mod_stage');
+                    }
+                }
             } else if ($action === 'cancel') {
                 if (manager::cancel((int) $request->id)) {
                     manager::advance((int) $request->id);

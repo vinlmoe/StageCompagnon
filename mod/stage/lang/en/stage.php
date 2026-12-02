@@ -1687,3 +1687,9 @@ $string['selfevalfinalnotended'] = "Your internship ends on {\$a}. You can alrea
     . "nor the actual days.";
 $string['selfevalsubmit'] = 'Send my self-assessment';
 $string['selfevalsubmitconfirm'] = 'Send the self-assessment? It will no longer be editable.';
+$string['emailkeysignerrelaunched'] = 'Signatory reminded by the registrar (to the student)';
+$string['signerrelaunchednotifsubject'] = 'Internship agreement: a signatory has been reminded - {$a}';
+$string['signerrelaunchednotifbody'] = "Hello {\$a->student},\n\nThe agreement for your internship \"{\$a->theme}\" is still "
+    . "waiting for a signature. The registrar has just sent an email reminder to: {\$a->signer}.\n\nYou can "
+    . "back up this reminder with the person concerned, and follow the signatures here:\n{\$a->url}";
+$string['signvetrelaunchedstudenttold'] = 'The signatory has been reminded, and the student has been told by email.';

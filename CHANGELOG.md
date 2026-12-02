@@ -8,6 +8,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique : quand la scolarité relance un signataire depuis le suivi des
+  signatures, l'étudiant en est prévenu par courriel (qui a été relancé, lien vers le suivi),
+  sauf si c'est lui qui est relancé. Nouveau courriel personnalisable *Signataire relancé par la
+  scolarité (à l'étudiant)*, variables `student`, `stage`, `theme`, `signer`, `url`. Version
+  `2026120208`, sans changement de schéma.
 - Circuit des conventions, relecture d'ergonomie. Version `2026120207`, sans changement de schéma.
   - Validation DEVE dans une activité Sign.vet : la case *Ajouter un cadre de signatures*, dont
     l'état décoché par défaut envoyait la convention aux signataires, est remplacée par deux
