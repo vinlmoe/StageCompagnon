@@ -19,8 +19,7 @@
  * (convention à relancer, à générer ou à marquer signée, invitation du maître de stage en échec,
  * stage à valider), réunis sur une seule page avec, pour chacun, le bouton qui mène à l'action.
  * La liste est classée par priorité (voir stage_entry_action_priority()) : d'abord les conventions
- * non signées à moins d'une semaine du stage, signalées en alerte en tête de page, puis les stages
- * qui commencent bientôt.
+ * non signées à moins d'une semaine du stage, puis les stages qui commencent bientôt.
  *
  * Page réservée à la DEVE (capacité de validation DEVE) ; les actions sur les conventions ne sont
  * proposées qu'avec le droit d'enregistrement des stages, exigé par les pages qu'elles ouvrent.
@@ -75,11 +74,6 @@ echo $OUTPUT->header();
 echo $OUTPUT->heading(get_string('deveactions', 'mod_stage'));
 echo stage_render_navlinks($cm, $context);
 echo html_writer::div(get_string('deveactionsintro', 'mod_stage'), 'mb-3');
-
-// Conventions non signées à moins d'une semaine du stage : signalées en tête de page, quels que
-// soient les filtres et les droits de l'utilisateur sur les conventions, et quel que soit celui
-// qu'elles attendent (étudiant, enseignant, DEVE ou signataires).
-echo stage_render_stage_convention_alerts($cm);
 
 $listurl = new moodle_url($baseurl, [
     'search' => $search, 'themeid' => $filterthemeid, 'action' => $filteraction, 'tsort' => $tsort, 'tdir' => $tdir,

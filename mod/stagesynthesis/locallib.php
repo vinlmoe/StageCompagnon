@@ -422,7 +422,7 @@ function stagesynthesis_get_pilotage_rows(array $activelinks) {
  * @param array $activelinks Voir stagesynthesis_get_active_links().
  * @param int $userid Enseignant connecté.
  * @return array Saisies enrichies (cmid, coursename, themename, studentfullname, pendingactions :
- *               clés des actions, priority, conventionalert), triées.
+ *               clés des actions, priority), triées.
  */
 function stagesynthesis_get_action_rows(array $activelinks, $userid) {
     global $DB;
@@ -472,7 +472,6 @@ function stagesynthesis_get_action_rows(array $activelinks, $userid) {
             $student = $students[$entry->userid] ?? null;
             $entry->studentfullname = $student ? fullname($student) : '-';
             $entry->pendingactions = $actions;
-            $entry->conventionalert = stage_entry_has_convention_alert($entry);
             $entry->priority = stage_entry_action_priority($entry);
             $rows[] = $entry;
         }
@@ -480,41 +479,6 @@ function stagesynthesis_get_action_rows(array $activelinks, $userid) {
 
     usort($rows, 'stage_compare_action_entries');
     return $rows;
-}
-
-/**
- * Encadré d'alerte des conventions non signées à moins d'une semaine du stage (voir
- * stage_render_convention_alerts()), limité comme la liste des actions à ce que l'enseignant peut
- * faire lui-même : parmi ses actions à mener (voir stagesynthesis_get_action_rows()), celles des
- * stages en alerte, c'est-à-dire les demandes de convention qu'il a encore à valider.
- *
- * @param array $rows Voir stagesynthesis_get_action_rows().
- * @param stdClass $cm Course-module de la synthèse.
- * @return string HTML, vide s'il n'y a rien à signaler.
- */
-function stagesynthesis_render_convention_alerts(array $rows, stdClass $cm) {
-    $items = [];
-    foreach ($rows as $row) {
-        if (empty($row->conventionalert)) {
-            continue;
-        }
-        $items[] = (object) [
-            'entry' => $row,
-            'coursename' => $row->coursename,
-            'student' => html_writer::link(
-                new moodle_url(
-                    '/mod/stagesynthesis/dashboard.php',
-                    ['id' => $cm->id, 'studentid' => $row->userid, 'cmid' => $row->cmid]
-                ),
-                s($row->studentfullname)
-            ),
-            'themename' => $row->themename,
-        ];
-    }
-
-    usort($items, fn($a, $b) => ((int) $a->entry->datestart <=> (int) $b->entry->datestart)
-        ?: ((int) $a->entry->id <=> (int) $b->entry->id));
-    return stage_render_convention_alerts($items);
 }
 
 /**

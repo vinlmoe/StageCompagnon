@@ -145,8 +145,8 @@ define('STAGE_THEME_OBJECTIVE_FILEAREA', 'themeobjective');
 define('STAGE_CONVENTION_REMINDER_DAYS', 7);
 
 /**
- * Nombre de jours avant le début d'un stage à partir duquel une convention non signée est signalée
- * en alerte à la DEVE et aux enseignants référents (actions DEVE, page de synthèse).
+ * Nombre de jours avant le début d'un stage à partir duquel une convention non signée rend urgentes
+ * ses actions à mener (actions DEVE, page de synthèse ; voir stage_entry_action_priority()).
  */
 define('STAGE_CONVENTION_ALERT_DAYS', 7);
 

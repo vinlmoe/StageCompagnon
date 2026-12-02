@@ -8,6 +8,10 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Encadré d'alerte *Signature manquante* retiré (actions DEVE, tableau de pilotage, page de
+  synthèse) : le classement par priorité suffit, les conventions non signées à moins d'une semaine
+  du stage restant en tête de liste, en *Urgent*, sur fond rouge. Version `2026120207`, sans
+  changement de schéma.
 - Signature électronique : l'envoi d'une convention en signature rend la main tout de suite. La
   demande est enregistrée, puis créée chez Sign.vet hors de la requête : la page de suivi déclenche
   ce traitement et affiche un bandeau *Envoi en signature en cours* qui en suit les étapes
@@ -396,6 +400,8 @@ changements. À tenir à jour à chaque modification de `version.php`.
     classes). Pas de changement de schéma.
 
 ### mod_stagesynthesis
+- Encadré d'alerte retiré de la page de synthèse : les actions à mener, classées par priorité,
+  suffisent.
 - Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont
   reprises pour les étudiants de l'enseignant, toutes promotions confondues, limitées à ce qu'il
   peut réaliser lui-même : évaluation et validation d'une demande de convention, chacune avec son

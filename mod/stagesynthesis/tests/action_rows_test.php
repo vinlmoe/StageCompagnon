@@ -23,22 +23,21 @@ require_once($CFG->dirroot . '/mod/stagesynthesis/locallib.php');
 require_once($CFG->dirroot . '/mod/stage/locallib.php');
 
 /**
- * Actions à mener et alerte des conventions non signées sur la page de synthèse de l'enseignant
- * référent, reprises de la page des actions DEVE de mod_stage.
+ * Actions à mener sur la page de synthèse de l'enseignant référent, reprises de la page des
+ * actions DEVE de mod_stage.
  *
  * @package    mod_stagesynthesis
  * @copyright  2026 Sébastien Lefebvre
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  * @covers     ::stagesynthesis_get_action_rows
- * @covers     ::stagesynthesis_render_convention_alerts
  * @covers     ::stagesynthesis_render_actions
  */
 final class action_rows_test extends \advanced_testcase {
     /**
      * Seules les actions que l'enseignant peut réaliser lui-même, sur ses seuls étudiants, classées
-     * par priorité ; l'alerte se limite de même aux conventions qu'il a à valider.
+     * par priorité : une demande de convention à valider à l'approche du stage passe en tête.
      */
-    public function test_action_rows_and_alerts(): void {
+    public function test_action_rows(): void {
         global $DB;
         $this->resetAfterTest();
         $gen = $this->getDataGenerator();
@@ -74,7 +73,7 @@ final class action_rows_test extends \advanced_testcase {
             'conventionstatus' => STAGE_CONVENTION_TEACHERPENDING,
             'datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS,
         ]);
-        // Convention à demander par l'étudiant : pas une action de l'enseignant, ni dans la liste ni en alerte.
+        // Convention à demander par l'étudiant : pas une action de l'enseignant, pas dans la liste.
         $imminent = $newentry(['datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS]);
         $validated = $newentry(['status' => STAGE_STATUS_VALIDE_DEVE, 'conventionstatus' => STAGE_CONVENTION_SIGNED]);
         $notmine = $newentry(['datestart' => $today + 2 * DAYSECS, 'dateend' => $today + 20 * DAYSECS], false);
@@ -89,16 +88,12 @@ final class action_rows_test extends \advanced_testcase {
         $this->assertSame(['teachereval'], $rows[1]->pendingactions);
 
         $cm = get_coursemodule_from_instance('stagesynthesis', $synthesis->id);
-        $alerts = stagesynthesis_render_convention_alerts($rows, $cm);
-        $this->assertStringContainsString(fullname($DB->get_record('user', ['id' => $tovalidate->userid])), $alerts);
-        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $imminent->userid])), $alerts);
-        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $notmine->userid])), $alerts);
-
         // Chaque action a son bouton ; l'étudiant qui doit seul agir n'apparaît pas.
         $html = stagesynthesis_render_actions($rows, $cm, new \moodle_url('/mod/stagesynthesis/dashboard.php'), 0);
         $this->assertStringContainsString('/mod/stage/teacher.php', $html);
         $this->assertStringContainsString('/mod/stage/convention_teacher_validate.php', $html);
         $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $imminent->userid])), $html);
         $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $validated->userid])), $html);
+        $this->assertStringNotContainsString(fullname($DB->get_record('user', ['id' => $notmine->userid])), $html);
     }
 }
