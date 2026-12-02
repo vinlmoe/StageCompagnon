@@ -751,6 +751,75 @@ class manager {
     }
 
     /**
+     * Signataires qui n'ont pas encore signé la demande en cours d'une saisie.
+     *
+     * @param int $entryid
+     * @return array[] Demande envoyée (stdClass, ou null) et ses signataires en attente (voir new_signer()).
+     */
+    public static function pending_signers(int $entryid): array {
+        $request = self::active_request($entryid);
+        if (!$request || $request->state !== self::STATE_SENT) {
+            return [null, []];
+        }
+        $pending = array_filter(
+            self::recipients($request),
+            fn($recipient) => !in_array($recipient['status'], ['COMPLETED', 'REFUSED'], true)
+        );
+        return [$request, array_values($pending)];
+    }
+
+    /**
+     * Qualités des signataires qui n'ont pas encore signé, en clair (« Maître de stage, Représentant
+     * de l'organisme d'accueil »), pour dire à l'étudiant qui il reste à faire signer.
+     *
+     * @param int $entryid
+     * @param string|null $lang Langue des libellés, à défaut la langue courante.
+     * @return string Vide si aucune signature n'est attendue.
+     */
+    public static function pending_signers_label(int $entryid, ?string $lang = null): string {
+        [, $pending] = self::pending_signers($entryid);
+        $labels = [];
+        foreach ($pending as $recipient) {
+            foreach ($recipient['roles'] as $role) {
+                $labels[] = get_string_manager()->get_string('signvetrole_' . $role, 'mod_stage', null, $lang);
+            }
+        }
+        return implode(', ', $labels);
+    }
+
+    /**
+     * Relance tous les signataires qui n'ont pas encore signé la demande en cours d'une saisie, à
+     * l'approche du stage (tâche des rappels de convention). Une demande envoyée depuis moins de
+     * 24 heures n'est pas relancée, et chaque signataire reste limité à une relance par 24 heures
+     * (voir relaunch()). Un signataire dont la relance échoue n'empêche pas celle des autres.
+     *
+     * @param int $entryid
+     * @return int Nombre de signataires relancés.
+     */
+    public static function relaunch_pending(int $entryid): int {
+        if (!self::is_configured()) {
+            return 0;
+        }
+        [$request, $pending] = self::pending_signers($entryid);
+        if (!$request || time() - (int) $request->timesent < self::RELAUNCH_DELAY) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($pending as $recipient) {
+            try {
+                self::relaunch($request, $recipient['ref']);
+                $count++;
+            } catch (api_exception $e) {
+                debugging('mod_stage : relance Sign.vet en échec : ' . $e->getMessage(), DEBUG_DEVELOPER);
+            } catch (\moodle_exception $e) {
+                // Déjà relancé dans les 24 heures, ou demande aboutie entre-temps : rien à faire.
+                continue;
+            }
+        }
+        return $count;
+    }
+
+    /**
      * Demande l'annulation d'une demande en cours. L'annulation est enregistrée tout de suite ; elle
      * est transmise à Sign.vet par advance().
      *

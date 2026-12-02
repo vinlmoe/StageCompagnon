@@ -4,7 +4,7 @@
 
 % Version du guide : à mettre à jour à chaque modification, avec une ligne dans l'historique.
 \newcommand{\titreguide}{Guide étudiant}
-\newcommand{\versionguide}{1.7}
+\newcommand{\versionguide}{1.8}
 \newcommand{\dateguide}{2 décembre 2026}
 \newcommand{\versionstage}{0.6.0}
 \newcommand{\versionsynthese}{0.2.2}
@@ -33,6 +33,7 @@
 1.5 & 17 novembre 2026 & Renoncer à son affectation ; relance avant la clôture ; vœux incomplets ; période d'accueil d'un organisme ; règle « le plus d'étudiants placés ». \\
 1.6 & 29 novembre 2026 & Stage dont les dates recoupent un autre de vos stages : confirmation demandée. \\
 1.7 & 2 décembre 2026 & Convention signée en ligne (Sign.vet) : invitation par courriel, confirmation des numéros de mobile et suivi des signatures. \\
+1.8 & 2 décembre 2026 & Motif du refus et correction de la demande depuis la liste des stages ; étiquette de signature en cours ; rappel d'avant stage qui précise ce qui est attendu ; courriel quand un signataire est relancé ; envoi définitif de l'auto-évaluation, avec confirmation. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -216,7 +217,8 @@ deux, avant d'arriver à la DEVE. Elle reste alors \og En attente de validation
 enseignante\fg{} jusqu'à la dernière validation.
 
 Cochez \bouton{Convention papier} si un exemplaire à signer à la main est
-nécessaire.
+nécessaire. Si votre promotion signe en ligne, ne la cochez que si l'un des
+signataires ne peut pas signer en ligne.
 
 \paragraph{Dates qui recoupent un autre stage.} Si les dates saisies recoupent
 celles d'un autre de vos stages, quels que soient sa thématique et son organisme,
@@ -246,7 +248,9 @@ mêmes dates) reste refusé.
 \end{center}
 
 \paragraph{Refus.} Vous recevez le motif par courriel, avec un lien vers votre
-demande. Corrigez-la et soumettez-la à nouveau.
+demande. Le motif figure aussi sous le statut \statut{Refusée}, sur la ligne du
+stage, et en tête du formulaire. \bouton{Corriger la demande de convention}
+rouvre la demande : corrigez-la et soumettez-la à nouveau.
 
 \paragraph{Convention prête.} Vous recevez un courriel. Sur la ligne du stage,
 \bouton{Consulter la convention} télécharge le PDF. Faites-le signer par toutes
@@ -268,15 +272,19 @@ celui du tuteur seulement s'il s'agit bien d'un mobile ; pour un numéro
 étranger, choisissez son pays dans la liste \og Indicatif du pays\fg{}. Sans cette confirmation (pas
 de mobile, ligne fixe), la personne signe par courriel seul.
 
-Sur la ligne du stage, \bouton{Suivre les signatures} montre où en est chaque
-signataire. Si l'un d'eux tarde, signalez-le à la scolarité, qui peut le
-relancer. Une fois la convention signée par tous, vous la téléchargez depuis la
+Tant que les signatures sont en cours, le statut \statut{Éditée} est suivi de
+l'étiquette \og Signature électronique en cours\fg{}. Sur la ligne du stage,
+\bouton{Suivre les signatures} montre où en est chaque signataire. Si l'un d'eux tarde, signalez-le à la scolarité, qui peut le
+relancer : vous en êtes alors prévenu par courriel. Une fois la convention signée par tous, vous la téléchargez depuis la
 même ligne (\bouton{Télécharger la convention signée}).
 
 \capture{103_signvet_student}{Suivi des signatures de votre convention.}
 
 Si la convention n'est pas signée 7~jours avant le début du stage, vous recevez
-un rappel.
+un rappel, qui précise ce qu'elle attend : demande à déposer ou à corriger,
+validation de votre enseignant, édition par la scolarité, ou signatures. En
+signature électronique, il nomme les signataires qui n'ont pas encore signé ;
+ils sont relancés par courriel au même moment.
 
 \begin{astuce}
 Vous ne pouvez modifier un stage que tant qu'il est au statut
@@ -310,13 +318,16 @@ possibles), oui/non, nombres, dates et textes.
         un jour de repos par semaine.
   \item \textbf{Rapport de stage}, si la thématique le demande : déposez vos
         documents.
-  \item \textbf{Questionnaire} : répondez aux questions (les questions marquées
-        d'un astérisque sont obligatoires), puis \bouton{Enregistrer}.
+  \item \textbf{Questionnaire} : en fin de stage, répondez aux questions (les
+        questions marquées d'un astérisque sont obligatoires), puis
+        \bouton{Envoyer mon auto-évaluation} et confirmez.
 \end{enumerate}
 
 \begin{attention}
-Une auto-évaluation enregistrée n'est plus modifiable. En cas d'erreur, demandez
-à la scolarité de rouvrir la saisie.
+L'envoi de l'auto-évaluation est définitif : elle n'est plus modifiable, ni les
+jours effectifs. Tant que le stage n'est pas terminé, la page le rappelle avec
+la date de fin : contentez-vous d'enregistrer vos jours effectifs. En cas
+d'erreur, demandez à la scolarité de rouvrir la saisie.
 \end{attention}
 
 Le stage passe à \statut{Évalué par l'étudiant} et votre référent est prévenu.
@@ -341,8 +352,10 @@ scolarité.
 \textbf{Courriel} & \textbf{Ce qu'il faut faire} \\
 \midrule
 Convention refusée & Corriger la demande et la soumettre de nouveau. \\
-Convention disponible & Télécharger, faire signer, rapporter à la scolarité. \\
-Convention non signée & Le stage commence dans moins de 7~jours : régulariser au plus vite. \\
+Convention disponible & Convention papier : télécharger, faire signer, rapporter à la scolarité. \\
+Invitation à signer (Sign.vet) & Convention en ligne : signer depuis le lien reçu. \\
+Signataire relancé & La scolarité a relancé un signataire de votre convention : appuyer la relance auprès de lui. \\
+Convention non signée & Le stage commence dans moins de 7~jours : suivre ce que le courriel indique (déposer ou corriger la demande, relancer un signataire, contacter la scolarité). \\
 Résultat de l'affectation & Vœux appariés : compléter la demande de convention pour l'organisme attribué. \\
 Vœux attendus & La clôture approche et vos vœux ne sont pas complets : les classer. \\
 \bottomrule
@@ -359,7 +372,8 @@ Les courriels partent d'une adresse \og no-reply\fg{} : n'y répondez pas,
   \item Consulter les objectifs de la thématique.
   \item Stage hors StageVet : demander la convention 2~semaines avant
         (4~à l'étranger).
-  \item Télécharger la convention éditée, la faire signer, la rapporter.
+  \item Signer la convention en ligne à réception de l'invitation ; pour une
+        convention papier, la télécharger, la faire signer, la rapporter.
   \item Prévenir le maître de stage qu'il recevra un lien d'évaluation.
   \item Dès le premier jour : renseigner les jours effectifs, puis
         s'auto-évaluer en fin de stage.

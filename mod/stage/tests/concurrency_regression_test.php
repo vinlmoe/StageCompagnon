@@ -70,7 +70,7 @@ final class concurrency_regression_test extends \advanced_testcase {
         $sg = $gen->get_plugin_generator('mod_stage');
         $theme = $sg->create_theme($stage, ['name' => 'Clinique', 'tutorevaluationenabled' => 1]);
         $sg->assign_teacher($stage, $student->id, $teacher->id);
-        $entry = $sg->create_entry($stage, $student->id, $theme, ['conventionstatus' => STAGE_CONVENTION_SIGNVET]);
+        $entry = $sg->create_entry($stage, $student->id, $theme, ['conventionstatus' => STAGE_CONVENTION_STAGEVET]);
         return [$stage, $student, $teacher, $theme, $entry];
     }
 

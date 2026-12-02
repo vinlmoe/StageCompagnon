@@ -256,7 +256,7 @@ $detail($e->id, 'pdurand', ['hostaddress' => 'Domaine de Grosbois, 94470 Boissy-
     'hostrepresentative' => 'Dr Marc Lefranc', 'tutorname' => 'Dr Marc Lefranc', 'hostservice' => 'Chirurgie équine']);
 // Léa Moreau : animaux de compagnie, 4e année, validé (StageVet).
 $e = $entry('lmoreau', $t['compagnie'], 4, 'Clinique vétérinaire des Tilleuls', [2025, 7, 7], [2025, 7, 18], 10,
-    ['conventionstatus' => STAGE_CONVENTION_SIGNVET, 'studentselfeval' => 'Premier stage en clinique : consultations et soins.']);
+    ['conventionstatus' => STAGE_CONVENTION_STAGEVET, 'studentselfeval' => 'Premier stage en clinique : consultations et soins.']);
 stage_apply_student_eval($e);
 stage_apply_teacher_eval($e, $u['pdurand']->id, 'Bon premier stage.');
 stage_apply_deve_validation($e, $deve, 10, '');
@@ -288,13 +288,13 @@ stage_apply_tutor_eval($e);
 $DB->set_field('stage_entry', 'tutorrequesttime', $now - 15 * DAYSECS, ['id' => $e->id]);
 // Emma Fournier : un stage enregistré (sera transférée vers 2031).
 $entry('efournier', $t['compagnie'], 4, 'Clinique vétérinaire de la Saône', [2026, 7, 6], [2026, 7, 24], 15,
-    ['conventionstatus' => STAGE_CONVENTION_SIGNVET]);
+    ['conventionstatus' => STAGE_CONVENTION_STAGEVET]);
 // Promotion 2031 : un stage pour Arthur Dubois.
 $t31 = $themes[$s2031->id];
 $sgen->create_entry($s2031, $u['adubois']->id, $t31['compagnie'], [
     'structure' => 'Clinique vétérinaire du Lac', 'studyyear' => 4,
     'datestart' => $day(2026, 6, 15), 'dateend' => $day(2026, 7, 3), 'declaredduration' => 15,
-    'conventionstatus' => STAGE_CONVENTION_SIGNVET,
+    'conventionstatus' => STAGE_CONVENTION_STAGEVET,
 ]);
 
 // Synthèse.

@@ -138,7 +138,7 @@ if (data_submitted() && optional_param('previewimport', 0, PARAM_INT) && confirm
                 $options = [];
                 foreach (
                     [STAGE_CONVENTION_REJECTED, STAGE_CONVENTION_NONE, STAGE_CONVENTION_REQUESTED,
-                        STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_SIGNVET,
+                        STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED, STAGE_CONVENTION_STAGEVET,
                         STAGE_CONVENTION_TEACHERPENDING, STAGE_CONVENTION_EXEMPT] as $value
                 ) {
                     $options[$value] = stage_convention_status_label($value);

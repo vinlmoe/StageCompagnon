@@ -8,6 +8,52 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Version `2026120209` : réunion des deux séries de changements ci-dessous, numérotées `2026120207`
+  et `2026120208` sur leurs branches respectives.
+- Signature électronique : quand la scolarité relance un signataire depuis le suivi des
+  signatures, l'étudiant en est prévenu par courriel (qui a été relancé, lien vers le suivi),
+  sauf si c'est lui qui est relancé. Nouveau courriel personnalisable *Signataire relancé par la
+  scolarité (à l'étudiant)*, variables `student`, `stage`, `theme`, `signer`, `url`. Version
+  `2026120208`, sans changement de schéma.
+- Circuit des conventions, relecture d'ergonomie. Version `2026120207`, sans changement de schéma.
+  - Validation DEVE dans une activité Sign.vet : la case *Ajouter un cadre de signatures*, dont
+    l'état décoché par défaut envoyait la convention aux signataires, est remplacée par deux
+    boutons, *Valider et envoyer en signature électronique* et *Valider en convention papier*.
+    Dans une activité papier, la case et le bouton *Valider* sont inchangés.
+  - Demande de convention dans une activité Sign.vet : la case *Convention papier* devient
+    *Convention papier (un signataire ne peut pas signer en ligne)*, avec une aide qui présente
+    la signature en ligne comme la règle.
+  - Liste des stages de l'étudiant : étiquette *Signature électronique en cours* à côté du statut
+    *Éditée* (elle n'existait que dans la liste des conventions de la DEVE) ; pour une demande
+    refusée, motif affiché sous le statut et action *Corriger la demande de convention*. Le
+    motif est aussi rappelé en tête du formulaire de l'étudiant, qui ne l'affichait pas.
+  - Rappel de convention non signée (7 jours avant le stage) : le courriel dit ce que la
+    convention attend (demande à déposer ou à corriger, validation de l'enseignant, édition par
+    la scolarité, signature, avec les signataires en retard en signature électronique) au lieu
+    de demander à l'étudiant de « régulariser ». Nouvelle variable `{{situation}}` ; un texte
+    personnalisé qui ne l'emploie pas est envoyé tel quel. Le même passage relance chez Sign.vet
+    les signataires qui n'ont pas signé (`manager::relaunch_pending()`), sauf demande envoyée
+    depuis moins de 24 heures ; jusqu'ici, seule la DEVE pouvait relancer, à la main.
+  - Auto-évaluation : avertissement que l'envoi est définitif, plus appuyé tant que le stage
+    n'est pas terminé (date de fin rappelée) ; bouton *Envoyer mon auto-évaluation* au lieu
+    d'*Enregistrer*, avec confirmation. L'ouverture dès le premier jour est inchangée.
+  - À l'ouverture de l'activité, la DEVE arrive sur *Actions DEVE en attente*, placé en tête de
+    la barre de navigation, au lieu du tableau de pilotage. Les enseignants référents arrivent
+    toujours sur le tableau de pilotage.
+  - La constante `STAGE_CONVENTION_SIGNVET`, qui désigne une convention signée sur StageVet et
+    non par Sign.vet, s'appelle `STAGE_CONVENTION_STAGEVET` ; « SignVet » est corrigé en
+    « StageVet » dans les commentaires et le README. La valeur enregistrée et la clé de langue
+    `conventionstatus_signvet` ne changent pas.
+  - Tests `circuit_ergonomics_test`. Guides de paramétrage (1.14) et étudiant (1.8) mis à jour.
+- Barre de navigation : pour la DEVE, *Actions DEVE en attente* devient le premier bouton.
+- Suivi des signatures électroniques : nouvelle voie de secours *Générer la convention avec cadre
+  de signatures*, à côté de *Déposer la convention signée*. Elle télécharge la convention à
+  imprimer et faire signer à la main, sans prévenir l'étudiant ni annuler la demande en cours.
+  Version `2026120208`, sans changement de schéma.
+- Encadré d'alerte *Signature manquante* retiré (actions DEVE, tableau de pilotage, page de
+  synthèse) : le classement par priorité suffit, les conventions non signées à moins d'une semaine
+  du stage restant en tête de liste, en *Urgent*, sur fond rouge. Version `2026120207`, sans
+  changement de schéma.
 - Signature électronique : l'envoi d'une convention en signature rend la main tout de suite. La
   demande est enregistrée, puis créée chez Sign.vet hors de la requête : la page de suivi déclenche
   ce traitement et affiche un bandeau *Envoi en signature en cours* qui en suit les étapes
@@ -396,6 +442,8 @@ changements. À tenir à jour à chaque modification de `version.php`.
     classes). Pas de changement de schéma.
 
 ### mod_stagesynthesis
+- Encadré d'alerte retiré de la page de synthèse : les actions à mener, classées par priorité,
+  suffisent.
 - Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont
   reprises pour les étudiants de l'enseignant, toutes promotions confondues, limitées à ce qu'il
   peut réaliser lui-même : évaluation et validation d'une demande de convention, chacune avec son

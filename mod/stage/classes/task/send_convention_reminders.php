@@ -60,6 +60,7 @@ class send_convention_reminders extends \core\task\scheduled_task {
         $themes = [];
         $students = [];
         $sent = 0;
+        $relaunched = 0;
 
         foreach ($entries as $entry) {
             if (!array_key_exists($entry->stageid, $stages)) {
@@ -100,6 +101,10 @@ class send_convention_reminders extends \core\task\scheduled_task {
             try {
                 if (stage_notify_student_convention_reminder($stage, $cm, $entry, $student, $themes[$entry->themeid])) {
                     $sent++;
+                    // Convention en signature électronique : ce sont les signataires en retard qui
+                    // peuvent débloquer la situation, pas l'étudiant seul. Ils sont relancés une
+                    // fois, avec lui.
+                    $relaunched += \mod_stage\local\signvet\manager::relaunch_pending((int) $entry->id);
                 }
             } catch (\Throwable $e) {
                 mtrace("mod_stage : relance de convention de la saisie {$entry->id} en échec : " . $e->getMessage());
@@ -108,6 +113,9 @@ class send_convention_reminders extends \core\task\scheduled_task {
 
         if ($sent > 0) {
             mtrace("mod_stage : $sent relance(s) de convention non signée envoyée(s).");
+        }
+        if ($relaunched > 0) {
+            mtrace("mod_stage : $relaunched signataire(s) relancé(s) par Sign.vet.");
         }
     }
 }

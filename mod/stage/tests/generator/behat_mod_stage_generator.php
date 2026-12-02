@@ -253,7 +253,7 @@ class behat_mod_stage_generator extends behat_generator_base {
             $codes = [
                 'none' => STAGE_CONVENTION_NONE, 'requested' => STAGE_CONVENTION_REQUESTED,
                 'edited' => STAGE_CONVENTION_EDITED, 'signed' => STAGE_CONVENTION_SIGNED,
-                'signvet' => STAGE_CONVENTION_SIGNVET, 'teacherpending' => STAGE_CONVENTION_TEACHERPENDING,
+                'signvet' => STAGE_CONVENTION_STAGEVET, 'teacherpending' => STAGE_CONVENTION_TEACHERPENDING,
                 'exempt' => STAGE_CONVENTION_EXEMPT, 'rejected' => STAGE_CONVENTION_REJECTED,
             ];
             $data['conventionstatus'] = $codes[strtolower($data['conventionstatus'])];

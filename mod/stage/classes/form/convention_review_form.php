@@ -165,8 +165,11 @@ class convention_review_form extends \moodleform {
         // réutilise ce même formulaire, ne la voit pas ici, mais voit son résultat combiné à celui
         // de l'étudiant plus bas (voir 'paperrequestedinfo' et le champ 'withsignatures').
         if (!empty($this->_customdata['showpaperrequest'])) {
-            $mform->addElement('advcheckbox', 'paperrequestedbyteacher', get_string('conventionpaperrequest', 'mod_stage'));
-            $mform->addHelpButton('paperrequestedbyteacher', 'conventionpaperrequest', 'mod_stage');
+            // Activité qui signe par Sign.vet : le libellé et l'aide disent que la signature en ligne est
+            // la règle, et le papier l'exception à demander ici.
+            $paperkey = !empty($this->_customdata['signvet']) ? 'conventionpaperrequestsignvet' : 'conventionpaperrequest';
+            $mform->addElement('advcheckbox', 'paperrequestedbyteacher', get_string($paperkey, 'mod_stage'));
+            $mform->addHelpButton('paperrequestedbyteacher', $paperkey, 'mod_stage');
         }
 
         $mform->addElement('header', 'leaveheader', get_string('conventionleave', 'mod_stage'));
@@ -196,7 +199,8 @@ class convention_review_form extends \moodleform {
             if (!empty($this->_customdata['paperrequestedinfo'])) {
                 $mform->addElement('static', 'paperrequestedinfo', '', $this->_customdata['paperrequestedinfo']);
             }
-            $mform->addElement('advcheckbox', 'withsignatures', get_string('includesignatureblock', 'mod_stage'));
+            // Activité qui signe par Sign.vet : pas de case, le circuit se choisit par le bouton
+            // de validation (voir plus bas), dont le libellé dit ce qui part et vers qui.
             if (!empty($this->_customdata['signvet'])) {
                 $mform->addElement(
                     'static',
@@ -204,6 +208,8 @@ class convention_review_form extends \moodleform {
                     '',
                     \html_writer::div(get_string('signvetchoiceinfo', 'mod_stage'), 'alert alert-info')
                 );
+            } else {
+                $mform->addElement('advcheckbox', 'withsignatures', get_string('includesignatureblock', 'mod_stage'));
             }
         }
 
@@ -222,7 +228,27 @@ class convention_review_form extends \moodleform {
         \mod_stage\local\convention_detail::add_maxlength_rules($mform);
 
         $buttonarray = [];
-        $buttonarray[] = $mform->createElement('submit', 'validateconvention', get_string('validateconvention', 'mod_stage'));
+        if (!empty($this->_customdata['withsignatureoption']) && !empty($this->_customdata['signvet'])) {
+            // Deux validations distinctes plutôt qu'une case à cocher : envoyer la convention aux
+            // signataires est un acte tourné vers l'extérieur, qui ne doit pas dépendre d'une case
+            // laissée décochée par défaut.
+            $buttonarray[] = $mform->createElement(
+                'submit',
+                'validateconvention',
+                get_string('signvetvalidatesend', 'mod_stage')
+            );
+            $buttonarray[] = $mform->createElement(
+                'submit',
+                'validateconventionpaper',
+                get_string('signvetvalidatepaper', 'mod_stage')
+            );
+        } else {
+            $buttonarray[] = $mform->createElement(
+                'submit',
+                'validateconvention',
+                get_string('validateconvention', 'mod_stage')
+            );
+        }
         $buttonarray[] = $mform->createElement('submit', 'rejectconvention', get_string('rejectconvention', 'mod_stage'));
         $buttonarray[] = $mform->createElement('cancel');
         $mform->addGroup($buttonarray, 'buttonar', '', [' '], false);
@@ -244,7 +270,7 @@ class convention_review_form extends \moodleform {
         // Un SIRET invalide n'est enregistré par aucune action, refus compris.
         $errors += stage_validate_siret_field($data);
 
-        if (!empty($data['validateconvention'])) {
+        if (!empty($data['validateconvention']) || !empty($data['validateconventionpaper'])) {
             // Les plages de dates conditionnent les dates du stage et sa convention : elles sont
             // vérifiées à la validation, au même titre que les champs obligatoires, mais pas au
             // refus, qui doit rester possible sur une saisie incohérente.

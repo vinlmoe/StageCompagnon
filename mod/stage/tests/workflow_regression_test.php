@@ -218,7 +218,7 @@ final class workflow_regression_test extends \advanced_testcase {
     /**
      * Régression : l'invitation partait dès la date de début, quel que soit l'état de la
      * convention ou du stage. Elle est désormais réservée aux stages engagés (convention signée,
-     * sur SignVet ou dispensée) et encore en attente de l'avis du maître de stage.
+     * sur StageVet ou dispensée) et encore en attente de l'avis du maître de stage.
      */
     public function test_invitation_requires_engaged_internship_awaiting_tutor(): void {
         global $DB;
@@ -245,7 +245,7 @@ final class workflow_regression_test extends \advanced_testcase {
         }
         $this->assertCount(0, $sink->get_messages());
 
-        foreach ([STAGE_CONVENTION_SIGNVET, STAGE_CONVENTION_EXEMPT] as $conventionstatus) {
+        foreach ([STAGE_CONVENTION_STAGEVET, STAGE_CONVENTION_EXEMPT] as $conventionstatus) {
             $DB->set_field('stage_entry', 'conventionstatus', $conventionstatus, ['id' => $entry->id]);
             $this->assertArrayHasKey($entry->id, stage_get_entries_needing_tutor_request());
         }

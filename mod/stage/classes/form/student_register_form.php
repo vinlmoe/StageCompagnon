@@ -130,8 +130,11 @@ class student_register_form extends \moodleform {
         // de signatures) sera nécessaire, en plus (ou à la place) de la convention signée
         // électroniquement : voir stage_convention_paper_requested_info() pour son report jusqu'à
         // la revue DEVE.
-        $mform->addElement('advcheckbox', 'paperrequestedbystudent', get_string('conventionpaperrequest', 'mod_stage'));
-        $mform->addHelpButton('paperrequestedbystudent', 'conventionpaperrequest', 'mod_stage');
+        // Activité qui signe par Sign.vet : le libellé et l'aide disent que la signature en ligne est
+        // la règle, et le papier l'exception à demander ici.
+        $paperkey = !empty($this->_customdata['signvet']) ? 'conventionpaperrequestsignvet' : 'conventionpaperrequest';
+        $mform->addElement('advcheckbox', 'paperrequestedbystudent', get_string($paperkey, 'mod_stage'));
+        $mform->addHelpButton('paperrequestedbystudent', $paperkey, 'mod_stage');
 
         // Un seul enseignant référent par convention, choisi parmi ceux que la DEVE a attribués
         // à l'étudiant. Son courriel est lu sur son compte à la génération et la convention ne

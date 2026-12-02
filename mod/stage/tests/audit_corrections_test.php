@@ -374,7 +374,7 @@ final class audit_corrections_test extends \advanced_testcase {
      */
     public function test_stagevet_reimport_keeps_moodle_evaluations(): void {
         $entry = (object) [
-            'id' => 0, 'status' => STAGE_STATUS_EVAL_ENSEIGNANT, 'conventionstatus' => STAGE_CONVENTION_SIGNVET,
+            'id' => 0, 'status' => STAGE_STATUS_EVAL_ENSEIGNANT, 'conventionstatus' => STAGE_CONVENTION_STAGEVET,
             'studentselfeval' => 'Saisie dans Moodle', 'tutoreval' => '', 'tutortime' => null, 'tutortoken' => null,
         ];
         $result = csv_importer::apply_evaluations($entry, 'Version StageVet', '');
@@ -382,7 +382,7 @@ final class audit_corrections_test extends \advanced_testcase {
         $this->assertSame('Saisie dans Moodle', $entry->studentselfeval);
 
         $entry = (object) [
-            'id' => 0, 'status' => STAGE_STATUS_EVAL_ETUDIANT, 'conventionstatus' => STAGE_CONVENTION_SIGNVET,
+            'id' => 0, 'status' => STAGE_STATUS_EVAL_ETUDIANT, 'conventionstatus' => STAGE_CONVENTION_STAGEVET,
             'studentselfeval' => 'Bilan', 'tutoreval' => 'Réponse par le lien', 'tutortime' => time(),
             'tutortoken' => str_repeat('a', 64),
         ];

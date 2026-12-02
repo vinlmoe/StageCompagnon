@@ -48,7 +48,7 @@ for ($i = 1; $i <= $n; $i++) {
     stage_set_student_teachers($stage->id, $u->id, [$teachers[1 + $i % $nt]->id]);
     foreach ([$ta, $tb] as $theme) {
         $e = $sg->create_entry($stage, $u->id, $theme, ['datestart' => $start, 'dateend' => $end,
-            'conventionstatus' => STAGE_CONVENTION_SIGNVET, 'declaredduration' => 8]);
+            'conventionstatus' => STAGE_CONVENTION_STAGEVET, 'declaredduration' => 8]);
         $DB->insert_record('stage_convention_detail', (object) ['entryid' => $e->id, 'tutorname' => "MS $i",
             'tutoremail' => "ms{$tag}_$i@example.test", 'timecreated' => time(), 'timemodified' => time()]);
         $url = stage_get_tutor_eval_url($stage, $e);

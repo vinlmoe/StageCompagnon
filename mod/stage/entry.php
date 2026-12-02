@@ -278,6 +278,23 @@ if (!empty($periods)) {
     echo html_writer::end_tag('form');
 }
 
+// L'auto-évaluation ne se corrige plus une fois envoyée, alors qu'elle s'ouvre dès le premier jour
+// pour la saisie des jours effectifs : l'étudiant en est averti avant d'envoyer, et plus nettement
+// encore tant que son stage n'est pas terminé.
+$notended = !empty($entry->dateend) && time() < usergetmidnight((int) $entry->dateend);
+echo $OUTPUT->heading(get_string('selfevalquestionnaire', 'mod_stage'), 4);
+echo $OUTPUT->notification(
+    $notended
+        ? get_string(
+            'selfevalfinalnotended',
+            'mod_stage',
+            userdate($entry->dateend, get_string('strftimedate', 'langconfig'))
+        )
+        : get_string('selfevalfinal', 'mod_stage'),
+    $notended ? \core\output\notification::NOTIFY_WARNING : \core\output\notification::NOTIFY_INFO,
+    false
+);
+
 if (!empty($questions)) {
     // Formulaire dynamique défini par la DEVE pour cette thématique.
     $answers = stage_get_answers($entry->id);
@@ -291,7 +308,8 @@ if (!empty($questions)) {
     echo stage_render_question_fields($questions, $answers);
 
     echo html_writer::empty_tag('input', [
-        'type' => 'submit', 'value' => get_string('savechanges'), 'class' => 'btn btn-primary',
+        'type' => 'submit', 'value' => get_string('selfevalsubmit', 'mod_stage'), 'class' => 'btn btn-primary',
+        'onclick' => stage_confirm_onclick(get_string('selfevalsubmitconfirm', 'mod_stage')),
     ]);
     echo html_writer::end_tag('form');
 } else {

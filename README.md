@@ -92,7 +92,7 @@ n'ont pas été reçus.
 L'invitation automatique du maître de stage ne dépend pas de l'auto-évaluation de
 l'étudiant : une tâche planifiée quotidienne (6 h 45) l'envoie une seule fois, à
 partir du premier jour du stage. Elle n'est envoyée que pour un stage engagé :
-convention signée (ici ou sur SignVet) ou dispense, stage encore en attente de son
+convention signée (ici ou sur StageVet) ou dispense, stage encore en attente de son
 avis (ni évalué par l'enseignant, ni validé, ni annulé), évaluation non contournée
 par la DEVE, évaluation par le maître de stage activée pour l'activité et pour la
 thématique, et courriel du maître de stage renseigné dans la demande de convention. Une copie ou une restauration du cours
