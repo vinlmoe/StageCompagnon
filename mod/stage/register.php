@@ -205,7 +205,7 @@ if ($mode === 'list') {
                     'returnurl' => $rowreturnurl]) : null,
             // Le retour après téléchargement ramène sur cette liste, filtres et page compris.
             get_string('generateconvention', 'mod_stage') =>
-                in_array($conventionstatus, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true)
+                stage_convention_can_be_generated($conventionstatus)
                     ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                         'returnurl' => $rowreturnurl]) : null,
             stage_convention_sign_label($stage) => $conventionstatus === STAGE_CONVENTION_EDITED
