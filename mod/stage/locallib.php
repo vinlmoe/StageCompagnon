@@ -8600,7 +8600,8 @@ function stage_phone_country_options() {
             continue;
         }
         $names = array_map(fn($code) => $countries[$code] ?? $code, $codes);
-        $others[(string) $prefix] = implode(', ', $names) . ' (+' . $prefix . ')';
+        $others[(string) $prefix] = implode(', ', $names) . ' (+' . $prefix . ')'
+            . ((string) $prefix === '1' ? get_string('phonecountryemailonly', 'mod_stage') : '');
     }
     \core_collator::asort($others);
     return $options + $others;
@@ -8626,9 +8627,9 @@ function stage_phone_with_country($phone, $country) {
     ) {
         return $phone;
     }
-    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie, où le numéro
-    // national se compose tel quel.
-    if ($country !== '39') {
+    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie et en Amérique
+    // du Nord, où le numéro national se compose tel quel.
+    if (!in_array($country, ['39', '1'], true)) {
         $phone = preg_replace('/^0/', '', $phone);
     }
     return '+' . $country . ' ' . $phone;
@@ -8644,11 +8645,14 @@ function stage_phone_with_country($phone, $country) {
 function stage_validate_phone_mobile_flags(array $data) {
     $errors = [];
     foreach (stage_convention_phone_fields() as $field) {
+        if (empty($data[$field . 'mobile'])) {
+            continue;
+        }
+        $phone = stage_phone_with_country($data[$field] ?? '', $data[$field . 'country'] ?? '33');
+        // Un numéro d'Amérique du Nord est accepté tel quel : il n'est de toute façon pas transmis.
         if (
-            !empty($data[$field . 'mobile'])
-                && \mod_stage\local\signvet\manager::normalise_mobile(
-                    stage_phone_with_country($data[$field] ?? '', $data[$field . 'country'] ?? '33')
-                ) === ''
+            \mod_stage\local\signvet\manager::normalise_mobile($phone) === ''
+                && !\mod_stage\local\signvet\manager::is_north_american($phone)
         ) {
             $errors[$field . 'mobile'] = get_string('phonenotmobile', 'mod_stage');
         }

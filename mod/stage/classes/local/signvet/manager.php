@@ -938,8 +938,9 @@ class manager {
     }
 
     /**
-     * Pays des indicatifs proposés à la saisie d'un téléphone (codes ISO), parmi ceux dont les
-     * mobiles sont reconnus. Les départements d'outre-mer se saisissent comme un numéro français.
+     * Pays des indicatifs proposés à la saisie d'un téléphone (codes ISO) : ceux dont les mobiles
+     * sont reconnus, et l'Amérique du Nord, dont le numéro est enregistré mais jamais transmis à
+     * Sign.vet. Les départements d'outre-mer se saisissent comme un numéro français.
      *
      * @return string[][] Codes de pays, indexés par indicatif.
      */
@@ -947,7 +948,21 @@ class manager {
         return [
             '33' => ['FR'], '32' => ['BE'], '41' => ['CH'], '352' => ['LU'], '49' => ['DE'], '34' => ['ES'],
             '39' => ['IT'], '44' => ['GB'], '353' => ['IE'], '31' => ['NL'], '351' => ['PT'], '43' => ['AT'],
+            '1' => ['US', 'CA'],
         ];
+    }
+
+    /**
+     * Indique un numéro d'Amérique du Nord (+1) de forme valide. Mobiles et fixes ne s'y
+     * distinguent pas : le numéro est gardé dans la convention, mais n'est jamais transmis à
+     * Sign.vet, et son signataire signe par courriel seul.
+     *
+     * @param string $phone Numéro saisi avec son indicatif.
+     * @return bool
+     */
+    public static function is_north_american(string $phone): bool {
+        $phone = preg_replace('/[\s.\-()\/]/u', '', trim($phone));
+        return (bool) preg_match('/^(\+|00)1[2-9]\d{2}[2-9]\d{6}$/', $phone);
     }
 
     /**

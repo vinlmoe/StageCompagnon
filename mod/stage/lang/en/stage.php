@@ -1611,6 +1611,7 @@ $string['signvetmobileinfo'] = "The signing code is sent by SMS only to a number
     . "request before sending if needed.";
 $string['signvetnomobile'] = "Email only";
 $string['phonecountry'] = "Country code";
+$string['phonecountryemailonly'] = ": signs by email only";
 $string['phonecountryfrance'] = "France (+33), or country code typed in the number";
 $string['phoneismobile'] = "This number is a mobile";
 $string['phonemobileinfo'] = "Electronic signature: the signing code is sent by SMS. For each phone below, choose the country "

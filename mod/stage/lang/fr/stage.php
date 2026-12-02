@@ -1638,6 +1638,7 @@ $string['signvetmobileinfo'] = "Le code de signature n'est envoyé par SMS qu'à
     . "demande de convention avant l'envoi si besoin.";
 $string['signvetnomobile'] = "Courriel seul";
 $string['phonecountry'] = "Indicatif du pays";
+$string['phonecountryemailonly'] = " : signature par courriel seul";
 $string['phonecountryfrance'] = "France (+33), ou indicatif saisi dans le numéro";
 $string['phoneismobile'] = "Ce numéro est un mobile";
 $string['phonemobileinfo'] = "Signature électronique : le code de signature est envoyé par SMS. Pour chaque téléphone ci-dessous, "

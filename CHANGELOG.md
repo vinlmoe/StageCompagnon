@@ -26,8 +26,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
   mobile retenu ou « Courriel seul ». Les formes de mobiles reconnues (France et outre-mer,
   Belgique, Suisse, Luxembourg, Allemagne, Espagne, Italie, Royaume-Uni, Irlande, Pays-Bas,
   Portugal, Autriche) sont celles de la base libphonenumber, à laquelle elles ont été
-  confrontées. Les numéros d'Amérique du Nord, où mobiles et fixes ne se distinguent pas, et
-  ceux des autres pays ne sont pas transmis : courriel seul. Version `2026120202` : trois colonnes
+  confrontées. Les numéros d'Amérique du Nord (États-Unis, Canada), où mobiles et fixes ne se
+  distinguent pas, sont enregistrés avec leur indicatif et figurent sur la convention, mais ne
+  sont pas transmis à Sign.vet : courriel seul, comme pour les pays absents de la liste. Version `2026120202` : trois colonnes
   (`studentphonemobile`, `hostphonemobile`, `tutorphonemobile`) dans `stage_convention_detail`.
 - *Enregistrer des stages* : le formulaire d'un stage (création ou modification par la DEVE) a un
   second bouton, *Enregistrer et demander la convention*, qui enregistre le stage puis ouvre

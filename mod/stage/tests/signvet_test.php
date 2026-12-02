@@ -534,6 +534,16 @@ final class signvet_test extends \advanced_testcase {
             'tutorphone' => '02 123 45 67', 'tutorphonecountry' => '32', 'tutorphonemobile' => 1,
         ])));
         $this->assertSame('33', (string) array_key_first(stage_phone_country_options()));
+
+        // Amérique du Nord : le numéro est gardé avec son indicatif, mais n'est jamais transmis.
+        $this->assertArrayHasKey('1', stage_phone_country_options());
+        $this->assertSame('+1 212 555 0123', stage_phone_with_country('212 555 0123', '1'));
+        $this->assertSame([], stage_validate_phone_mobile_flags([
+            'tutorphone' => '212 555 0123', 'tutorphonecountry' => '1', 'tutorphonemobile' => 1,
+        ]));
+        stage_save_convention_detail($entry->id, (object) ['tutorphone' => '+1 212 555 0123', 'tutorphonemobile' => 1]);
+        $mobiles = array_column(manager::parties($stage, $entry)['signers'], 'mobile', 'email');
+        $this->assertSame('', $mobiles['tuteur@example.com']);
         $target = (object) ['tutorphone' => '0470 12 34 56'];
         stage_copy_phone_mobile_flags(
             $target,
