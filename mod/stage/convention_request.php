@@ -112,6 +112,7 @@ $requestquestions = stage_get_questions($entry->themeid, 'request');
 // Affectation à un organisme proposé dont découle la demande (voir placementlib.php).
 $placementassignment = stage_placement_assignment_for_entry($entry);
 $mform = new convention_request_form($baseurl, [
+    'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
     'templates' => $templates, 'referentteachers' => $referentteachers, 'periods' => $periods,
     'themeid' => (int) $entry->themeid, 'checklistitems' => $checklistitems, 'requestquestions' => $requestquestions,
     // Organismes proposés : la règle du SIRET ne s'impose qu'à l'étudiant, pas à la DEVE qui dépose
@@ -185,6 +186,7 @@ if ($mform->is_cancelled()) {
     $detail->tutorname = $data->tutorname;
     $detail->tutorfunction = $data->tutorfunction;
     $detail->tutorphone = $data->tutorphone;
+    stage_copy_phone_mobile_flags($detail, $data, (int) $entry->id);
     $detail->tutoremail = $data->tutoremail;
     $detail->nightpresence = !empty($data->nightpresence) ? 1 : 0;
     $detail->sundaypresence = !empty($data->sundaypresence) ? 1 : 0;

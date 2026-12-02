@@ -59,6 +59,22 @@ php docs/guides/captures/demo_placement.php /chemin/vers/moodle/config.php
 MOODLE_URL=http://localhost:8001 node shot.js plan_placement.json ../images
 ```
 
+Captures de la signature électronique par Sign.vet (images 98 à 108), après `demo_signvet.php`.
+Aucun appel n'est fait au service réel : le faux service des tests tient lieu de Sign.vet. Le
+script se joue en trois étapes, avec les captures entre chacune :
+
+```bash
+php docs/guides/captures/demo_signvet.php /chemin/vers/moodle/config.php parties
+MOODLE_URL=http://localhost:8001 node shot.js plan_signvet.json ../images
+php docs/guides/captures/demo_signvet.php /chemin/vers/moodle/config.php etablissement
+MOODLE_URL=http://localhost:8001 node shot.js plan_signvet_etablissement.json ../images
+php docs/guides/captures/demo_signvet.php /chemin/vers/moodle/config.php signee
+MOODLE_URL=http://localhost:8001 node shot.js plan_signvet_signee.json ../images
+```
+
+La première capture se fait avec le compte `admin` : lui donner le mot de passe `Demo-2026!` à
+l'installation du site.
+
 `plan.json` décrit chaque capture : compte, URL, actions préalables (déplier les sections,
 choisir une valeur, cliquer), et découpe (page entière jusqu'au bas du contenu, section de
 formulaire par son identifiant, ou plage entre deux titres). Les identifiants de modules,

@@ -45,14 +45,23 @@ $stage = $DB->get_record('stage', ['id' => $cm->instance], '*', MUST_EXIST);
 
 require_login($course, true, $cm);
 $context = context_module::instance($cm->id);
-require_capability('mod/stage:registerstages', $context);
 
 $entry = $DB->get_record('stage_entry', ['id' => $entryid, 'stageid' => $stage->id], '*', MUST_EXIST);
 $student = $DB->get_record('user', ['id' => $entry->userid], '*', MUST_EXIST);
 
+// La DEVE pilote la signature. L'étudiant propriétaire du stage et son enseignant référent ne font
+// que consulter où en sont les signatures : ni envoi, ni relance, ni annulation, ni fichier.
+$isdeve = has_capability('mod/stage:registerstages', $context);
+$isowner = ((int) $entry->userid === (int) $USER->id) && has_capability('mod/stage:submit', $context);
+$isreferentteacher = has_capability('mod/stage:evaluateteacher', $context)
+    && array_key_exists($entry->userid, stage_get_assigned_students($stage->id, $USER->id));
+if (!$isdeve && !$isowner && !$isreferentteacher) {
+    throw new moodle_exception('nopermissions', 'error', '', get_string('signvetpagetitle', 'mod_stage'));
+}
+
 $backurl = $returnurlparam !== ''
     ? new moodle_url($returnurlparam)
-    : new moodle_url('/mod/stage/conventions.php', ['id' => $cm->id]);
+    : new moodle_url($isdeve ? '/mod/stage/conventions.php' : '/mod/stage/view.php', ['id' => $cm->id]);
 $baseurl = new moodle_url('/mod/stage/convention_signvet.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'returnurl' => $returnurlparam,
 ]);
@@ -60,6 +69,16 @@ $PAGE->set_url($baseurl);
 $PAGE->set_title(format_string($stage->name) . ' - ' . get_string('signvetpagetitle', 'mod_stage'));
 $PAGE->set_heading(format_string($course->fullname));
 $PAGE->set_context($context);
+
+if (!$isdeve) {
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('signvetpagetitle', 'mod_stage'));
+    echo html_writer::link($backurl, get_string('back'));
+    echo html_writer::tag('p', get_string('student', 'mod_stage') . ' : ' . fullname($student), ['class' => 'mt-3']);
+    echo manager::readonly_status($stage, $entry);
+    echo $OUTPUT->footer();
+    exit;
+}
 
 // Fichier conservé d'une demande de cette saisie : PDF envoyé, PDF signé ou fichier de preuve.
 if ($action === 'file') {
@@ -78,19 +97,9 @@ if ($action !== '' && data_submitted()) {
     $type = \core\output\notification::NOTIFY_SUCCESS;
     try {
         if ($action === 'send' || $action === 'sendestablishment') {
-            $request = manager::start($stage, $entry, $context, (int) $USER->id, $action === 'sendestablishment');
-            manager::advance((int) $request->id);
-            $request = $DB->get_record('stage_signvet_request', ['id' => $request->id], '*', MUST_EXIST);
-            if ($request->state === manager::STATE_SENT) {
-                $message = get_string('signvetsent', 'mod_stage');
-            } else if ($request->state === manager::STATE_FAILED) {
-                $message = get_string('signvetsendfailed', 'mod_stage', $request->lasterror);
-                $type = \core\output\notification::NOTIFY_ERROR;
-            } else {
-                // Sign.vet injoignable pour l'instant : la tâche planifiée reprendra l'envoi.
-                $message = get_string('signvetsendpending', 'mod_stage', $request->lasterror);
-                $type = \core\output\notification::NOTIFY_WARNING;
-            }
+            $outcome = manager::send($stage, $entry, $context, (int) $USER->id, $action === 'sendestablishment');
+            $message = $outcome['message'];
+            $type = $outcome['type'];
         } else {
             $request = $DB->get_record('stage_signvet_request', ['id' => $requestid, 'entryid' => $entry->id], '*', MUST_EXIST);
             if ($action === 'refresh') {
@@ -122,36 +131,11 @@ $edited = $conventionstatus === STAGE_CONVENTION_EDITED && (int) $entry->status 
 $requests = manager::requests((int) $entry->id);
 $active = manager::active_request((int) $entry->id);
 
-// Demandes affichées en détail : la dernière étape 1 et, si elle existe, la dernière étape 2 qui
-// en découle. Les demandes antérieures ne figurent qu'à l'historique.
-$parties = null;
-$establishment = null;
-foreach ($requests as $request) {
-    if ((int) $request->phase === manager::PHASE_PARTIES) {
-        $parties = $request;
-        $establishment = null;
-    } else if ($parties && (int) $request->parentid === (int) $parties->id) {
-        $establishment = $request;
-    }
-}
-
-// Libellé de l'état d'un signataire d'une demande.
-$recipientstate = function (array $recipient): string {
-    $status = $recipient['status'] !== '' ? $recipient['status'] : 'NONE';
-    $known = ['NONE', 'CREATED', 'REQUESTED', 'IN_PROGRESS', 'COMPLETED', 'REFUSED'];
-    $label = in_array($status, $known, true)
-        ? get_string('signvetrecipientstatus_' . strtolower($status), 'mod_stage') : s($status);
-    if (in_array($status, ['COMPLETED', 'REFUSED'], true) && !empty($recipient['statustime'])) {
-        $label .= ' (' . userdate($recipient['statustime'], get_string('strftimedatetimeshort', 'langconfig')) . ')';
-    }
-    if ($status === 'REFUSED' && $recipient['refusal'] !== '') {
-        $label .= ' : ' . s($recipient['refusal']);
-    }
-    return $label;
-};
+// Demandes affichées en détail : la dernière étape 1 et la dernière étape 2 qui en découle.
+[$parties, $establishment] = manager::current_requests((int) $entry->id);
 
 // Lignes du tableau des signataires pour une demande.
-$recipientrows = function (stdClass $request) use ($recipientstate, $baseurl, $OUTPUT): array {
+$recipientrows = function (stdClass $request) use ($baseurl, $OUTPUT): array {
     $rows = [];
     foreach (manager::recipients($request) as $recipient) {
         $roles = array_map(fn($role) => get_string('signvetrole_' . $role, 'mod_stage'), $recipient['roles']);
@@ -178,7 +162,8 @@ $recipientrows = function (stdClass $request) use ($recipientstate, $baseurl, $O
             implode(', ', $roles),
             s(trim($recipient['firstname'] . ' ' . $recipient['lastname'])),
             s($recipient['email']),
-            $recipientstate($recipient),
+            $recipient['mobile'] !== '' ? s($recipient['mobile']) : get_string('signvetnomobile', 'mod_stage'),
+            manager::recipient_state_label($recipient),
             $actions,
         ];
     }
@@ -204,6 +189,7 @@ $table->head = [
     get_string('signvetrole', 'mod_stage'),
     get_string('name'),
     get_string('email'),
+    get_string('signvetmobile', 'mod_stage'),
     get_string('status'),
     get_string('actions', 'mod_stage'),
 ];
@@ -220,6 +206,7 @@ if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->
                 get_string('signvetrole_establishment', 'mod_stage'),
                 s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
                 s($signer['email']),
+                $signer['mobile'] !== '' ? s($signer['mobile']) : get_string('signvetnomobile', 'mod_stage'),
                 get_string('signvetestablishmentwaiting', 'mod_stage'),
                 '',
             ];
@@ -235,6 +222,7 @@ if ($parties && ($active || !$edited || manager::resumable_parent((int) $entry->
             implode(', ', $roles),
             s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
             s($signer['email']),
+            $signer['mobile'] !== '' ? s($signer['mobile']) : get_string('signvetnomobile', 'mod_stage'),
             in_array('establishment', $signer['roles'], true)
                 ? get_string('signvetestablishmentlast', 'mod_stage')
                 : get_string('signvetrecipientstatus_none', 'mod_stage'),
@@ -246,6 +234,7 @@ if ($table->data) {
     echo $OUTPUT->heading(get_string('signvetsigners', 'mod_stage'), 3);
     echo html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage'));
     echo html_writer::table($table);
+    echo html_writer::tag('p', get_string('signvetmobileinfo', 'mod_stage'), ['class' => 'small text-muted']);
 }
 
 // Dernière erreur de la demande en cours : Sign.vet injoignable, appel refusé...

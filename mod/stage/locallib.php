@@ -5544,6 +5544,13 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
             !$rights->register && $rights->assignedteacher && $conventionstatus === STAGE_CONVENTION_EDITED
                 ? new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
+        // Convention envoyée en signature électronique : l'enseignant référent suit où en sont
+        // les signatures, en lecture seule (la DEVE y accède par l'action mise en avant ci-dessus).
+        get_string('signvetfollow', 'mod_stage') =>
+            !$rights->register && $rights->assignedteacher && $conventionstatus === STAGE_CONVENTION_EDITED
+                && \mod_stage\local\signvet\manager::active_request((int) $entry->id)
+                ? new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                    'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
         // Comme convention_signed.php, la convention signée est ouverte à la DEVE et à
         // l'enseignant référent de l'étudiant, mais pas à un simple droit de lecture.
         get_string('downloadsignedconvention', 'mod_stage') =>
@@ -5970,6 +5977,19 @@ function stage_print_student_dashboard_content(
                         new moodle_url('/mod/stage/convention.php', ['id' => $cm->id, 'entryid' => $entry->id,
                             'returnurl' => $PAGE->url->out_as_local_url(false)]),
                         get_string('viewconvention', 'mod_stage'),
+                        $btn
+                    );
+                }
+                // Convention envoyée en signature électronique : l'étudiant suit où en sont les
+                // signatures, sans pouvoir agir dessus.
+                if (
+                    in_array((int) $entry->conventionstatus, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true)
+                        && \mod_stage\local\signvet\manager::requests((int) $entry->id)
+                ) {
+                    $actions .= html_writer::link(
+                        new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                            'returnurl' => $PAGE->url->out_as_local_url(false)]),
+                        get_string('signvetfollow', 'mod_stage'),
                         $btn
                     );
                 }
@@ -8518,6 +8538,153 @@ function stage_get_convention_logo_file(context $context, $side) {
     $filearea = $side === 'right' ? 'conventionlogoright' : 'conventionlogoleft';
     $files = $fs->get_area_files($context->id, 'mod_stage', $filearea, 0, 'itemid', false);
     return $files ? reset($files) : null;
+}
+
+/**
+ * Téléphones de la convention dont il faut savoir s'ils sont des mobiles : la signature
+ * électronique envoie son code par SMS, qui n'arrive pas sur une ligne fixe.
+ *
+ * @return string[] Champs de stage_convention_detail.
+ */
+function stage_convention_phone_fields() {
+    return ['studentphone', 'hostphone', 'tutorphone'];
+}
+
+/**
+ * Ajoute sous un téléphone de la convention la case « Ce numéro est un mobile », pour une activité
+ * qui signe par Sign.vet, précédée une fois par formulaire d'un avertissement qui en explique
+ * l'effet. Sans cette confirmation, le numéro n'est pas transmis : la personne signe par courriel
+ * seul. Ne fait rien pour une activité qui signe sur papier.
+ *
+ * @param MoodleQuickForm $mform
+ * @param string $phonefield Champ du téléphone (voir stage_convention_phone_fields()).
+ * @param bool $signvet L'activité signe ses conventions par Sign.vet.
+ * @return void
+ */
+function stage_add_phone_mobile_field(MoodleQuickForm $mform, $phonefield, $signvet) {
+    if (!$signvet) {
+        return;
+    }
+    if (!$mform->elementExists('phonemobileinfo')) {
+        $warning = $mform->createElement(
+            'static',
+            'phonemobileinfo',
+            '',
+            html_writer::div(get_string('phonemobileinfo', 'mod_stage'), 'alert alert-warning')
+        );
+        $mform->insertElementBefore($warning, $phonefield);
+    }
+    $mform->addElement(
+        'select',
+        $phonefield . 'country',
+        get_string('phonecountry', 'mod_stage'),
+        stage_phone_country_options()
+    );
+    $mform->setDefault($phonefield . 'country', '33');
+    $mform->addElement('advcheckbox', $phonefield . 'mobile', '', get_string('phoneismobile', 'mod_stage'));
+}
+
+/**
+ * Indicatifs de pays proposés à côté d'un téléphone de la convention : ceux dont le module sait
+ * reconnaître les mobiles. La France, premier choix, vaut aussi pour un numéro saisi avec son
+ * indicatif, qui l'emporte toujours sur le choix de la liste.
+ *
+ * @return string[] Libellés, indexés par indicatif.
+ */
+function stage_phone_country_options() {
+    $countries = get_string_manager()->get_list_of_countries(true);
+    $options = ['33' => get_string('phonecountryfrance', 'mod_stage')];
+    $others = [];
+    foreach (\mod_stage\local\signvet\manager::mobile_countries() as $prefix => $codes) {
+        if ((string) $prefix === '33') {
+            continue;
+        }
+        $names = array_map(fn($code) => $countries[$code] ?? $code, $codes);
+        $others[(string) $prefix] = implode(', ', $names) . ' (+' . $prefix . ')'
+            . ((string) $prefix === '1' ? get_string('phonecountryemailonly', 'mod_stage') : '');
+    }
+    \core_collator::asort($others);
+    return $options + $others;
+}
+
+/**
+ * Téléphone tel qu'il est enregistré : un numéro saisi sans indicatif, pour un pays autre que la
+ * France choisi dans la liste, reçoit l'indicatif de ce pays (« 0470 12 34 56 » en Belgique
+ * devient « +32 470 12 34 56 »). Un numéro saisi avec son indicatif (+..., 00...) est gardé tel
+ * quel, comme un numéro français.
+ *
+ * @param string $phone Numéro saisi.
+ * @param string $country Indicatif choisi (voir stage_phone_country_options()).
+ * @return string
+ */
+function stage_phone_with_country($phone, $country) {
+    $phone = trim((string) $phone);
+    $country = (string) $country;
+    $countries = \mod_stage\local\signvet\manager::mobile_countries();
+    if (
+        $phone === '' || $country === '33' || !isset($countries[$country])
+            || $phone[0] === '+' || strncmp($phone, '00', 2) === 0
+    ) {
+        return $phone;
+    }
+    // Le zéro initial d'un numéro national tombe après l'indicatif, sauf en Italie et en Amérique
+    // du Nord, où le numéro national se compose tel quel.
+    if (!in_array($country, ['39', '1'], true)) {
+        $phone = preg_replace('/^0/', '', $phone);
+    }
+    return '+' . $country . ' ' . $phone;
+}
+
+/**
+ * Contrôle les confirmations « Ce numéro est un mobile » : un numéro confirmé doit être reconnu
+ * comme un mobile de son pays (pays choisi dans la liste, ou indicatif saisi dans le numéro).
+ *
+ * @param array $data Données du formulaire.
+ * @return string[] Erreurs, indexées par champ.
+ */
+function stage_validate_phone_mobile_flags(array $data) {
+    $errors = [];
+    foreach (stage_convention_phone_fields() as $field) {
+        if (empty($data[$field . 'mobile'])) {
+            continue;
+        }
+        $phone = stage_phone_with_country($data[$field] ?? '', $data[$field . 'country'] ?? '33');
+        // Un numéro d'Amérique du Nord est accepté tel quel : il n'est de toute façon pas transmis.
+        if (
+            \mod_stage\local\signvet\manager::normalise_mobile($phone) === ''
+                && !\mod_stage\local\signvet\manager::is_north_american($phone)
+        ) {
+            $errors[$field . 'mobile'] = get_string('phonenotmobile', 'mod_stage');
+        }
+    }
+    return $errors;
+}
+
+/**
+ * Reporte sur le détail de la convention à enregistrer les confirmations « Ce numéro est un
+ * mobile », et ajoute aux téléphones déjà reportés l'indicatif du pays choisi dans la liste (voir
+ * stage_phone_with_country()). Une case absente du formulaire (activité qui signe sur papier, coordonnées de
+ * l'étudiant masquées à un enseignant) garde sa valeur enregistrée.
+ *
+ * @param stdClass $target Détail à enregistrer.
+ * @param stdClass $data Données du formulaire.
+ * @param int $entryid Saisie, ou 0 pour une saisie en cours de création.
+ * @return void
+ */
+function stage_copy_phone_mobile_flags(stdClass $target, stdClass $data, $entryid) {
+    $existing = $entryid ? stage_get_convention_detail($entryid) : null;
+    foreach (stage_convention_phone_fields() as $field) {
+        $country = $field . 'country';
+        if (isset($data->$country) && isset($data->$field) && isset($target->$field)) {
+            $target->$field = stage_phone_with_country($target->$field, $data->$country);
+        }
+        $flag = $field . 'mobile';
+        if (isset($data->$flag)) {
+            $target->$flag = !empty($data->$flag) ? 1 : 0;
+        } else {
+            $target->$flag = $existing ? (int) ($existing->$flag ?? 0) : 0;
+        }
+    }
 }
 
 /**

@@ -93,6 +93,9 @@ $mform = new convention_review_form($baseurl, [
     // signatures se fait donc ici, et pas seulement lors d'une regénération ultérieure
     // (convention.php).
     'withsignatureoption' => true,
+    // Activité qui signe par Sign.vet : la case décide du circuit de cette convention (cochée :
+    // papier ; décochée : envoi en signature électronique dès la validation).
+    'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
     // Rappelle à la DEVE si l'étudiant et/ou l'enseignant référent a déjà demandé une convention
     // papier, pour expliquer pourquoi la case juste en dessous est précochée le cas échéant.
     'paperrequestedinfo' => $paperrequestedinfo !== null
@@ -138,6 +141,7 @@ if ($mform->is_cancelled()) {
     $newdetail->tutorname = $data->tutorname;
     $newdetail->tutorfunction = $data->tutorfunction;
     $newdetail->tutorphone = $data->tutorphone;
+    stage_copy_phone_mobile_flags($newdetail, $data, (int) $entry->id);
     $newdetail->tutoremail = $data->tutoremail;
     $newdetail->nightpresence = !empty($data->nightpresence) ? 1 : 0;
     $newdetail->sundaypresence = !empty($data->sundaypresence) ? 1 : 0;
@@ -191,6 +195,22 @@ if ($mform->is_cancelled()) {
                 get_string('conventionvalidatedpdferror', 'mod_stage', get_string($outcome['error'], 'mod_stage')),
                 null,
                 \core\output\notification::NOTIFY_WARNING
+            );
+        }
+        // Activité qui signe par Sign.vet : sans cadre de signatures, la convention part aussitôt
+        // en signature électronique et la DEVE arrive sur le suivi des signatures. Avec le cadre,
+        // c'est une convention papier : rien n'est envoyé, le PDF se télécharge comme d'habitude.
+        // La génération du PDF reste proposée dans les deux cas (liste des conventions).
+        if (empty($data->withsignatures) && \mod_stage\local\signvet\manager::is_enabled_for($stage)) {
+            $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
+            $sending = \mod_stage\local\signvet\manager::send($stage, $entry, $context, (int) $USER->id);
+            redirect(
+                new moodle_url('/mod/stage/convention_signvet.php', [
+                    'id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $backurl->out_as_local_url(false),
+                ]),
+                $sending['message'],
+                null,
+                $sending['type']
             );
         }
         $params = [

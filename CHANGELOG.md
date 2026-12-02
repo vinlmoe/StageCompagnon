@@ -8,6 +8,33 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Signature électronique : le téléphone d'un signataire n'est transmis à Sign.vet, pour l'envoi
+  du code par SMS, que s'il est reconnu comme un mobile, avec son indicatif de pays : mobile
+  français (06, 07, outre-mer compris) ou mobile étranger saisi avec son indicatif, contrôlé
+  selon le pays. Sans téléphone, avec une ligne fixe ou un numéro non reconnu, le signataire
+  signe par courriel seul. Auparavant, toute ligne française à dix chiffres, fixe comprise,
+  était transmise comme mobile. Dans une activité en signature électronique, la demande de
+  convention (étudiant, enseignant validateur, DEVE) affiche un avertissement et, sous chaque
+  téléphone (stagiaire, organisme d'accueil, tuteur), une liste *Indicatif du pays* (France par
+  défaut ; un numéro étranger saisi sans indicatif est enregistré avec celui du pays choisi,
+  « 0470 12 34 56 » en Belgique devenant « +32 470 12 34 56 ») et une case *Ce numéro est un
+  mobile* : sans
+  cette confirmation, le numéro n'est pas transmis et la personne signe par courriel seul ; une
+  case cochée sur un numéro qui n'a pas la forme d'un mobile est refusée à l'enregistrement. Les
+  conventions déjà saisies n'ont aucune confirmation : leurs signataires signent par courriel
+  seul tant que la case n'est pas cochée. La page de suivi indique pour chaque signataire le
+  mobile retenu ou « Courriel seul ». Les formes de mobiles reconnues (France et outre-mer,
+  Belgique, Suisse, Luxembourg, Allemagne, Espagne, Italie, Royaume-Uni, Irlande, Pays-Bas,
+  Portugal, Autriche) sont celles de la base libphonenumber, à laquelle elles ont été
+  confrontées. Les numéros d'Amérique du Nord (États-Unis, Canada), où mobiles et fixes ne se
+  distinguent pas, sont enregistrés avec leur indicatif et figurent sur la convention, mais ne
+  sont pas transmis à Sign.vet : courriel seul, comme pour les pays absents de la liste. Version `2026120202` : trois colonnes
+  (`studentphonemobile`, `hostphonemobile`, `tutorphonemobile`) dans `stage_convention_detail`.
+- *Enregistrer des stages* : le formulaire d'un stage (création ou modification par la DEVE) a un
+  second bouton, *Enregistrer et demander la convention*, qui enregistre le stage puis ouvre
+  aussitôt sa demande de convention, déposée au nom de l'étudiant. Sans effet si la convention ne
+  peut pas être demandée (stage dispensé ou annulé, convention déjà en cours) : le stage est
+  enregistré et la liste revient. Version `2026120201`, sans changement de schéma.
 - Signature électronique des conventions par Sign.vet, en option (`classes/local/signvet/`,
   `convention_signvet.php`). L'administrateur du site paramètre le service (nouvelle page de
   réglages du module : activation, environnement, identifiant, jeton, mode de signature, secret
@@ -37,6 +64,20 @@ changements. À tenir à jour à chaque modification de `version.php`.
     convention signée* reste proposé sur la page de suivi, même pendant une demande ; le PDF
     déposé, obligatoire, vaut convention signée et annule la demande en cours. Version
     `2026120101`, sans changement de schéma.
+  - À la validation d'une demande par la DEVE, la case du cadre de signatures décide du circuit
+    de la convention : cochée, c'est une convention papier et rien n'est envoyé à Sign.vet ;
+    décochée, la convention part en signature électronique dès la validation et la DEVE arrive
+    sur le suivi des signatures. Le PDF envoyé à Sign.vet ne porte plus le cadre de signatures.
+    La génération du PDF reste proposée dans les deux cas.
+  - Suivi des signatures en consultation seule pour l'étudiant et son enseignant référent
+    (*Suivre les signatures* sur la ligne du stage) : signataires et état de chacun, sans adresse
+    ni fichier, sans relance ni annulation. Le maître de stage, qui n'a pas de compte, reçoit à
+    l'envoi un courriel avec un lien à jeton vers la même vue (`signvet_status.php`).
+  - Version `2026120200`. Schéma : champ `stage_signvet_request.viewtoken` (jeton de consultation
+    du maître de stage).
+  - Guides de paramétrage (1.13), étudiant (1.7) et enseignant référent (1.5) : signature
+    électronique, avec captures (`docs/guides/captures/demo_signvet.php`,
+    `plan_signvet*.json`).
   - Version `2026120100`. Schéma : table `stage_signvet_request`, champs
     `stage.conventionsignmode` et `stage.establishmentsignatoryemail`.
   - L'intégration suit la documentation de l'API v1.2.3 et n'a pas été essayée contre le service

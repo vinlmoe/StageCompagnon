@@ -348,7 +348,9 @@ dédiée, puis un formulaire unique, enregistré en une fois, pour le reste :
 
 L'étudiant peut déposer sa demande depuis « Mes stages ». La DEVE peut également
 la déposer en son nom depuis la liste des stages ou le tableau de pilotage, sauf
-si le stage est dispensé de convention. Une demande déposée par la DEVE passe
+si le stage est dispensé de convention. Quand elle enregistre ou modifie un
+stage, le bouton **Enregistrer et demander la convention** l'amène directement
+sur cette demande. Une demande déposée par la DEVE passe
 directement à l'étape de traitement DEVE, sans validation préalable de
 l'enseignant référent, même lorsque cette validation est exigée pour les
 demandes étudiantes. Le même formulaire couvre :
@@ -450,8 +452,25 @@ convention* :
    l'organisme d'accueil (à l'adresse de l'organisme), enseignant référent, puis
    l'établissement. Une adresse absente ou invalide empêche l'envoi et est
    signalée. Deux qualités portées par la même adresse (maître de stage qui
-   représente aussi l'organisme) ne donnent qu'une seule signature.
-2. *Envoyer en signature* fige le PDF de la convention et l'envoie. Chaque
+   représente aussi l'organisme) ne donnent qu'une seule signature. La page
+   indique aussi, pour chacun, le mobile qui recevra le code de signature par
+   SMS, ou « Courriel seul » : un téléphone n'est transmis à Sign.vet que s'il
+   est confirmé comme mobile dans la demande de convention (case *Ce numéro est
+   un mobile*, sous chaque téléphone) et s'il a la forme d'un mobile du pays
+   choisi dans la liste *Indicatif du pays* (France par défaut, outre-mer
+   compris ; l'indicatif peut aussi être saisi dans le numéro). Les numéros
+   des États-Unis et du Canada sont enregistrés avec leur indicatif mais ne
+   sont jamais transmis, comme ceux des pays absents de la liste.
+   Sans confirmation, une ligne fixe ou un numéro non reconnu n'est pas
+   transmis : la personne signe par courriel seul.
+2. **À la validation de la demande par la DEVE**, la case *Ajouter un cadre de
+   signatures* décide du circuit. Cochée : convention papier, le PDF se
+   télécharge avec son cadre et rien n'est envoyé à Sign.vet. Décochée : la
+   convention part aussitôt en signature électronique et la DEVE arrive sur
+   la page de suivi. *Envoyer en signature*, sur cette page, fait la même
+   chose à la main (convention validée en papier puis finalement signée en
+   ligne, nouvel envoi après un refus). L'envoi fige le PDF de la convention,
+   sans cadre de signatures. Chaque
    signataire reçoit de Sign.vet une invitation par courriel et a 30 jours pour
    signer.
 3. **L'établissement signe en dernier.** Il n'est sollicité qu'une fois toutes
@@ -472,6 +491,13 @@ redemander les signatures déjà obtenues.
 Tant qu'une demande est en cours, le stage ne se modifie pas : il faut d'abord
 annuler la demande. Annuler ou supprimer le stage annule la demande chez
 Sign.vet.
+
+**Qui voit le suivi.** L'étudiant et son enseignant référent consultent le
+suivi depuis la ligne du stage (*Suivre les signatures*) : signataires et état
+de chacun, sans adresse ni fichier, et sans pouvoir relancer ni annuler. Le
+maître de stage, qui n'a pas de compte, reçoit à l'envoi un courriel de Moodle
+avec un lien à jeton vers la même vue (`signvet_status.php`) ; l'invitation à
+signer, elle, lui vient de Sign.vet.
 
 **Voie de secours.** Pour assurer la continuité du service si la signature
 électronique ne peut pas aboutir (service indisponible, signataire sans

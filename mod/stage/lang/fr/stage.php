@@ -1612,3 +1612,38 @@ $string['signvetdepositinfo'] = 'En cas de difficulté avec la signature électr
     . 'annule la demande en cours.';
 $string['signvetfollow'] = 'Suivre les signatures';
 $string['signvetpagetitle'] = 'Suivi des signatures de la convention';
+$string['signvetchoiceinfo'] = "Cette activité signe ses conventions par Sign.vet. Case cochée : convention papier, à imprimer et "
+    . "faire signer à la main ; rien n'est envoyé à Sign.vet. Case décochée : la convention est envoyée en "
+    . "signature électronique dès la validation.";
+$string['signvetinvalidtoken'] = "Ce lien de suivi n'est pas valide ou n'est plus actif.";
+$string['signvetnorequest'] = "Cette convention n'a pas été envoyée en signature électronique.";
+$string['signvetstatusfor'] = "Convention de stage de {\$a->student} - {\$a->structure}";
+$string['signvetstatushelp'] = "Chaque signataire signe depuis l'invitation que Sign.vet lui a envoyée par courriel. Cette page ne "
+    . "fait qu'indiquer où en sont les signatures.";
+$string['signvetsummary_running'] = "La convention est en cours de signature.";
+$string['signvetsummary_signed'] = "La convention est signée par toutes les parties.";
+$string['signvetsummary_stopped'] = "La signature électronique de cette convention s'est arrêtée (demande {\$a}). La scolarité reprend le "
+    . "dossier.";
+$string['signvettutorbody'] = "Bonjour,\n\nLa convention de stage de {\$a->student} ({\$a->stage}) vient d'être envoyée en "
+    . "signature électronique. Vous recevez par ailleurs, du service Sign.vet, un courriel vous invitant à "
+    . "la signer.\n\nVous pouvez suivre où en sont les signatures de toutes les parties à cette adresse "
+    . ":\n{\$a->url}\n\nCette page est en consultation seule.";
+$string['signvettutorsubject'] = "Convention de stage de {\$a->student} : suivi des signatures";
+$string['saveandrequestconvention'] = 'Enregistrer et demander la convention';
+$string['signvetmobile'] = "Mobile (SMS)";
+$string['signvetmobileinfo'] = "Le code de signature n'est envoyé par SMS qu'à un numéro confirmé comme mobile dans la demande de "
+    . "convention (case « Ce numéro est un mobile ») et de forme reconnue : mobile français (06, 07, "
+    . "outre-mer compris) ou mobile étranger saisi avec son indicatif (+32..., 0041...). Sans téléphone, "
+    . "sans confirmation ou avec une ligne fixe, le signataire signe par courriel seul ; corrigez la "
+    . "demande de convention avant l'envoi si besoin.";
+$string['signvetnomobile'] = "Courriel seul";
+$string['phonecountry'] = "Indicatif du pays";
+$string['phonecountryemailonly'] = " : signature par courriel seul";
+$string['phonecountryfrance'] = "France (+33), ou indicatif saisi dans le numéro";
+$string['phoneismobile'] = "Ce numéro est un mobile";
+$string['phonemobileinfo'] = "Signature électronique : le code de signature est envoyé par SMS. Pour chaque téléphone ci-dessous, "
+    . "choisissez l'indicatif du pays et cochez « Ce numéro est un mobile » seulement s'il s'agit bien d'un "
+    . "mobile. Sans cette confirmation (pas de mobile, ligne fixe), la personne signera par courriel seul.";
+$string['phonenotmobile'] = "Ce numéro n'est pas reconnu comme un mobile du pays indiqué. Vérifiez le numéro et l'indicatif "
+    . "du pays (le numéro peut aussi être saisi avec son indicatif : +32..., 0041...) ou décochez la "
+    . "case : la personne signera alors par courriel seul.";

@@ -150,6 +150,7 @@ $checklistsbytheme = stage_get_theme_checklists(array_keys($themes));
 $requestquestionsbytheme = stage_get_request_questions_by_theme(array_keys($themes));
 
 $mform = new student_register_form($baseurl, [
+    'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
     'themes' => $themes,
     'templates' => $templates,
     'referentteachers' => $referentteachers,
@@ -336,6 +337,7 @@ if ($mform->is_cancelled()) {
             $detail->tutorname = $data->tutorname;
             $detail->tutorfunction = $data->tutorfunction;
             $detail->tutorphone = $data->tutorphone;
+            stage_copy_phone_mobile_flags($detail, $data, $entry ? (int) $entry->id : 0);
             $detail->tutoremail = $data->tutoremail;
             $detail->nightpresence = !empty($data->nightpresence) ? 1 : 0;
             $detail->sundaypresence = !empty($data->sundaypresence) ? 1 : 0;
