@@ -154,6 +154,51 @@ final class signvet_test extends \advanced_testcase {
     }
 
     /**
+     * Réglage du site « tous les signataires en même temps » : l'établissement est joint à la
+     * demande des autres parties, aucune étape 2 n'est créée, et la convention est marquée signée
+     * dès que tous ont signé.
+     */
+    public function test_all_parties_can_be_asked_at_the_same_time(): void {
+        global $DB;
+
+        [$stage, $entry, $context] = $this->prepare();
+        set_config('signvetsimultaneous', 1, 'mod_stage');
+        $establishment = manager::establishment($stage)['signers'][0]['email'];
+        $request = $this->send($stage, $entry, $context);
+
+        $this->assertSame(manager::STATE_SENT, $request->state);
+        $this->assertSame(manager::PHASE_PARTIES, (int) $request->phase);
+        $this->assertTrue(manager::includes_establishment($request));
+        $ref = $this->service->refs()[0];
+        $this->assertEqualsCanonicalizing(
+            ['etudiant@example.com', 'tuteur@example.com', 'clinique@example.com', 'referent@example.com', $establishment],
+            $this->service->emails($ref)
+        );
+        $this->assertStringContainsString(
+            get_string('signvetorderinfo_together', 'mod_stage'),
+            manager::readonly_status($stage, $entry)
+        );
+
+        // L'établissement peut signer avant les autres : la demande reste en cours.
+        $this->service->sign($ref, $establishment);
+        manager::advance((int) $request->id);
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+
+        // Le réglage retiré entre-temps ne change rien à une demande déjà partie.
+        set_config('signvetsimultaneous', 0, 'mod_stage');
+        $this->service->sign($ref);
+        manager::advance((int) $request->id);
+        $this->assertSame(manager::STATE_COMPLETED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->assertCount(1, $this->service->refs());
+        $this->assertFalse($this->establishment_request((int) $entry->id));
+        $this->assertSame(
+            STAGE_CONVENTION_SIGNED,
+            (int) $DB->get_field('stage_entry', 'conventionstatus', ['id' => $entry->id])
+        );
+        $this->assertNull(manager::resumable_parent((int) $entry->id));
+    }
+
+    /**
      * L'établissement signe en dernier : il n'est pas sollicité tant que les autres parties n'ont
      * pas toutes signé, puis il reçoit, seul, le PDF qu'elles ont signé. La convention n'est
      * marquée signée qu'après sa signature, avec le PDF final et les preuves des deux étapes.

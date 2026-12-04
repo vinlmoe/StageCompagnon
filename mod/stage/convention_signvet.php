@@ -333,7 +333,7 @@ if ($parties && ($active || !$edited || $resumable)) {
     $table->data = $recipientrows($parties);
     if ($establishment) {
         $table->data = array_merge($table->data, $recipientrows($establishment));
-    } else {
+    } else if (!manager::includes_establishment($parties)) {
         $establishmentsigner = manager::establishment($stage);
         foreach ($establishmentsigner['signers'] as $signer) {
             $table->data[] = [
@@ -347,17 +347,15 @@ if ($parties && ($active || !$edited || $resumable)) {
         }
     }
 } else if ($enabled && $edited) {
-    $preview = manager::parties($stage, $entry);
-    $establishmentsigner = manager::establishment($stage);
-    $preview['errors'] = array_merge($preview['errors'], $establishmentsigner['errors']);
-    foreach (array_merge($preview['signers'], $establishmentsigner['signers']) as $signer) {
+    $preview = manager::signers($stage, $entry);
+    foreach (array_merge($preview['signers'], $preview['establishment']) as $signer) {
         $roles = array_map(fn($role) => get_string('signvetrole_' . $role, 'mod_stage'), $signer['roles']);
         $table->data[] = [
             implode(', ', $roles),
             s(trim($signer['firstname'] . ' ' . $signer['lastname'])),
             s($signer['email']),
             $signer['mobile'] !== '' ? s($signer['mobile']) : get_string('signvetnomobile', 'mod_stage'),
-            in_array('establishment', $signer['roles'], true)
+            $signer['roles'] === ['establishment'] && $preview['establishment']
                 ? get_string('signvetestablishmentlast', 'mod_stage')
                 : get_string('signvetrecipientstatus_none', 'mod_stage'),
             '',
@@ -366,7 +364,9 @@ if ($parties && ($active || !$edited || $resumable)) {
 }
 if ($table->data) {
     echo $OUTPUT->heading(get_string('signvetsigners', 'mod_stage'), 3);
-    echo html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage'));
+    // Circuit de la demande affichée ; à défaut de demande, celui que le site réserve au prochain envoi.
+    $together = $preview ? !$preview['establishment'] : ($parties && manager::includes_establishment($parties));
+    echo html_writer::tag('p', get_string($together ? 'signvetorderinfo_together' : 'signvetorderinfo', 'mod_stage'));
     echo html_writer::table($table);
     echo html_writer::tag('p', get_string('signvetmobileinfo', 'mod_stage'), ['class' => 'small text-muted']);
 }

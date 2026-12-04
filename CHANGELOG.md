@@ -8,6 +8,13 @@ changements. À tenir à jour à chaque modification de `version.php`.
 ## Non publié
 
 ### mod_stage
+- Version `2026120401` (pas de changement de schéma).
+- Signature électronique : nouveau réglage du site « Solliciter tous les signataires en même
+  temps ». Coché, l'établissement est joint à la demande des autres parties : une seule demande
+  Sign.vet, chacun signe quand il le souhaite, et la convention est marquée signée dès que tous
+  ont signé. Décoché (défaut), l'établissement reste sollicité en dernier. Le réglage vaut pour
+  les nouveaux envois ; une demande déjà partie garde son circuit. Pages de suivi, rappel à
+  l'étudiant et guides adaptés.
 - Signature électronique : la tâche planifiée ne relit plus une demande envoyée chez Sign.vet
   qu'une fois par jour, au lieu de toutes les deux heures, pour ne pas surcharger le service.
   En contrepartie, l'état est relu à l'ouverture d'une page de suivi (DEVE, étudiant, enseignant

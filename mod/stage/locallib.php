@@ -8339,7 +8339,13 @@ function stage_convention_reminder_situation(stdClass $entry, $lang = null) {
         default:
             $pending = \mod_stage\local\signvet\manager::pending_signers_label((int) $entry->id, $lang);
             if ($pending !== '') {
-                return $strings->get_string('conventionremindersituation_signing', 'mod_stage', $pending, $lang);
+                // La mention « l'établissement signe en dernier » ne vaut pas pour une demande qui
+                // le sollicite avec les autres parties.
+                $request = \mod_stage\local\signvet\manager::active_request((int) $entry->id);
+                $together = $request && (int) $request->phase === \mod_stage\local\signvet\manager::PHASE_PARTIES
+                    && \mod_stage\local\signvet\manager::includes_establishment($request);
+                $key = $together ? 'conventionremindersituation_signingtogether' : 'conventionremindersituation_signing';
+                return $strings->get_string($key, 'mod_stage', $pending, $lang);
             }
             $key = \mod_stage\local\signvet\manager::active_request((int) $entry->id) ? 'sending' : 'edited';
     }

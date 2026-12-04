@@ -1480,12 +1480,15 @@ $string['privacy:metadata:stage_placement_offer:tutoremail'] = 'Le courriel du m
 // Signature électronique des conventions par Sign.vet.
 $string['conventionestablishmentsignatoryemail'] = 'Courriel de la personne ayant délégation de signature';
 $string['conventionestablishmentsignatoryemail_help'] = "Adresse à laquelle la demande de signature électronique de l'établissement est envoyée. Cette "
-    . "personne signe en dernier, une fois que toutes les autres parties ont signé. Obligatoire si les "
+    . "personne signe en dernier, une fois que toutes les autres parties ont signé, ou en même temps qu'elles si "
+    . "le site est réglé ainsi. Obligatoire si les "
     . "conventions sont signées par Sign.vet.";
 $string['conventionsignmode'] = 'Signature des conventions';
 $string['conventionsignmode_help'] = "« Papier » : la convention est imprimée, signée à la main, puis la DEVE la marque signée en joignant "
     . "éventuellement le scan. « Sign.vet » : la DEVE envoie la convention en signature électronique ; "
-    . "chaque partie reçoit une invitation par courriel, l'établissement signe en dernier, et la convention "
+    . "chaque partie reçoit une invitation par courriel, l'établissement signe en dernier (ou en même temps "
+    . "que les autres, selon le "
+    . "réglage du site), et la convention "
     . "signée est récupérée automatiquement avec son fichier de preuve. Le circuit papier reste possible "
     . "convention par convention.";
 $string['conventionsignmode_paper'] = 'Papier';
@@ -1550,6 +1553,8 @@ $string['signvetnotifysubject'] = 'Convention de {$a->student} : signature élec
 $string['signvetnotsent'] = "Cette demande n'est pas en cours chez Sign.vet.";
 $string['signvetorderinfo'] = "L'établissement est sollicité en dernier : sa demande de signature part automatiquement quand toutes "
     . "les autres parties ont signé.";
+$string['signvetorderinfo_together'] = "Toutes les parties, établissement compris, sont sollicitées en même temps et signent "
+    . "dans l'ordre où elles le souhaitent.";
 $string['signvetphase'] = 'Étape';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Établissement';
@@ -1569,6 +1574,11 @@ $string['signvetpurge'] = 'Supprimer le document chez Sign.vet après récupéra
 $string['signvetpurge_desc'] = 'Une fois la convention signée enregistrée dans Moodle, elle est supprimée chez Sign.vet sans '
     . 'attendre les 30 jours de sa suppression automatique. Le fichier de preuve y reste disponible.';
 $string['signvetreason'] = 'Motif ou erreur';
+$string['signvetsimultaneous'] = 'Solliciter tous les signataires en même temps';
+$string['signvetsimultaneous_desc'] = "Si la case est cochée, l'établissement reçoit sa demande de signature en même temps que "
+    . "les autres parties, dans une seule demande, et chacun signe quand il le souhaite. Sinon, l'établissement "
+    . "n'est sollicité qu'en dernier, une fois toutes les autres signatures réunies. Le réglage vaut pour les "
+    . "nouveaux envois ; les demandes déjà parties suivent le circuit avec lequel elles ont été envoyées.";
 $string['signvetrecipientstatus_completed'] = 'A signé';
 $string['signvetrecipientstatus_created'] = 'À solliciter';
 $string['signvetrecipientstatus_in_progress'] = 'Signature en cours';
@@ -1595,7 +1605,8 @@ $string['signvetsendpending'] = "Sign.vet n'a pas pu être joint ({\$a}). L'envo
 $string['signvetsent'] = 'La convention a été envoyée en signature : les signataires reçoivent leur invitation par courriel.';
 $string['signvetsettings'] = 'Signature électronique des conventions (Sign.vet)';
 $string['signvetsettings_desc'] = "Option facultative. Les conventions éditées sont envoyées à Sign.vet, signées par chaque partie "
-    . "puis, en dernier, par l'établissement ; la convention signée et son fichier de preuve sont récupérés "
+    . "puis, en dernier, par l'établissement (ou par tous en même temps, selon le réglage ci-dessous) ; "
+    . "la convention signée et son fichier de preuve sont récupérés "
     . "et conservés dans Moodle. L'identifiant et le jeton sont fournis par Sign.vet.";
 $string['signvetshortcut'] = "Identifiant de l'éditeur (shortcut)";
 $string['signvetshortcut_desc'] = "Identifiant fourni par Sign.vet, placé dans l'adresse de chaque appel.";
@@ -1702,6 +1713,9 @@ $string['conventionremindersituation_signing'] = "Votre convention est en signat
     . "signée par : {\$a}. Signez-la si vous ne l'avez pas fait (courriel de Sign.vet), et prévenez les autres "
     . "signataires : ils viennent d'être relancés par courriel. L'établissement signe en dernier, une fois les "
     . "autres signatures réunies.";
+$string['conventionremindersituation_signingtogether'] = "Votre convention est en signature électronique et n'a pas encore "
+    . "été signée par : {\$a}. Signez-la si vous ne l'avez pas fait (courriel de Sign.vet), et prévenez les autres "
+    . "signataires : ils viennent d'être relancés par courriel.";
 $string['selfevalquestionnaire'] = 'Auto-évaluation';
 $string['selfevalfinal'] = "L'envoi de l'auto-évaluation est définitif : vous ne pourrez plus la modifier, ni les jours "
     . "effectifs. En cas d'erreur, seule la scolarité peut rouvrir la saisie.";
