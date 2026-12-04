@@ -1,5 +1,5 @@
 % Analyse et tests de mod_stage et mod_stagesynthesis avant mise en production (version 2026120209) :
-% constats, sans correction.
+% constats, puis corrections apportées par la version 2026120400 (dernière section).
 % Compilation : latexmk -pdf analyse-avant-production.tex
 \documentclass[11pt,a4paper]{article}
 \usepackage[french]{babel}
@@ -79,6 +79,12 @@ qu'ils ne sont pas corrigés, l'option Sign.vet ne devrait pas être activée en
     le code de signature par SMS (\ref{s:mobile}).
 \end{enumerate}
 
+\noindent\textbf{Suites.} Les défauts de ce rapport sont corrigés par la version
+\code{2026120400} (\code{mod_stage}~0.7.0, \code{mod_stagesynthesis}~0.3.0) : voir la
+section~\ref{sec:suites}, qui dit aussi ce qui reste ouvert. Les sections intermédiaires
+décrivent l'état analysé, version \code{2026120209}.
+
+\medskip
 \noindent Hors Sign.vet, un défaut majeur touche l'import CSV : la confirmation d'une ligne en
 recoupement abîme les lettres accentuées d'un fichier enregistré par Excel (\ref{i:csv}). Le
 défaut du fuseau horaire relevé le 29~novembre n'a pas été traité (\ref{i:fuseau}). S'y ajoutent
@@ -356,5 +362,102 @@ l'ordre des ex æquo du mode « le plus d'étudiants placés », désormais déc
     le premier import CSV de la DEVE ; corriger \ref{s:perime} à \ref{s:mobile} et jouer le
     circuit sur la préproduction avant d'activer Sign.vet dans une promotion.
 \end{itemize}
+
+\section{Suites : corrections de la version \texttt{2026120400}}\label{sec:suites}
+
+Les constats ci-dessus ont été corrigés dans \code{mod_stage}~0.7.0 (\code{2026120400}) et
+\code{mod_stagesynthesis}~0.3.0 (\code{2026120400}). Les reproductions des défauts majeurs sont
+devenues des tests de non-régression, joués avec la suite du module
+(\code{tests/signvet_corrections_test.php}, \code{tests/production_corrections_test.php}).
+
+\subsection{Défauts majeurs}
+
+\begin{itemize}
+  \item \textbf{\ref{s:perime} Document périmé.} L'envoi garde une empreinte des données de la
+    convention (dates, organisme, détail, plages et jours). Si elle a changé, le PDF signé par les
+    parties n'est plus proposé à l'établissement seul ; la page le signale et un nouvel envoi à
+    tous est demandé.
+  \item \textbf{\ref{s:annulation} Annulation refusée.} La demande reste « en cours
+    d'annulation » tant que le service ne l'a pas annulée ; seuls « déjà annulée » et
+    « inconnue » valent annulation. La tâche réessaie, l'auteur de l'envoi est prévenu une fois,
+    un nouvel envoi est impossible entre-temps.
+  \item \textbf{\ref{s:preuve} Preuve.} Redemandée par la tâche pendant 30~jours et par un bouton
+    de la page de suivi ; alerte après douze échecs.
+  \item \textbf{\ref{s:mobile} Mobiles.} Le zéro italien n'est plus retiré. Un numéro national
+    étranger laissé sur « France » ne peut pas être distingué d'un numéro français par sa seule
+    forme : pour un stage à l'étranger, le formulaire exige désormais le pays d'un mobile confirmé
+    de l'organisme ou du maître de stage.
+  \item \textbf{\ref{i:csv} Import CSV.} Le fichier est converti en UTF-8 avant d'être gardé pour
+    la confirmation.
+  \item \textbf{\ref{i:fuseau} Fuseau horaire : atténué, non corrigé.} Le stockage des dates
+    n'est pas modifié, ce qui demanderait de reprendre toutes les comparaisons de dates du module.
+    Le réglage \code{forcetimezone} est désormais écrit dans \code{INSTALL.md}, et la page des
+    réglages du plugin affiche un avertissement tant que le site ne l'impose pas. \textbf{Il
+    reste à l'imposer sur la production.}
+\end{itemize}
+
+\subsection{Défauts mineurs}
+
+Corrigés : l'échappement du message du service ; la fin de validité du lien du maître de stage ;
+l'annulation distante d'un envoi à la réponse perdue ; l'annulation reprise par une tâche quand
+le verrou est pris ; l'isolement des demandes dans la tâche de suivi, qui continue aussi quand
+l'option est désactivée sur le site ; la relance manquée ; le transfert entre promotions, bloqué
+pendant une demande ; les données personnelles (recherche, export sans le fichier de preuve,
+dissociation) ; la sauvegarde, qui reprend les demandes signées avec leurs fichiers ; le secret
+de l'appel entrant, d'au moins 24~caractères ; l'index unique sur \code{viewtoken}, chaque
+demande ayant désormais un jeton ; le dépôt après coup du scan d'une convention papier ; les
+transactions de la tâche d'appariement ; la reprise des annonces et relances non parties ; la
+confirmation de l'import StageVet liée à sa prévisualisation ; la question de recoupement dans
+les formulaires de convention, posée quand la période change ; l'avertissement du dernier jour ;
+le type des rapports de stage ; les homonymes de l'import StageVet ; l'étape \code{2026100200},
+rejouable ; les invitations en double de \code{send_teacher_eval_requests}, bornées à un paquet
+de vingt.
+
+\paragraph{Constat retiré.} « Détail de convention en double » était inexact :
+\code{stage_convention_detail} porte bien un index unique sur \code{entryid}
+(\code{db/install.xml}), aucun doublon ne peut exister.
+
+\paragraph{Laissés en l'état, en connaissance de cause.}
+\begin{itemize}
+  \item Une activité repassée à la signature manuscrite ne renvoie plus une demande en échec par
+    Sign.vet : c'est le sens du réglage. Ses demandes en cours vont à leur terme, et le dépôt
+    d'une convention signée, qui les annule, en avertit désormais.
+  \item Supprimer une activité annule ses demandes en cours chez Sign.vet, même si elle est
+    restaurée depuis la corbeille : écrit dans \code{INSTALL.md}.
+  \item L'appel entrant n'a pas de limite d'essais ; le secret long la rend sans objet, et il ne
+    permet que de faire relire une demande.
+  \item L'ordre des ex æquo de l'appariement reste celui que décrit le commentaire du code.
+\end{itemize}
+
+\subsection{Livraison}
+
+Les numéros de version sont montés : \code{mod_stage} \code{2026120400}, publication 0.7.0 ;
+\code{mod_stagesynthesis} \code{2026120400}, publication 0.3.0, dépendance \code{2026120400}.
+\code{CHANGELOG.md} date cette publication.
+
+\textbf{Reste à faire avant d'activer Sign.vet}, et que le code ne peut pas faire : un circuit
+complet sur la préproduction du service réel (les corrections sont vérifiées contre le faux
+service des tests) ; imposer le fuseau horaire ; vérifier le cron.
+
+\subsection{Vérifications rejouées}
+
+Sur le même environnement que la section~\ref{sec:tests} (Moodle~4.5.16, PHP~8.3, PostgreSQL~16),
+avec la version \code{2026120400} :
+
+\begin{itemize}
+  \item style : \code{phpcs}, zéro erreur et zéro avertissement ;
+  \item tests unitaires : 422~tests et plus de 7\,300~assertions pour \code{mod_stage}, dont
+    dix-sept nouveaux tests de non-régression ; 9~tests pour \code{mod_stagesynthesis} ; tous passent ;
+  \item Behat : 18~scénarios, 406~étapes, tous passent ;
+  \item mises à niveau : onze versions d'origine, de \code{2026091100} à \code{2026120209},
+    donnent les colonnes et les index d'une installation neuve, sans perte de stage ; un site en
+    \code{2026120209} portant une demande Sign.vet en cours et une étape~2 sans jeton se met à
+    niveau, puis la demande aboutit (\code{check_database_schema.php} : structure correcte) ;
+  \item parcours : les 96~étapes des neuf processus « stage » passent ; les pages Sign.vet
+    ouvertes par chaque rôle répondent comme attendu.
+\end{itemize}
+
+La correction n'a pas été essayée contre le service Sign.vet réel : le conteneur de test n'y a
+pas accès.
 
 \end{document}
