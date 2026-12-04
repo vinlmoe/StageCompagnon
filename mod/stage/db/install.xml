@@ -635,7 +635,7 @@
         <FIELD NAME="phase" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="1" SEQUENCE="false" COMMENT="1 = parties hors établissement, 2 = établissement"/>
         <FIELD NAME="externalref" TYPE="char" LENGTH="36" NOTNULL="true" SEQUENCE="false" COMMENT="Référence de la demande chez Sign.vet (UUID choisi par le module)"/>
         <FIELD NAME="documentref" TYPE="char" LENGTH="36" NOTNULL="true" SEQUENCE="false" COMMENT="Référence du document chez Sign.vet"/>
-        <FIELD NAME="viewtoken" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="Jeton de consultation du suivi des signatures, remis au maître de stage (étape 1 seulement)"/>
+        <FIELD NAME="viewtoken" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="Jeton de consultation du suivi des signatures ; seul celui de l'étape 1 est remis au maître de stage"/>
         <FIELD NAME="state" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="pending" SEQUENCE="false" COMMENT="pending, sent, completed, refused, expired, cancelling, cancelled ou failed"/>
         <FIELD NAME="step" TYPE="int" LENGTH="2" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Avancement de la création chez Sign.vet : 0 demande, 1 signataires, 2 document, 3 envoi, 4 envoyée"/>
         <FIELD NAME="attempts" TYPE="int" LENGTH="4" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Appels en échec consécutifs"/>
@@ -644,6 +644,7 @@
         <FIELD NAME="sourcehash" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="SHA-256 du PDF envoyé"/>
         <FIELD NAME="signedhash" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="SHA-256 du PDF signé rapatrié"/>
         <FIELD NAME="proofhash" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="SHA-256 du fichier de preuve rapatrié"/>
+        <FIELD NAME="datahash" TYPE="char" LENGTH="64" NOTNULL="false" SEQUENCE="false" COMMENT="Étape 1 : SHA-256 des données de la convention à l'envoi (dates, organisme, détail), pour ne pas soumettre à l'établissement un PDF signé que le stage ne décrit plus"/>
         <FIELD NAME="lasterror" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Dernière erreur, ou motif de l'arrêt"/>
         <FIELD NAME="createdby" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="Membre de la DEVE qui a envoyé la convention en signature"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>

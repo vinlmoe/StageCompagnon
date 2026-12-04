@@ -96,6 +96,9 @@ $mform = new convention_review_form($baseurl, [
     // Activité qui signe par Sign.vet : deux boutons de validation remplacent la case, l'un envoie
     // la convention en signature électronique, l'autre en fait une convention papier.
     'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
+    'abroad' => !empty($entry->abroad),
+    'stageid' => (int) $stage->id, 'entryuserid' => (int) $entry->userid, 'entryid' => (int) $entry->id,
+    'overlapknownperiod' => [(int) $entry->datestart, (int) $entry->dateend],
     // Rappelle à la DEVE si l'étudiant et/ou l'enseignant référent a déjà demandé une convention
     // papier, pour expliquer pourquoi la case juste en dessous est précochée le cas échéant.
     'paperrequestedinfo' => $paperrequestedinfo !== null

@@ -1,17 +1,13 @@
 # Analyse et tests avant mise en production
 
-Outils du rapport `docs/audit/analyse-avant-production.tex` (version `2026120209`). Ils se jouent
+Outils du rapport `docs/audit/analyse-avant-production.tex` (analyse de la version `2026120209`,
+corrections de la version `2026120400`). Ils se jouent
 sur un Moodle de test (4.5, PostgreSQL), jamais sur la production.
 
-- `production_review_repro_test.php` : reproductions des défauts majeurs S1 à S4 et I1 du rapport.
-  **Un test qui réussit atteste que le défaut est présent** ; une fois le défaut corrigé, le test
-  correspondant échoue et doit être retiré ou retourné en test de non-régression. Le fichier ne
-  fait pas partie de la suite du module :
-
-  ```sh
-  cp docs/audit/production/production_review_repro_test.php <moodle>/mod/stage/tests/
-  cd <moodle> && vendor/bin/phpunit --testdox mod/stage/tests/production_review_repro_test.php
-  ```
+- Les reproductions des défauts majeurs S1 à S4 et I1 (`production_review_repro_test.php`) ont été
+  retirées avec la version `2026120400`, qui corrige ces défauts : elles sont devenues les tests
+  de non-régression `mod/stage/tests/signvet_corrections_test.php` et
+  `mod/stage/tests/production_corrections_test.php`, joués avec la suite du module.
 
 - `upgrade_paths.sh` : installe les modules dans d'anciennes versions sur un Moodle nu, les peuple
   avec le jeu de démonstration quand le commit le fournit, les met à niveau vers la version

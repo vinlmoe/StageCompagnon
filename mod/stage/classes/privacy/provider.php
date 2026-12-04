@@ -227,6 +227,7 @@ class provider implements
             'entryid' => 'privacy:metadata:stage_signvet_request:entryid',
             'recipients' => 'privacy:metadata:stage_signvet_request:recipients',
             'state' => 'privacy:metadata:stage_signvet_request:state',
+            'lasterror' => 'privacy:metadata:stage_signvet_request:lasterror',
             'createdby' => 'privacy:metadata:stage_signvet_request:createdby',
             'timecreated' => 'privacy:metadata:stage_signvet_request:timecreated',
         ], 'privacy:metadata:stage_signvet_request');
@@ -308,6 +309,16 @@ class provider implements
             'studentid' => $userid,
             'teacherid' => $userid,
         ]);
+
+        // Membre de la DEVE qui a envoyé une convention en signature électronique.
+        $sql = "SELECT ctx.id
+                  FROM {context} ctx
+                  JOIN {course_modules} cm ON cm.id = ctx.instanceid AND ctx.contextlevel = :contextlevel
+                  JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+                  JOIN {stage_entry} e ON e.stageid = cm.instance
+                  JOIN {stage_signvet_request} sr ON sr.entryid = e.id
+                 WHERE sr.createdby = :createdby";
+        $contextlist->add_from_sql($sql, ['modname' => 'stage', 'contextlevel' => CONTEXT_MODULE, 'createdby' => $userid]);
 
         // Mobilité d'études validée par la DEVE, qui peut exister sans aucune saisie de stage.
         $sql = "SELECT ctx.id
@@ -422,6 +433,13 @@ class provider implements
                                                JOIN {stage_entry} e ON e.stageid = s.id
                                               WHERE cm.id = :instanceid", $params);
         }
+
+        $userlist->add_from_sql('createdby', "SELECT sr.createdby
+                                                FROM {course_modules} cm
+                                                JOIN {modules} m ON m.id = cm.module AND m.name = :modname
+                                                JOIN {stage_entry} e ON e.stageid = cm.instance
+                                                JOIN {stage_signvet_request} sr ON sr.entryid = e.id
+                                               WHERE cm.id = :instanceid", $params);
 
         foreach (['studentid', 'teacherid'] as $field) {
             $userlist->add_from_sql($field, "SELECT et.$field
@@ -624,8 +642,41 @@ class provider implements
                     );
                 }
 
-                $entryareas = ['signedconvention', STAGE_REPORT_FILEAREA, STAGE_SIGNVET_DOCUMENT_FILEAREA,
-                    STAGE_SIGNVET_PROOF_FILEAREA];
+                // Signature électronique : les demandes et l'avancement de chaque signataire, comme sur
+                // la page de suivi de l'étudiant (ni adresse, ni téléphone des autres signataires).
+                $signrequests = [];
+                foreach (\mod_stage\local\signvet\manager::requests((int) $entry->id) as $signrequest) {
+                    $signers = [];
+                    foreach (\mod_stage\local\signvet\manager::recipients($signrequest) as $recipient) {
+                        $signers[] = (object) [
+                            'roles' => implode(', ', array_map(
+                                fn($role) => get_string('signvetrole_' . $role, 'mod_stage'),
+                                $recipient['roles']
+                            )),
+                            'name' => trim($recipient['firstname'] . ' ' . $recipient['lastname']),
+                            'status' => $recipient['status'],
+                            'statustime' => !empty($recipient['statustime']) ? transform::datetime($recipient['statustime']) : null,
+                        ];
+                    }
+                    $signrequests[] = (object) [
+                        'phase' => get_string('signvetphase_' . (int) $signrequest->phase, 'mod_stage'),
+                        'state' => get_string('signvetstate_' . $signrequest->state, 'mod_stage'),
+                        'timecreated' => transform::datetime($signrequest->timecreated),
+                        'timecompleted' => $signrequest->timecompleted ? transform::datetime($signrequest->timecompleted) : null,
+                        'signers' => $signers,
+                    ];
+                }
+                if ($signrequests) {
+                    writer::with_context($context)->export_data(
+                        array_merge($subcontext, [get_string('signvetpagetitle', 'mod_stage')]),
+                        (object) ['requests' => $signrequests]
+                    );
+                }
+
+                // Le fichier de preuve de Sign.vet n'est pas exporté : il décrit aussi les autres
+                // signataires (adresse, téléphone, trace de leur signature), et les pages du module
+                // le réservent à la DEVE.
+                $entryareas = ['signedconvention', STAGE_REPORT_FILEAREA, STAGE_SIGNVET_DOCUMENT_FILEAREA];
                 foreach ($entryareas as $filearea) {
                     writer::with_context($context)->export_area_files($subcontext, 'mod_stage', $filearea, $entry->id);
                 }
@@ -986,6 +1037,51 @@ class provider implements
                 "UPDATE {stage_entry} SET $column = NULL, timemodified = :now WHERE stageid = :stageid AND $column $usersql",
                 array_merge($params, ['now' => time()])
             );
+        }
+
+        // Demandes de signature électronique des stages d'autrui. Le membre de la DEVE qui a envoyé
+        // la convention est dissocié (la colonne n'admet pas la valeur nulle : 0, « personne »).
+        // L'enseignant référent y figure aussi comme signataire, par son nom et son adresse : ils
+        // sont effacés, sa qualité et la date de sa signature restant au dossier de l'étudiant.
+        $emails = array_map(
+            fn($email) => \core_text::strtolower(trim((string) $email)),
+            $DB->get_fieldset_select('user', 'email', "id $usersql", $userparams)
+        );
+        $signrequests = $DB->get_records_sql(
+            "SELECT sr.id, sr.recipients, sr.createdby, e.userid
+               FROM {stage_signvet_request} sr
+               JOIN {stage_entry} e ON e.id = sr.entryid
+              WHERE e.stageid = :stageid",
+            ['stageid' => $cm->instance]
+        );
+        foreach ($signrequests as $signrequest) {
+            if (in_array((int) $signrequest->userid, $userids, true)) {
+                // Stage d'un utilisateur effacé : supprimé avec ses demandes, plus haut.
+                continue;
+            }
+            $update = [];
+            if (in_array((int) $signrequest->createdby, $userids, true)) {
+                $update['createdby'] = 0;
+            }
+            $recipients = json_decode((string) $signrequest->recipients, true);
+            $changed = false;
+            foreach (is_array($recipients) ? $recipients : [] as $index => $recipient) {
+                if (
+                    in_array('referent', $recipient['roles'] ?? [], true)
+                        && in_array(\core_text::strtolower(trim((string) ($recipient['email'] ?? ''))), $emails, true)
+                ) {
+                    $recipients[$index] = array_merge($recipient, [
+                        'firstname' => '', 'lastname' => '', 'email' => '', 'mobile' => '', 'refusal' => '',
+                    ]);
+                    $changed = true;
+                }
+            }
+            if ($changed) {
+                $update['recipients'] = json_encode($recipients);
+            }
+            if ($update) {
+                $DB->update_record('stage_signvet_request', (object) (['id' => $signrequest->id] + $update));
+            }
         }
 
         // Référent nommé dans le détail de convention : même raisonnement.

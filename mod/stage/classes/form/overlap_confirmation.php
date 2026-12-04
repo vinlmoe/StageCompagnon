@@ -60,13 +60,15 @@ trait overlap_confirmation {
         if (!$userid || !$periods || stage_validate_periods($periods) !== null) {
             return [];
         }
-        return stage_find_overlapping_entries(
-            $stageid,
-            $userid,
-            min(array_column($periods, 'datestart')),
-            max(array_column($periods, 'dateend')),
-            $excludeentryid
-        );
+        $datestart = min(array_column($periods, 'datestart'));
+        $dateend = max(array_column($periods, 'dateend'));
+        // Formulaires de convention : la question a déjà reçu sa réponse à l'enregistrement du
+        // stage, elle n'est reposée que si la période change.
+        $known = $this->_customdata['overlapknownperiod'] ?? null;
+        if ($known && (int) $known[0] === (int) $datestart && (int) $known[1] === (int) $dateend) {
+            return [];
+        }
+        return stage_find_overlapping_entries($stageid, $userid, $datestart, $dateend, $excludeentryid);
     }
 
     /**

@@ -60,6 +60,9 @@ class run_placement_matching extends \core\task\scheduled_task {
             try {
                 $sent = \mod_stage\local\placement_notifier::reminders($stage, $cm, $theme);
             } catch (\Throwable $e) {
+                if ($DB->is_transaction_started()) {
+                    $DB->force_transaction_rollback();
+                }
                 mtrace("mod_stage : relance de la thématique {$theme->id} en échec : " . $e->getMessage());
                 continue;
             }
@@ -79,6 +82,11 @@ class run_placement_matching extends \core\task\scheduled_task {
                 // la date ou désactivé l'option pendant le traitement des thématiques précédentes.
                 $result = stage_placement_run_matching($theme, null, true, null, true);
             } catch (\Throwable $e) {
+                // Transaction restée ouverte par l'échec : annulée ici, sans quoi les thématiques
+                // suivantes s'y écriraient et seraient annulées avec elle en fin de tâche.
+                if ($DB->is_transaction_started()) {
+                    $DB->force_transaction_rollback();
+                }
                 mtrace("mod_stage : appariement de la thématique {$theme->id} en échec : " . $e->getMessage());
                 continue;
             }

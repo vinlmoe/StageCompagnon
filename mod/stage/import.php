@@ -93,7 +93,9 @@ if (optional_param('confirmimport', 0, PARAM_INT) && data_submitted() && confirm
     \mod_stage\local\import_preview::delete('csv', $stage->id);
     [$uploadpath, $uploaderror] = stage_get_uploaded_file('csvfile');
     if ($uploadpath) {
-        $content = file_get_contents($uploadpath);
+        // Contenu converti en UTF-8 dès la lecture : un fichier enregistré par Excel (Windows-1252)
+        // ne survivrait pas, accents compris, à son stockage en JSON jusqu'à la confirmation.
+        $content = \mod_stage\local\csv_importer::to_utf8(file_get_contents($uploadpath));
         $import = \mod_stage\local\csv_importer::entries($stage, $context, $content);
         $results = $import['results'];
         $uploaderror = $import['error'];

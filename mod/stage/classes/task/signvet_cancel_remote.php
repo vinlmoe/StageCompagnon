@@ -42,19 +42,23 @@ class signvet_cancel_remote extends \core\task\adhoc_task {
     }
 
     /**
-     * Exécute la tâche. Une panne du service la fait rejouer plus tard ; un refus (demande déjà
-     * signée, expirée ou annulée) la termine : il n'y a plus rien à annuler.
+     * Exécute la tâche. Une panne du service, un jeton refusé ou des réglages incomplets la font
+     * rejouer plus tard ; elle se termine quand la demande est annulée, ou n'a plus à l'être (déjà
+     * signée, expirée, annulée ou inconnue du service).
      *
      * @return void
      */
     public function execute() {
-        if (!manager::is_configured()) {
-            return;
+        if (!manager::has_credentials()) {
+            // Raccourci ou jeton retiré des réglages : l'annulation attend qu'ils soient remis.
+            throw new \moodle_exception('signvetnotenabled', 'mod_stage');
         }
         try {
             manager::client()->cancel_transaction((string) $this->get_custom_data()->externalref);
         } catch (api_exception $e) {
-            if ($e->is_transient()) {
+            // Seuls « plus au statut Envoyée » et « demande inconnue » disent qu'il n'y a plus rien
+            // à annuler. Un jeton refusé ou un accès interdit laisse la demande ouverte chez Sign.vet.
+            if (!$e->has_service_code('07-05-005') && $e->httpcode !== 404) {
                 throw $e;
             }
             mtrace('Sign.vet : annulation sans objet (' . $e->summary() . ').');

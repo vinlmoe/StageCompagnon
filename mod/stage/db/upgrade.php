@@ -1084,8 +1084,17 @@ function xmldb_stage_upgrade($oldversion) {
                 'teacher' => get_string('evaltype_teacher', 'mod_stage'),
                 'tutor' => get_string('evaltype_tutor', 'mod_stage'),
             ];
-            $themes = $DB->get_records('stage_theme', null, 'stageid, sortorder, id', 'id, stageid, name');
+            // Rejouable après une interruption : la reprise se fait dans une transaction, et une
+            // thématique déjà rattachée à une liste (transaction validée, table pas encore
+            // supprimée) n'en reçoit pas une seconde.
+            $themes = $DB->get_records(
+                'stage_theme',
+                null,
+                'stageid, sortorder, id',
+                'id, stageid, name, studentlistid, teacherlistid, tutorlistid'
+            );
             $createdlists = [];
+            $transaction = $DB->start_delegated_transaction();
             foreach ($themes as $theme) {
                 $rows = $DB->get_records_sql(
                     'SELECT q.id, q.evaltype
@@ -1101,7 +1110,7 @@ function xmldb_stage_upgrade($oldversion) {
                 }
                 $update = (object) ['id' => $theme->id];
                 foreach ($bytype as $evaltype => $questionids) {
-                    if (!isset($labels[$evaltype])) {
+                    if (!isset($labels[$evaltype]) || !empty($theme->{$evaltype . 'listid'})) {
                         continue;
                     }
                     $key = $theme->stageid . '|' . $evaltype . '|' . implode(',', $questionids);
@@ -1128,6 +1137,7 @@ function xmldb_stage_upgrade($oldversion) {
                     $DB->update_record('stage_theme', $update);
                 }
             }
+            $transaction->allow_commit();
             $dbman->drop_table($oldtable);
         }
 
@@ -1493,6 +1503,25 @@ function xmldb_stage_upgrade($oldversion) {
         }
 
         upgrade_mod_savepoint(true, 2026120202, 'stage');
+    }
+
+    if ($oldversion < 2026120400) {
+        // Signature électronique : empreinte des données de la convention à l'envoi de l'étape 1.
+        // Une étape 1 déjà signée n'en a pas : elle ne peut plus être renvoyée à l'établissement
+        // seul, la convention repart vers toutes les parties.
+        $table = new xmldb_table('stage_signvet_request');
+        $field = new xmldb_field('datahash', XMLDB_TYPE_CHAR, '64', null, null, null, null, 'proofhash');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        // Un jeton de consultation pour chaque demande, étape 2 comprise : l'index unique du champ
+        // n'admet qu'une valeur nulle sur SQL Server.
+        $requestids = $DB->get_fieldset_select('stage_signvet_request', 'id', 'viewtoken IS NULL');
+        foreach ($requestids as $requestid) {
+            $DB->set_field('stage_signvet_request', 'viewtoken', bin2hex(random_bytes(32)), ['id' => $requestid]);
+        }
+
+        upgrade_mod_savepoint(true, 2026120400, 'stage');
     }
 
     return true;

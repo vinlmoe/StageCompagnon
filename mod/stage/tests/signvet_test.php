@@ -516,10 +516,10 @@ final class signvet_test extends \advanced_testcase {
         $this->assertStringContainsString(get_string('signvetsummary_running', 'mod_stage'), $html);
         $this->assertStringNotContainsString('@example.com', $html);
 
-        // L'étape 2 ne porte pas de jeton, et n'adresse pas de second courriel au maître de stage.
+        // L'étape 2 n'adresse pas de second courriel au maître de stage, et son jeton n'ouvre rien.
         $this->service->sign($request->externalref);
         manager::advance((int) $request->id);
-        $this->assertNull($this->establishment_request((int) $entry->id)->viewtoken);
+        $this->assertNull(manager::entry_by_view_token($this->establishment_request((int) $entry->id)->viewtoken));
         $this->assertCount(1, $sink->get_messages());
 
         stage_delete_entries([$entry->id], $context);

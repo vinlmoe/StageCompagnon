@@ -32,6 +32,9 @@ namespace mod_stage\task;
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class send_teacher_eval_requests extends \core\task\adhoc_task {
+    /** @var int Stages par tâche (voir \mod_stage\local\csv_importer::stagevet()). */
+    const BATCH = 20;
+
     /**
      * Envoie les invitations.
      *
@@ -59,8 +62,13 @@ class send_teacher_eval_requests extends \core\task\adhoc_task {
                 continue;
             }
             $student = $DB->get_record('user', ['id' => $entry->userid, 'deleted' => 0]);
-            if ($student && stage_notify_teachers_eval_request($stage, $cm, $entry, $student)) {
-                $sent++;
+            try {
+                if ($student && stage_notify_teachers_eval_request($stage, $cm, $entry, $student)) {
+                    $sent++;
+                }
+            } catch (\Throwable $e) {
+                // Une invitation en échec ne fait pas rejouer, et donc renvoyer, celles du paquet.
+                mtrace("mod_stage : invitation pour le stage $entryid en échec : " . $e->getMessage());
             }
         }
         mtrace("mod_stage : enseignants référents invités à évaluer $sent stage(s) importé(s).");

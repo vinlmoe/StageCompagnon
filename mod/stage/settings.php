@@ -28,6 +28,16 @@
 defined('MOODLE_INTERNAL') || die();
 
 if ($ADMIN->fulltree) {
+    // Les dates de stage sont des jours, enregistrés à minuit du fuseau de qui les saisit : si les
+    // comptes n'ont pas tous le même fuseau, un stage peut gagner ou perdre un jour d'un lecteur à
+    // l'autre. Le réglage du site « Imposer le fuseau horaire » l'évite.
+    if (empty($CFG->forcetimezone) || (string) $CFG->forcetimezone === '99') {
+        $settings->add(new admin_setting_heading(
+            'mod_stage/timezonewarning',
+            get_string('timezonewarning', 'mod_stage'),
+            html_writer::div(get_string('timezonewarning_desc', 'mod_stage'), 'alert alert-warning')
+        ));
+    }
     $settings->add(new admin_setting_heading(
         'mod_stage/signvetheading',
         get_string('signvetsettings', 'mod_stage'),
@@ -72,7 +82,7 @@ if ($ADMIN->fulltree) {
             'REMOTE_AES' => get_string('signvetsignaturetype_remoteaes', 'mod_stage'),
         ]
     ));
-    $settings->add(new admin_setting_configpasswordunmask(
+    $settings->add(new \mod_stage\local\signvet\secret_setting(
         'mod_stage/signvetwebhooksecret',
         get_string('signvetwebhooksecret', 'mod_stage'),
         get_string(

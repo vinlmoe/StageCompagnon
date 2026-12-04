@@ -995,6 +995,75 @@ final class placement_test extends \advanced_testcase {
     }
 
     /**
+     * Courriel refusé à l'envoi (adresse invalide, serveur indisponible) : l'annonce et la relance
+     * sont reprises plus tard pour les seuls étudiants concernés, un nombre borné de fois.
+     */
+    public function test_unsent_emails_are_retried(): void {
+        global $DB;
+
+        [$stage, $theme, [$a], [$s1, $s2]] = $this->fixture(2);
+        $cm = get_coursemodule_from_instance('stage', $stage->id, 0, false, MUST_EXIST);
+        $sink = $this->redirectEmails();
+        $DB->set_field('user', 'email', 'adresse invalide', ['id' => $s2->id]);
+
+        $failed = [];
+        $result = (object) ['assigned' => [$s1->id => $a->id, $s2->id => $a->id], 'unassigned' => []];
+        $this->assertSame(1, \mod_stage\local\placement_notifier::results($stage, $cm, $theme, $result, $failed));
+        $this->assertSame([(int) $s2->id], $failed);
+        $this->assertSame(1, \mod_stage\local\placement_notifier::send_reminders($stage, $cm, $theme, [$s1->id, $s2->id], $failed));
+        $this->assertSame([(int) $s2->id], $failed);
+        $this->assertDebuggingCalledCount(2);
+        $sink->clear();
+
+        // La tâche remet en file l'étudiant non joint, lui seul, pour plus tard.
+        $pending = function (string $class): array {
+            return array_values(\core\task\manager::get_adhoc_tasks($class));
+        };
+        foreach (
+            [
+                [\mod_stage\task\notify_placement_results::class, fn($attempt) => \mod_stage\task\notify_placement_results::queue(
+                    (int) $theme->id,
+                    $result,
+                    $attempt
+                )],
+                [\mod_stage\task\send_placement_reminders::class, fn($attempt) => \mod_stage\task\send_placement_reminders::queue(
+                    (int) $theme->id,
+                    [$s1->id, $s2->id],
+                    $attempt
+                )],
+            ] as [$class, $queue]
+        ) {
+            $queue(0);
+            $task = $pending($class)[0];
+            ob_start();
+            $task->execute();
+            ob_end_clean();
+            $DB->delete_records('task_adhoc', ['id' => $task->get_id()]);
+            $this->assertCount(1, $sink->get_messages());
+            $sink->clear();
+            $retries = $pending($class);
+            $this->assertCount(1, $retries);
+            $data = $retries[0]->get_custom_data();
+            $this->assertSame(1, (int) $data->attempt);
+            $targets = array_merge(array_keys((array) ($data->assigned ?? [])), (array) ($data->userids ?? []));
+            $this->assertEquals([$s2->id], $targets);
+            $this->assertGreaterThan(time() + 30 * MINSECS, $retries[0]->get_next_run_time());
+            $DB->delete_records('task_adhoc');
+
+            // Dernière reprise : plus rien n'est remis en file.
+            $queue(\mod_stage\local\placement_notifier::RETRIES);
+            $task = $pending($class)[0];
+            ob_start();
+            $task->execute();
+            ob_end_clean();
+            $DB->delete_records('task_adhoc', ['id' => $task->get_id()]);
+            $this->assertCount(0, $pending($class));
+            $this->assertDebuggingCalledCount(2);
+            $sink->clear();
+        }
+    }
+
+    /**
      * Le courriel de résultat nomme l'organisme attribué, mène à la page des organismes et dit, à
      * l'étudiant sans affectation, s'il peut déposer une demande hors liste.
      */

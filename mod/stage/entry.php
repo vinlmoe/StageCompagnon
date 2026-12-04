@@ -99,6 +99,9 @@ if ($editable && $reportmode != STAGE_REPORT_NONE) {
         'subdirs' => 0,
         'maxfiles' => 20,
         'maxbytes' => stage_max_upload_bytes($context),
+        // Documents, tableaux, présentations, images et archives : un rapport n'est ni un
+        // exécutable ni une page HTML, que d'autres comptes ouvriraient ensuite.
+        'accepted_types' => stage_report_accepted_types(),
     ];
     $reportform = new report_form(
         new moodle_url('/mod/stage/entry.php', ['id' => $cm->id, 'entryid' => $entryid]),
@@ -281,7 +284,9 @@ if (!empty($periods)) {
 // L'auto-évaluation ne se corrige plus une fois envoyée, alors qu'elle s'ouvre dès le premier jour
 // pour la saisie des jours effectifs : l'étudiant en est averti avant d'envoyer, et plus nettement
 // encore tant que son stage n'est pas terminé.
-$notended = !empty($entry->dateend) && time() < usergetmidnight((int) $entry->dateend);
+// Le dernier jour compte : le stage est en cours jusqu'à la fin de cette journée, comme pour les
+// actions en attente.
+$notended = !empty($entry->dateend) && time() < usergetmidnight((int) $entry->dateend) + DAYSECS;
 echo $OUTPUT->heading(get_string('selfevalquestionnaire', 'mod_stage'), 4);
 echo $OUTPUT->notification(
     $notended

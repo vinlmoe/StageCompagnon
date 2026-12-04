@@ -32,6 +32,22 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class convention_request_form extends \moodleform {
+    use overlap_confirmation;
+
+    /**
+     * Activité, étudiant et stage exclu du contrôle de recoupement, donnés par la page.
+     *
+     * @param array $data
+     * @return array [int $stageid, int $userid, int $excludeentryid]
+     */
+    protected function overlap_context(array $data): array {
+        return [
+            (int) ($this->_customdata['stageid'] ?? 0),
+            (int) ($this->_customdata['entryuserid'] ?? 0),
+            (int) ($this->_customdata['entryid'] ?? 0),
+        ];
+    }
+
     /** @var string[] Listes déroulantes obligatoires, dont la valeur doit figurer parmi les options. */
     const SELECT_FIELDS = ['conventionlang', 'conventiontemplateid', 'referentteacherid', 'yearsituation', 'stagetype'];
 
@@ -255,7 +271,9 @@ class convention_request_form extends \moodleform {
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
         // Un numéro confirmé comme mobile doit en avoir la forme (signature électronique).
-        $errors += stage_validate_phone_mobile_flags($data);
+        $errors += stage_validate_phone_mobile_flags($data, !empty($this->_customdata['abroad']));
+        // Dates modifiées ici : la question de recoupement est posée comme à l'enregistrement du stage.
+        $errors += $this->validate_overlap($data);
 
         // Une convention ne se demande pas pour un stage déjà commencé : les dates passées sont
         // refusées ici, contrairement aux formulaires de la DEVE (voir stage_validate_periods()).

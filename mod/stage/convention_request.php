@@ -122,6 +122,8 @@ $mform = new convention_request_form($baseurl, [
     'placementtheme' => ($canregister || $placementassignment)
         ? null : $DB->get_record('stage_theme', ['id' => $entry->themeid]),
     'abroad' => !empty($entry->abroad),
+    'stageid' => (int) $stage->id, 'entryuserid' => (int) $entry->userid, 'entryid' => (int) $entry->id,
+    'overlapknownperiod' => [(int) $entry->datestart, (int) $entry->dateend],
     'country' => (string) $entry->country,
 ]);
 

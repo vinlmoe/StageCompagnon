@@ -37,6 +37,9 @@ class restore_stage_activity_structure_step extends restore_activity_structure_s
     /** @var array Affectation restaurée => ancien identifiant de la saisie de stage qui en découle. */
     protected $placemententries = [];
 
+    /** @var array Ancien identifiant d'une demande de signature => {id, entryid, oldparentid} restaurés. */
+    protected $signvetrequests = [];
+
     /**
      * Déclare les chemins à restaurer.
      *
@@ -127,6 +130,10 @@ class restore_stage_activity_structure_step extends restore_activity_structure_s
             $paths[] = new restore_path_element(
                 'stage_convention_detail',
                 '/activity/stage/entries/entry/conventiondetails/conventiondetail'
+            );
+            $paths[] = new restore_path_element(
+                'stage_signvet_request',
+                '/activity/stage/entries/entry/signvetrequests/signvetrequest'
             );
             $paths[] = new restore_path_element(
                 'stage_answer',
@@ -660,6 +667,38 @@ class restore_stage_activity_structure_step extends restore_activity_structure_s
     }
 
     /**
+     * Restaure une demande de signature électronique signée : elle donne accès au PDF signé et au
+     * fichier de preuve, renommés ensuite d'après son nouvel identifiant (voir after_execute()).
+     *
+     * @param array $data
+     */
+    protected function process_stage_signvet_request($data) {
+        global $DB;
+
+        $data = (object) $data;
+        $oldid = $data->id;
+        unset($data->id);
+        $data->entryid = $this->get_new_parentid('stage_entry');
+        $data->createdby = (int) $this->get_mappingid('user', $data->createdby);
+        // Chaque demande a son jeton de consultation ; celui d'origine ne vaut pas pour la copie.
+        $data->viewtoken = bin2hex(random_bytes(32));
+        $data->step = 4;
+        $data->attempts = 0;
+        $data->lasterror = '';
+        $data->timechecked = time();
+        if ($DB->record_exists('stage_signvet_request', ['externalref' => $data->externalref])) {
+            // Activité dupliquée sur le site d'origine : la référence Sign.vet reste à l'original,
+            // la copie n'interroge jamais le service.
+            $data->externalref = \core\uuid::generate();
+            $data->remotestatus = \mod_stage\local\signvet\manager::REMOTE_COPY;
+        }
+        $newid = $DB->insert_record('stage_signvet_request', $data);
+        $this->signvetrequests[$oldid] = (object) [
+            'id' => $newid, 'entryid' => $data->entryid, 'oldparentid' => (int) $data->parentid,
+        ];
+    }
+
+    /**
      * Restaure une réponse à une question d'évaluation.
      *
      * @param array $data
@@ -744,7 +783,43 @@ class restore_stage_activity_structure_step extends restore_activity_structure_s
             $this->add_related_files('mod_stage', 'signedconvention', 'stage_entry');
             $this->add_related_files('mod_stage', STAGE_SIGNVET_DOCUMENT_FILEAREA, 'stage_entry');
             $this->add_related_files('mod_stage', STAGE_SIGNVET_PROOF_FILEAREA, 'stage_entry');
+            $this->relink_signvet_files();
             $this->add_related_files('mod_stage', STAGE_REPORT_FILEAREA, 'stage_entry');
+        }
+    }
+
+    /**
+     * Rattache les demandes de signature restaurées : étape 1 de chaque étape 2, puis fichiers,
+     * dont le nom porte l'identifiant de la demande. Les fichiers des demandes non restaurées
+     * (annulées, refusées) ne seraient plus atteignables : ils sont supprimés de la copie.
+     *
+     * @return void
+     */
+    protected function relink_signvet_files() {
+        global $DB;
+
+        foreach ($this->signvetrequests as $request) {
+            $parent = $request->oldparentid ? ($this->signvetrequests[$request->oldparentid] ?? null) : null;
+            $DB->set_field('stage_signvet_request', 'parentid', $parent ? $parent->id : 0, ['id' => $request->id]);
+        }
+        $contextid = $this->task->get_contextid();
+        $fs = get_file_storage();
+        foreach ([STAGE_SIGNVET_DOCUMENT_FILEAREA, STAGE_SIGNVET_PROOF_FILEAREA] as $area) {
+            // Deux passes : un nom d'arrivée peut être le nom de départ d'un autre fichier.
+            $renames = [];
+            foreach ($fs->get_area_files($contextid, 'mod_stage', $area, false, 'id', false) as $file) {
+                $request = preg_match('/^demande-(\d+)-(.+)$/', $file->get_filename(), $match)
+                    ? ($this->signvetrequests[(int) $match[1]] ?? null) : null;
+                if (!$request || (int) $request->entryid !== (int) $file->get_itemid()) {
+                    $file->delete();
+                    continue;
+                }
+                $file->rename('/', 'restauration-' . $request->id . '-' . $match[2]);
+                $renames[] = [$file, 'demande-' . $request->id . '-' . $match[2]];
+            }
+            foreach ($renames as [$file, $name]) {
+                $file->rename('/', $name);
+            }
         }
     }
 }

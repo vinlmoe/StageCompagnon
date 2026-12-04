@@ -22,6 +22,17 @@ Ou, depuis l'interface, se connecter en administrateur : Moodle détecte le
 plugin et propose de l'installer. Vérifier ensuite sa présence dans
 **Administration du site > Plugins > Activités**.
 
+**Fuseau horaire.** Les dates de stage sont des jours, enregistrés à minuit du
+fuseau de la personne qui les saisit. Pour qu'un stage ait les mêmes dates et la
+même durée pour tous, réglez *Administration du site > Lieu > Réglages du lieu >
+Imposer le fuseau horaire* (`forcetimezone`) sur le fuseau de l'établissement.
+Tant que ce réglage laisse chacun choisir son fuseau, la page des réglages du
+plugin l'affiche en avertissement.
+
+**Cron.** L'envoi des conventions en signature électronique, les relances,
+l'appariement des organismes proposés et les courriels en file dépendent du cron
+de Moodle : vérifier qu'il tourne chaque minute.
+
 Si vous reconstruisez le dossier `thirdparty` vous-même :
 
 ```bash
@@ -399,7 +410,9 @@ tri par colonne et affichage des plus récentes en premier.
 2. **Marquer signée**, une fois le document signé retourné. Le PDF signé peut
    être joint à cette étape — facultatif, mais s'il est fourni il devient
    téléchargeable par l'étudiant, son enseignant référent et la DEVE. Cette
-   étape ouvre l'auto-évaluation et l'évaluation.
+   étape ouvre l'auto-évaluation et l'évaluation. Une convention marquée
+   signée sans son PDF garde une action *Déposer la convention signée*, pour
+   le joindre après coup.
 
 Le PDF produit reprend la première page générée à partir des données du stage,
 suivie des pages du gabarit choisi.
@@ -440,7 +453,7 @@ fourni :
 | Environnement | Préproduction (essais, signatures sans valeur) ou production. |
 | Identifiant de l'éditeur (*shortcut*) et jeton d'accès | Authentifient chaque appel. Le jeton n'expire pas. |
 | Mode de signature | À distance par courriel, ou à distance avec vérification d'identité. |
-| Secret des notifications | Facultatif. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche planifiée, deux fois par heure. |
+| Secret des notifications | Facultatif ; au moins 24 caractères, aléatoires. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche planifiée, deux fois par heure. |
 | Supprimer le document chez Sign.vet après récupération | Ne laisse pas la convention signée 30 jours chez le prestataire. |
 
 **Dans l'activité** (*Administration > Gabarits de convention*, paramètres
@@ -494,18 +507,47 @@ La DEVE peut à tout moment actualiser l'état, relancer un signataire (une fois
 par 24 heures au plus) ou annuler la demande. En cas de refus ou d'expiration,
 elle est prévenue par courriel et la convention reste *Éditée*. Si c'est
 l'établissement qui n'a pas signé, la convention se renvoie à lui seul, sans
-redemander les signatures déjà obtenues.
+redemander les signatures déjà obtenues — **tant que le stage n'a pas changé**.
+Si ses dates, son organisme ou le détail de sa convention ont été corrigés
+depuis l'envoi, le PDF signé par les parties ne le décrit plus : la page le
+signale, ne propose plus l'envoi à l'établissement seul, et un nouvel envoi à
+tous les signataires est nécessaire.
 
-Tant qu'une demande est en cours, le stage ne se modifie pas : il faut d'abord
-annuler la demande. Annuler ou supprimer le stage annule la demande chez
-Sign.vet.
+Tant qu'une demande est en cours, le stage ne se modifie pas et l'étudiant ne
+se transfère pas vers une autre promotion : il faut d'abord annuler la demande.
+Annuler ou supprimer le stage annule la demande chez Sign.vet.
+
+**Annulation.** Une demande n'est notée *Annulée* qu'une fois annulée chez
+Sign.vet. Si le service refuse l'annulation (jeton révoqué, panne), elle reste
+*En cours d'annulation* : la personne qui l'a envoyée est prévenue par courriel,
+la tâche planifiée réessaie toutes les deux heures, et aucun nouvel envoi n'est
+possible d'ici là, pour que les signataires ne reçoivent pas deux invitations.
+
+**Fichier de preuve.** Il est rapatrié avec le PDF signé. S'il n'est pas encore
+disponible, la convention est marquée signée sans attendre et la tâche
+planifiée le redemande pendant 30 jours ; la page de suivi propose aussi
+*Redemander la preuve*. Après douze échecs, la personne qui a envoyé la
+convention est prévenue.
+
+**Mobiles.** Pour un stage à l'étranger, un numéro confirmé comme mobile pour
+l'organisme ou le maître de stage doit dire son pays (liste *Indicatif du pays*
+ou indicatif saisi) : un numéro national laissé sur « France » est refusé à
+l'enregistrement, plutôt que d'envoyer le code de signature à un numéro
+français. Les numéros italiens sont transmis avec leur zéro initial.
+
+**Option retirée.** Si l'option est désactivée sur le site après des envois,
+les demandes en cours restent suivies tant que l'identifiant et le jeton sont
+renseignés. Une activité repassée à la signature manuscrite laisse ses demandes
+aller à leur terme ; le dépôt d'une convention signée les annule.
 
 **Qui voit le suivi.** L'étudiant et son enseignant référent consultent le
 suivi depuis la ligne du stage (*Suivre les signatures*) : signataires et état
 de chacun, sans adresse ni fichier, et sans pouvoir relancer ni annuler. Le
 maître de stage, qui n'a pas de compte, reçoit à l'envoi un courriel de Moodle
 avec un lien à jeton vers la même vue (`signvet_status.php`) ; l'invitation à
-signer, elle, lui vient de Sign.vet.
+signer, elle, lui vient de Sign.vet. Ce lien ne vaut que pour la demande en
+vigueur : il cesse de fonctionner si elle est annulée ou remplacée par un nouvel
+envoi.
 
 **Voie de secours.** Pour assurer la continuité du service si la signature
 électronique ne peut pas aboutir (service indisponible, signataire sans
@@ -659,16 +701,22 @@ modèles de courriels, les logos de convention.
 et tout ce qui s'y rattache (plages de dates, jours retenus, complément de
 convention, réponses aux questions et à la check-list des prérequis), les
 attributions d'enseignant référent, les conventions signées et les rapports
-déposés.
+déposés, ainsi que les demandes de signature électronique **signées**, avec
+leurs PDF et leurs fichiers de preuve. Les demandes en cours, annulées ou
+refusées ne sont pas reprises : elles n'ont de sens que sur le site qui les a
+envoyées.
 
-Deux points à connaître :
+Trois points à connaître :
 
 - le **jeton d'accès du maître de stage** (`tutortoken`) n'est pas recopié. C'est
   un secret d'accès sans compte, soumis à un index unique : la copie restaurée en
   régénère un à la demande, et les réponses déjà données sont conservées ;
 - les **dates de stage ne sont pas décalées** par le décalage de dates proposé à
   la restauration : elles constatent une période réellement effectuée, et non une
-  échéance du cours à replacer dans le calendrier.
+  échéance du cours à replacer dans le calendrier ;
+- **corbeille** : supprimer une activité annule chez Sign.vet ses demandes de
+  signature en cours, même si elle est ensuite restaurée depuis la corbeille. La
+  convention restaurée est à renvoyer en signature.
 
 Une restauration sur un autre site écarte les lignes dont le compte
 d'utilisateur n'a pas été inclus dans l'archive (enseignant responsable de

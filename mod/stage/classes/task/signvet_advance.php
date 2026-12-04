@@ -32,12 +32,14 @@ class signvet_advance extends \core\task\adhoc_task {
      * qu'une tâche en attente.
      *
      * @param int $requestid
+     * @param bool $cancel Annuler d'abord la demande : l'annulation demandée n'a pas pu être
+     *        enregistrée, un autre passage traitant la demande à ce moment-là.
      * @return void
      */
-    public static function queue(int $requestid): void {
+    public static function queue(int $requestid, bool $cancel = false): void {
         $task = new self();
         $task->set_component('mod_stage');
-        $task->set_custom_data((object) ['requestid' => $requestid]);
+        $task->set_custom_data((object) ($cancel ? ['requestid' => $requestid, 'cancel' => 1] : ['requestid' => $requestid]));
         \core\task\manager::queue_adhoc_task($task, true);
     }
 
@@ -47,6 +49,12 @@ class signvet_advance extends \core\task\adhoc_task {
      * @return void
      */
     public function execute() {
-        manager::advance((int) $this->get_custom_data()->requestid);
+        $data = $this->get_custom_data();
+        $requestid = (int) $data->requestid;
+        if (!empty($data->cancel) && !manager::cancel($requestid) && manager::is_active($requestid)) {
+            // Demande toujours prise par un autre passage : la tâche est rejouée plus tard.
+            throw new \moodle_exception('signvetbusy', 'mod_stage');
+        }
+        manager::advance($requestid);
     }
 }

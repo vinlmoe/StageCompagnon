@@ -104,6 +104,14 @@ $pending = \mod_stage\local\import_preview::get('stagevet', $stage->id) ?? [];
 $resolvestudents = optional_param('resolvestudents', 0, PARAM_INT);
 $resolveduplicates = optional_param('resolveduplicates', 0, PARAM_INT);
 $resolvereferents = optional_param('resolvereferents', 0, PARAM_INT);
+if (
+    ($resolvestudents || $resolveduplicates || $resolvereferents) && $pending
+        && !\mod_stage\local\import_preview::matches($pending, optional_param('previewid', '', PARAM_ALPHANUM))
+) {
+    // Autre fichier analysé depuis (autre onglet) : les choix de cette page portaient sur un fichier
+    // qui n'est plus celui en attente. Rien n'est appliqué ; l'autre fichier reste à arbitrer sur sa page.
+    $pending = [];
+}
 if ($resolvereferents && confirm_sesskey()) {
     // Tuteurs de l'export sans compte reconnu : les stages sont déjà créés, avec l'enseignant
     // référent de l'étudiant par défaut. Le compte choisi par la DEVE remplace ce référent dans la
@@ -208,7 +216,7 @@ if ($resolvereferents && confirm_sesskey()) {
         // Le contenu est conservé en UTF-8 : un export enregistré par Excel (Windows-1252) ne
         // survivrait pas, accents compris, à son stockage en JSON entre deux passes.
         $pending = [
-            'content' => \core_text::convert($content, \mod_stage\local\csv_importer::detect_encoding($content), 'UTF-8'),
+            'content' => \mod_stage\local\csv_importer::to_utf8($content),
         ];
     }
 }
@@ -293,6 +301,8 @@ if ($results) {
 
         echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+            'value' => \mod_stage\local\import_preview::id('stagevet', $stage->id)]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'resolvereferents', 'value' => 1]);
         $referenttable = new html_table();
         $referenttable->head = [
@@ -368,6 +378,8 @@ if ($results) {
             echo $OUTPUT->box(get_string('importstagevetresolve_help', 'mod_stage'), 'generalbox mb-3');
             echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+            echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+                'value' => \mod_stage\local\import_preview::id('stagevet', $stage->id)]);
             echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'resolvestudents', 'value' => 1]);
 
             $resolvetable = new html_table();
@@ -412,6 +424,8 @@ if ($results) {
         echo $OUTPUT->box(get_string('importstagevetduplicates_help', 'mod_stage'), 'generalbox mb-3');
         echo html_writer::start_tag('form', ['method' => 'post', 'action' => $baseurl]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+        echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'previewid',
+            'value' => \mod_stage\local\import_preview::id('stagevet', $stage->id)]);
         echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'resolveduplicates', 'value' => 1]);
         $duptable = new html_table();
         $duptable->head = [

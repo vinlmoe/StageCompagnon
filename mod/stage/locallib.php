@@ -5800,6 +5800,12 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
                 && stage_get_signed_convention_file($context, $entry->id)
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
+        // Marquée signée sans son scan : la DEVE le dépose après coup.
+        get_string('signvetdeposit', 'mod_stage') =>
+            $rights->register && $conventionstatus === STAGE_CONVENTION_SIGNED
+                && !stage_get_signed_convention_file($context, $entry->id)
+                    ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                        'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
     ], 'btn btn-sm btn-secondary mr-1 mb-1', '');
 
     // Réinitialiser et annuler défont un travail déjà fait : en rouge et en dernier, comme dans la
@@ -6476,6 +6482,14 @@ function stage_plan_student_transfer(stdClass $sourcestage, stdClass $targetstag
     if (empty($plan->entries)) {
         $plan->blockers[] = get_string('transfernoentries', 'mod_stage');
         return $plan;
+    }
+
+    // Une convention en cours de signature électronique se suit dans l'activité où elle a été
+    // envoyée (liens des courriels, réglages Sign.vet de l'activité) : elle est menée à son terme
+    // ou annulée avant le transfert.
+    $signing = \mod_stage\local\signvet\manager::entries_in_signature(array_keys($plan->entries));
+    if ($signing) {
+        $plan->blockers[] = get_string('transfersignvetactive', 'mod_stage', count($signing));
     }
 
     // L'étudiant doit être inscrit au cours cible : les tableaux de bord et le bilan de promotion
@@ -8980,13 +8994,26 @@ function stage_phone_with_country($phone, $country) {
  * Contrôle les confirmations « Ce numéro est un mobile » : un numéro confirmé doit être reconnu
  * comme un mobile de son pays (pays choisi dans la liste, ou indicatif saisi dans le numéro).
  *
+ * Pour un stage à l'étranger, le numéro confirmé de l'organisme ou du maître de stage doit dire son
+ * pays : laissé sur « France » et saisi sans indicatif, un mobile suisse (079...) ou néerlandais
+ * (06...) a la forme d'un mobile français, et le code de signature partirait à un autre numéro.
+ *
  * @param array $data Données du formulaire.
+ * @param bool $abroad Le stage a lieu à l'étranger.
  * @return string[] Erreurs, indexées par champ.
  */
-function stage_validate_phone_mobile_flags(array $data) {
+function stage_validate_phone_mobile_flags(array $data, $abroad = false) {
     $errors = [];
     foreach (stage_convention_phone_fields() as $field) {
         if (empty($data[$field . 'mobile'])) {
+            continue;
+        }
+        $entered = trim((string) ($data[$field] ?? ''));
+        if (
+            $abroad && $field !== 'studentphone' && ($data[$field . 'country'] ?? '33') === '33'
+                && $entered !== '' && $entered[0] !== '+' && strncmp($entered, '00', 2) !== 0
+        ) {
+            $errors[$field . 'mobile'] = get_string('phoneneedscountry', 'mod_stage');
             continue;
         }
         $phone = stage_phone_with_country($data[$field] ?? '', $data[$field . 'country'] ?? '33');
@@ -9066,6 +9093,19 @@ function stage_get_signed_convention_file(context $context, $entryid) {
     $fs = get_file_storage();
     $files = $fs->get_area_files($context->id, 'mod_stage', 'signedconvention', $entryid, 'itemid', false);
     return $files ? reset($files) : null;
+}
+
+/**
+ * Types de fichier acceptés pour le rapport de stage et ses pièces jointes.
+ *
+ * @return string[] Extensions, avec leur point.
+ */
+function stage_report_accepted_types() {
+    return [
+        '.pdf', '.doc', '.docx', '.odt', '.rtf', '.txt',
+        '.ppt', '.pptx', '.odp', '.xls', '.xlsx', '.ods', '.csv',
+        '.jpg', '.jpeg', '.png', '.zip',
+    ];
 }
 
 /**

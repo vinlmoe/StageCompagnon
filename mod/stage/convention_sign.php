@@ -55,7 +55,12 @@ $backurl = $returnurlparam !== ''
     ? new moodle_url($returnurlparam)
     : new moodle_url('/mod/stage/conventions.php', ['id' => $cm->id]);
 
-if ((int) $entry->conventionstatus !== STAGE_CONVENTION_EDITED) {
+// Convention marquée signée sans son scan (facultatif en circuit papier) : une convention signée
+// ne se régénère plus, il n'en existait alors plus aucun exemplaire. La DEVE dépose le scan après
+// coup ; le statut, lui, ne change pas.
+$late = (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED
+    && !stage_get_signed_convention_file($context, $entry->id);
+if ((int) $entry->conventionstatus !== STAGE_CONVENTION_EDITED && !$late) {
     redirect($backurl);
 }
 // Un stage annulé ne poursuit pas le circuit de sa convention : il doit d'abord être réinitialisé.
@@ -67,8 +72,8 @@ if ((int) $entry->status === STAGE_STATUS_ANNULE) {
 // signatures. Elle revient ici (paper=1) pour déposer une convention signée par un autre moyen :
 // c'est la voie de secours si le service fait défaut, ouverte même pendant une demande de
 // signature électronique, que le dépôt annule.
-$paper = optional_param('paper', 0, PARAM_BOOL);
-$signvet = \mod_stage\local\signvet\manager::is_enabled_for($stage);
+$paper = optional_param('paper', 0, PARAM_BOOL) || $late;
+$signvet = !$late && \mod_stage\local\signvet\manager::is_enabled_for($stage);
 $signveturl = new moodle_url('/mod/stage/convention_signvet.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'returnurl' => $returnurlparam,
 ]);
@@ -79,7 +84,7 @@ $activerequest = \mod_stage\local\signvet\manager::active_request((int) $entry->
 if ($signvet) {
     $backurl = $signveturl;
 }
-$pagetitle = $signvet ? get_string('signvetdeposit', 'mod_stage') : get_string('conventionmarksigned', 'mod_stage');
+$pagetitle = $signvet || $late ? get_string('signvetdeposit', 'mod_stage') : get_string('conventionmarksigned', 'mod_stage');
 
 $baseurl = new moodle_url('/mod/stage/convention_sign.php', [
     'id' => $cm->id, 'entryid' => $entryid, 'paper' => $paper, 'returnurl' => $returnurlparam,
@@ -94,7 +99,7 @@ $filemanageroptions = [
 ];
 
 $mform = new convention_sign_form($baseurl, [
-    'studentname' => fullname($student), 'maxbytes' => $filemanageroptions['maxbytes'], 'required' => $signvet,
+    'studentname' => fullname($student), 'maxbytes' => $filemanageroptions['maxbytes'], 'required' => $signvet || $late,
 ]);
 
 $draftitemid = file_get_submitted_draft_itemid('signedfile');
@@ -108,8 +113,28 @@ if ($mform->is_cancelled()) {
     // Exemplaire signé et statut ensemble, et seulement si la convention est toujours « éditée » et
     // le stage non annulé : un autre membre de la DEVE a pu la traiter entre-temps.
     $deveid = $USER->id;
-    $applied = stage_run_entry_transition(function () use ($entry, $data, $context, $entryid, $filemanageroptions, $deveid) {
-        if (!stage_convention_mark_signed($entry, $deveid, [STAGE_CONVENTION_EDITED])) {
+    $applied = stage_run_entry_transition(function () use (
+        $entry,
+        $data,
+        $context,
+        $entryid,
+        $filemanageroptions,
+        $deveid,
+        $late
+    ) {
+        global $DB;
+
+        if ($late) {
+            // Dépôt après coup : la convention doit toujours être signée (ligne verrouillée jusqu'à
+            // la fin de la transaction), et toujours sans exemplaire.
+            $DB->set_field('stage_entry', 'timemodified', time(), [
+                'id' => $entry->id, 'conventionstatus' => STAGE_CONVENTION_SIGNED,
+            ]);
+            $signed = $DB->record_exists('stage_entry', ['id' => $entry->id, 'conventionstatus' => STAGE_CONVENTION_SIGNED]);
+            if (!$signed || stage_get_signed_convention_file($context, $entry->id)) {
+                return false;
+            }
+        } else if (!stage_convention_mark_signed($entry, $deveid, [STAGE_CONVENTION_EDITED])) {
             return false;
         }
         file_save_draft_area_files(
@@ -130,7 +155,7 @@ if ($mform->is_cancelled()) {
     \mod_stage\local\signvet\manager::cancel_for_entries([(int) $entry->id]);
     redirect(
         $backurl,
-        get_string('conventionmarkedsigned', 'mod_stage'),
+        get_string($late ? 'conventionsigneddeposited' : 'conventionmarkedsigned', 'mod_stage'),
         null,
         \core\output\notification::NOTIFY_SUCCESS
     );
@@ -142,11 +167,13 @@ echo html_writer::link($backurl, get_string('back'));
 
 if ($signvet) {
     echo $OUTPUT->box(get_string('signvetdeposit_help', 'mod_stage'), 'generalbox mb-3');
-    if ($activerequest) {
-        echo $OUTPUT->notification(get_string('signvetdepositcancels', 'mod_stage'), 'warning');
-    }
 } else {
     echo $OUTPUT->box(get_string('conventionsignedfile_help', 'mod_stage'), 'generalbox mb-3');
+}
+// Une demande peut être en cours alors que l'activité est repassée à la signature manuscrite : le
+// dépôt l'annule de la même façon, et la personne en est prévenue dans les deux cas.
+if ($activerequest) {
+    echo $OUTPUT->notification(get_string('signvetdepositcancels', 'mod_stage'), 'warning');
 }
 
 $mform->display();
