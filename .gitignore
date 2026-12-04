@@ -13,3 +13,6 @@ __pycache__/
 
 # Résultats des tests des parcours.
 docs/audit/parcours/out/
+
+# Comptes rendus et captures du banc d'essai de la signature électronique.
+docs/audit/banc-signvet/out/

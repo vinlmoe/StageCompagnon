@@ -1459,11 +1459,13 @@ $string['privacy:metadata:stage_placement_offer:tutoremail'] = 'The email addres
 // Signature électronique des conventions par Sign.vet.
 $string['conventionestablishmentsignatoryemail'] = 'Email of the person with signing delegation';
 $string['conventionestablishmentsignatoryemail_help'] = "Address the institution's electronic signature request is sent to. This person signs last, once "
-    . "every other party has signed. Required when agreements are signed through Sign.vet.";
+    . "every other party has signed, or at the same time as them if the site is set that way. "
+    . "Required when agreements are signed through Sign.vet.";
 $string['conventionsignmode'] = 'Agreement signature';
 $string['conventionsignmode_help'] = '"Paper": the agreement is printed and signed by hand, then the registrar marks it as signed, '
     . 'optionally attaching the scan. "Sign.vet": the registrar sends the agreement for electronic '
-    . 'signature; each party is invited by email, the institution signs last, and the signed agreement is '
+    . 'signature; each party is invited by email, the institution signs last (or at the same time as the '
+    . 'others, depending on the site setting), and the signed agreement is '
     . 'retrieved automatically with its proof file. The paper process remains available for individual '
     . 'agreements.';
 $string['conventionsignmode_paper'] = 'Paper';
@@ -1528,6 +1530,8 @@ $string['signvetnotifysubject'] = 'Agreement of {$a->student}: electronic signat
 $string['signvetnotsent'] = 'This request is not in progress at Sign.vet.';
 $string['signvetorderinfo'] = 'The institution is asked last: its signature request is sent automatically once every other party '
     . 'has signed.';
+$string['signvetorderinfo_together'] = 'All parties, the institution included, are asked at the same time and sign in whatever '
+    . 'order they wish.';
 $string['signvetphase'] = 'Step';
 $string['signvetphase_1'] = '1. Parties';
 $string['signvetphase_2'] = '2. Institution';
@@ -1546,6 +1550,11 @@ $string['signvetprogresstitle'] = 'Sending for signature in progress';
 $string['signvetpurge'] = 'Delete the document at Sign.vet after retrieval';
 $string['signvetpurge_desc'] = 'Once the signed agreement is stored in Moodle, it is deleted at Sign.vet without waiting for its '
     . 'automatic deletion after 30 days. The proof file remains available there.';
+$string['signvetsimultaneous'] = 'Ask all signatories at the same time';
+$string['signvetsimultaneous_desc'] = 'When ticked, the institution receives its signature request at the same time as the '
+    . 'other parties, in a single request, and everyone signs whenever they wish. Otherwise the institution is '
+    . 'only asked last, once every other signature is in. The setting applies to new requests; requests already '
+    . 'sent keep the process they were sent with.';
 $string['signvetreason'] = 'Reason or error';
 $string['signvetrecipientstatus_completed'] = 'Has signed';
 $string['signvetrecipientstatus_created'] = 'To be asked';
@@ -1573,7 +1582,8 @@ $string['signvetsendpending'] = 'Sign.vet could not be reached ({$a}). Sending w
 $string['signvetsent'] = 'The agreement has been sent for signature: signatories receive their invitation by email.';
 $string['signvetsettings'] = 'Electronic signature of agreements (Sign.vet)';
 $string['signvetsettings_desc'] = 'Optional. Issued agreements are sent to Sign.vet, signed by each party and, last, by the '
-    . 'institution; the signed agreement and its proof file are retrieved and stored in Moodle. The '
+    . 'institution (or by everyone at once, depending on the setting below); '
+    . 'the signed agreement and its proof file are retrieved and stored in Moodle. The '
     . 'identifier and token are provided by Sign.vet.';
 $string['signvetshortcut'] = 'Publisher identifier (shortcut)';
 $string['signvetshortcut_desc'] = 'Identifier provided by Sign.vet, placed in the address of every call.';
@@ -1674,6 +1684,9 @@ $string['conventionremindersituation_sending'] = "Your agreement is being sent f
 $string['conventionremindersituation_signing'] = "Your agreement is out for electronic signature and has not yet been "
     . "signed by: {\$a}. Sign it if you have not done so (email from Sign.vet), and tell the other signatories: "
     . "they have just been reminded by email. The institution signs last, once the other signatures are in.";
+$string['conventionremindersituation_signingtogether'] = "Your agreement is out for electronic signature and has not yet "
+    . "been signed by: {\$a}. Sign it if you have not done so (email from Sign.vet), and tell the other signatories: "
+    . "they have just been reminded by email.";
 $string['selfevalquestionnaire'] = 'Self-assessment';
 $string['selfevalfinal'] = "Sending the self-assessment is final: you will no longer be able to change it, nor the "
     . "actual days. In case of a mistake, only the registrar can reopen the entry.";

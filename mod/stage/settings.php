@@ -82,6 +82,12 @@ if ($ADMIN->fulltree) {
             'REMOTE_AES' => get_string('signvetsignaturetype_remoteaes', 'mod_stage'),
         ]
     ));
+    $settings->add(new admin_setting_configcheckbox(
+        'mod_stage/signvetsimultaneous',
+        get_string('signvetsimultaneous', 'mod_stage'),
+        get_string('signvetsimultaneous_desc', 'mod_stage'),
+        0
+    ));
     $settings->add(new \mod_stage\local\signvet\secret_setting(
         'mod_stage/signvetwebhooksecret',
         get_string('signvetwebhooksecret', 'mod_stage'),

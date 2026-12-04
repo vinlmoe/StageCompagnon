@@ -7,7 +7,23 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ## Non publié
 
-Rien pour l'instant.
+- Banc d'essai de la signature électronique (`docs/audit/banc-signvet`) : relecture des demandes
+  et signature de tous en même temps, joués dans un navigateur sur un faux service Sign.vet.
+
+### mod_stage
+- Version `2026120401` (pas de changement de schéma).
+- Signature électronique : nouveau réglage du site « Solliciter tous les signataires en même
+  temps ». Coché, l'établissement est joint à la demande des autres parties : une seule demande
+  Sign.vet, chacun signe quand il le souhaite, et la convention est marquée signée dès que tous
+  ont signé. Décoché (défaut), l'établissement reste sollicité en dernier. Le réglage vaut pour
+  les nouveaux envois ; une demande déjà partie garde son circuit. Pages de suivi, rappel à
+  l'étudiant et guides adaptés.
+- Signature électronique : la tâche planifiée ne relit plus une demande envoyée chez Sign.vet
+  qu'une fois par jour, au lieu de toutes les deux heures, pour ne pas surcharger le service.
+  En contrepartie, l'état est relu à l'ouverture d'une page de suivi (DEVE, étudiant, enseignant
+  référent, maître de stage) s'il ne l'a pas été dans les dix dernières minutes ; le bouton
+  « Actualiser » et les notifications de Sign.vet relisent toujours sur-le-champ. Les envois,
+  annulations et preuves en échec restent repris au rythme antérieur.
 
 ## mod_stage 0.7.0 et mod_stagesynthesis 0.3.0 — 2026-12-04
 

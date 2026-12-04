@@ -546,14 +546,22 @@ saisit seul, sans le mot \og Bearer\fg{}. L'environnement
 Le \bouton{Secret des notifications} est facultatif. S'il est renseigné,
 Sign.vet prévient Moodle à chaque signature, à l'adresse indiquée sous le
 champ ; le site doit alors être joignable depuis Internet, et son domaine avoir
-été communiqué à Sign.vet. Sans secret, Moodle relit lui-même l'état des
-demandes, deux fois par heure.
+été communiqué à Sign.vet. Sans secret, Moodle relit lui-même l'état de
+chaque demande une fois par jour, et chaque fois que son suivi est consulté
+(à dix minutes d'intervalle au moins).
+
+La case \bouton{Solliciter tous les signataires en même temps} fixe l'ordre des
+signatures. Décochée (réglage par défaut), l'établissement n'est sollicité
+qu'en dernier, une fois toutes les autres signatures réunies. Cochée,
+l'établissement reçoit sa demande en même temps que les autres parties et
+chacun signe quand il le souhaite. Le réglage vaut pour les nouveaux envois :
+une demande déjà partie garde le circuit avec lequel elle a été envoyée.
 
 \paragraph{Dans la promotion.} \chemin{Administration > Gabarits de convention}.
 Le champ \bouton{Signature des conventions} n'apparaît qu'une fois les réglages
 du site enregistrés. Choisir \bouton{Signature électronique (Sign.vet)} demande
 le nom et le courriel de la \textbf{personne ayant délégation de signature} :
-c'est elle qui signe pour l'établissement, en dernier.
+c'est elle qui signe pour l'établissement.
 
 \capture[0.85\linewidth]{99_signvet_activity}{Mode de signature de la promotion et
 signataire de l'établissement.}
@@ -835,20 +843,27 @@ demande de convention.}
     n'ont pas signé sont relancés automatiquement, en même temps que
     l'étudiant reçoit son rappel (§\ref{sec:liste-courriels}). Dans les deux
     cas, l'étudiant est prévenu par courriel de la relance.
-  \item \bouton{Actualiser} relit l'état chez Sign.vet sans attendre le prochain
-    passage automatique.
+  \item \bouton{Actualiser} relit l'état chez Sign.vet sur-le-champ. Sans cela,
+    l'état est relu une fois par jour, et à l'ouverture de cette page s'il n'a
+    pas été relu dans les dix dernières minutes.
   \item \bouton{Annuler la demande de signature} arrête tout : les signatures déjà
     apposées sont perdues et les signataires ne sont pas prévenus.
 \end{itemize}
 
-\paragraph{L'établissement signe en dernier.} La personne ayant délégation de
-signature n'est sollicitée qu'une fois toutes les autres signatures réunies :
-elle reçoit alors, seule, la convention signée par les autres parties.
+\paragraph{L'établissement signe en dernier.} Sauf si le site sollicite tous
+les signataires en même temps (§\ref{sec:signvet-parametrage}), la personne ayant
+délégation de signature n'est sollicitée qu'une fois toutes les autres
+signatures réunies : elle reçoit alors, seule, la convention signée par les
+autres parties.
 
 \capture{106_signvet_establishment}{Toutes les parties ont signé : l'établissement
 est sollicité.}
 
-Après sa signature, la convention passe à \statut{Signée}. Le PDF final devient
+Si le site sollicite tous les signataires en même temps, l'établissement figure
+dès l'envoi parmi les signataires, il n'y a qu'une étape, et il peut être
+relancé comme les autres.
+
+Après la dernière signature, la convention passe à \statut{Signée}. Le PDF final devient
 la convention signée du stage, téléchargeable par l'étudiant et son référent.
 Les PDF envoyés et signés et le fichier de preuve de chaque étape restent
 disponibles sur la page de suivi.

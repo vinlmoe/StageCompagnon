@@ -71,15 +71,19 @@ class manager {
     public const MAX_ATTEMPTS = 12;
     /** @var int Délai minimal entre deux relances d'un même signataire (recommandation de Sign.vet). */
     public const RELAUNCH_DELAY = DAYSECS;
-    /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée. */
-    public const POLL_DELAY = 2 * HOURSECS;
+    /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée : une par jour. */
+    public const POLL_DELAY = DAYSECS;
+    /** @var int Délai entre deux tentatives de la tâche planifiée pour une annulation ou une preuve en échec. */
+    public const RETRY_DELAY = 2 * HOURSECS;
+    /** @var int Délai minimal entre deux interrogations d'une demande déclenchées par l'affichage du suivi. */
+    public const VIEW_DELAY = 10 * MINSECS;
     /** @var string Statut distant d'une demande restaurée en copie : sa référence Sign.vet est celle de l'original. */
     public const REMOTE_COPY = 'COPY';
     /** @var int Taille maximale du PDF acceptée par Sign.vet. */
     public const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
     /** @var int Durée pendant laquelle une preuve manquante est redemandée (Sign.vet archive après 30 jours). */
     public const PROOF_RETRY_PERIOD = 30 * DAYSECS;
-    /** @var int Nombre de demandes de preuve en échec au bout duquel la DEVE est prévenue (une par POLL_DELAY). */
+    /** @var int Nombre de demandes de preuve en échec au bout duquel la DEVE est prévenue (une par RETRY_DELAY). */
     public const PROOF_ALERT_ATTEMPTS = 12;
     /** @var string En-tête portant le secret des notifications envoyées par Sign.vet. */
     public const WEBHOOK_HEADER = 'X-Stage-Signvet-Secret';
@@ -129,6 +133,70 @@ class manager {
      */
     public static function is_enabled_for(\stdClass $stage): bool {
         return self::is_configured() && (int) ($stage->conventionsignmode ?? 0) === STAGE_CONVENTION_SIGNMODE_SIGNVET;
+    }
+
+    /**
+     * Le site sollicite-t-il l'établissement en même temps que les autres parties, dans une seule
+     * demande, plutôt qu'en dernier ? Ne vaut que pour les nouveaux envois : une demande déjà partie
+     * garde le circuit avec lequel elle a été créée (voir includes_establishment()).
+     *
+     * @return bool
+     */
+    public static function is_simultaneous(): bool {
+        return !empty(get_config('mod_stage', 'signvetsimultaneous'));
+    }
+
+    /**
+     * La demande sollicite-t-elle l'établissement ? Vrai pour une étape 2, et pour une demande
+     * envoyée à toutes les parties à la fois : sa signature par tous vaut alors convention signée.
+     *
+     * @param \stdClass $request
+     * @return bool
+     */
+    public static function includes_establishment(\stdClass $request): bool {
+        if ((int) $request->phase === self::PHASE_ESTABLISHMENT) {
+            return true;
+        }
+        foreach (self::recipients($request) as $recipient) {
+            if (in_array('establishment', $recipient['roles'] ?? [], true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Signataires d'un nouvel envoi à toutes les parties : ceux de l'étape 1, auxquels s'ajoute
+     * l'établissement si le site les sollicite tous en même temps. Une adresse qui porte déjà une
+     * autre qualité ne donne qu'un signataire (voir parties()).
+     *
+     * @param \stdClass $stage Activité.
+     * @param \stdClass $entry Saisie.
+     * @return array ['signers' => signataires de la demande, 'establishment' => signataire de
+     *         l'établissement s'il signe à part, en dernier, 'errors' => messages]
+     */
+    public static function signers(\stdClass $stage, \stdClass $entry): array {
+        $parties = self::parties($stage, $entry);
+        $establishment = self::establishment($stage);
+        $signers = $parties['signers'];
+        $last = $establishment['signers'];
+        if (self::is_simultaneous()) {
+            foreach ($establishment['signers'] as $signer) {
+                foreach ($signers as $index => $existing) {
+                    if (\core_text::strtolower($existing['email']) === \core_text::strtolower($signer['email'])) {
+                        $signers[$index]['roles'][] = 'establishment';
+                        continue 2;
+                    }
+                }
+                $signers[] = $signer;
+            }
+            $last = [];
+        }
+        return [
+            'signers' => $signers,
+            'establishment' => $last,
+            'errors' => array_merge($parties['errors'], $establishment['errors']),
+        ];
     }
 
     /**
@@ -405,7 +473,8 @@ class manager {
                 ];
             }
         }
-        if (!$establishment) {
+        $together = self::includes_establishment($parties);
+        if (!$establishment && !$together) {
             foreach (self::establishment($stage)['signers'] as $signer) {
                 $rows[] = [
                     get_string('signvetrole_establishment', 'mod_stage'),
@@ -422,7 +491,7 @@ class manager {
             $summary = \html_writer::div(get_string('signvetsummary_signed', 'mod_stage'), 'alert alert-success');
         } else if (
             in_array($last->state, [self::STATE_PENDING, self::STATE_SENT], true)
-                || ($last === $parties && $last->state === self::STATE_COMPLETED)
+                || ($last === $parties && !$together && $last->state === self::STATE_COMPLETED)
         ) {
             $summary = \html_writer::div(get_string('signvetsummary_running', 'mod_stage'), 'alert alert-info');
         } else {
@@ -431,7 +500,8 @@ class manager {
                 'alert alert-warning'
             );
         }
-        return $summary . \html_writer::tag('p', get_string('signvetorderinfo', 'mod_stage')) . \html_writer::table($table);
+        $order = get_string($together ? 'signvetorderinfo_together' : 'signvetorderinfo', 'mod_stage');
+        return $summary . \html_writer::tag('p', $order) . \html_writer::table($table);
     }
 
     /**
@@ -496,6 +566,10 @@ class manager {
             return null;
         }
         $parent = reset($parents);
+        // Demande signée par tous, établissement compris : il n'y a pas d'étape 2 à attendre.
+        if (self::includes_establishment($parent)) {
+            return null;
+        }
         // Une demande plus récente que cette étape 1 (nouvel envoi à tous) la rend caduque.
         if (
             $DB->record_exists_select(
@@ -631,10 +705,11 @@ class manager {
                 );
             }
 
-            $parties = self::parties($stage, $entry);
-            $errors = array_merge($parties['errors'], $establishment['errors']);
-            if ($errors) {
-                throw new \moodle_exception('signveterrorsigners', 'mod_stage', '', implode(' ', $errors));
+            // Selon le réglage du site, l'établissement est joint à cette demande ou sollicité
+            // ensuite, dans une demande à part (voir retrieve()).
+            $parties = self::signers($stage, $entry);
+            if ($parties['errors']) {
+                throw new \moodle_exception('signveterrorsigners', 'mod_stage', '', implode(' ', $parties['errors']));
             }
 
             // Le PDF envoyé est figé ici : c'est lui, et non une convention régénérée plus tard,
@@ -1040,9 +1115,38 @@ class manager {
     }
 
     /**
+     * Relit chez Sign.vet la demande envoyée d'une saisie dont quelqu'un ouvre le suivi, si elle
+     * n'a pas été lue depuis VIEW_DELAY. La tâche planifiée ne lisant une demande qu'une fois par
+     * jour, c'est ce qui tient le suivi à jour pour qui le consulte. Une panne du service
+     * n'empêche pas l'affichage : l'état connu est montré.
+     *
+     * @param int $entryid
+     * @return void
+     */
+    public static function refresh_on_view(int $entryid): void {
+        global $DB;
+
+        if (!self::has_credentials()) {
+            return;
+        }
+        $request = self::active_request($entryid);
+        if (!$request || $request->state !== self::STATE_SENT || time() - (int) $request->timechecked < self::VIEW_DELAY) {
+            return;
+        }
+        try {
+            self::advance((int) $request->id);
+        } catch (\Throwable $e) {
+            if ($DB->is_transaction_started()) {
+                $DB->force_transaction_rollback();
+            }
+            debugging('Sign.vet : relecture à l\'affichage en échec (' . $e->getMessage() . ')', DEBUG_DEVELOPER);
+        }
+    }
+
+    /**
      * Passage de la tâche planifiée : reprend les créations et les annulations inachevées,
-     * interroge les demandes envoyées qui n'ont pas été lues récemment, et redemande les preuves
-     * qui manquent aux demandes signées depuis moins de 30 jours.
+     * interroge une fois par jour les demandes envoyées, et redemande les preuves qui manquent aux
+     * demandes signées depuis moins de 30 jours.
      *
      * @return int Nombre de demandes traitées.
      */
@@ -1052,7 +1156,7 @@ class manager {
         if (!self::has_credentials()) {
             return 0;
         }
-        $before = time() - self::POLL_DELAY;
+        $before = time() - self::RETRY_DELAY;
         $requests = $DB->get_records_select(
             'stage_signvet_request',
             'state = :pending OR (state = :cancelling AND (attempts = 0 OR timemodified < :cancelbefore))
@@ -1063,7 +1167,7 @@ class manager {
                 'cancelling' => self::STATE_CANCELLING,
                 'cancelbefore' => $before,
                 'sent' => self::STATE_SENT,
-                'sentbefore' => $before,
+                'sentbefore' => time() - self::POLL_DELAY,
                 'completed' => self::STATE_COMPLETED,
                 'since' => time() - self::PROOF_RETRY_PERIOD,
                 'proofbefore' => $before,
@@ -1671,7 +1775,10 @@ class manager {
         }
 
         $stage = $DB->get_record('stage', ['id' => $entry->stageid], '*', MUST_EXIST);
-        $establishment = (int) $request->phase === self::PHASE_PARTIES ? self::establishment($stage) : null;
+        // Demande qui sollicite l'établissement (étape 2, ou toutes les parties à la fois) : sa
+        // signature par tous clôt le circuit. Sinon l'étape 2 reste à créer.
+        $final = self::includes_establishment($request);
+        $establishment = $final ? null : self::establishment($stage);
 
         $transaction = $DB->start_delegated_transaction();
         try {
@@ -1689,7 +1796,7 @@ class manager {
             $request->lasterror = $prooferror;
             $request->timemodified = time();
 
-            if ((int) $request->phase === self::PHASE_PARTIES) {
+            if (!$final) {
                 if ($establishment['errors']) {
                     // Le signataire de l'établissement a été retiré du paramétrage entre-temps : les
                     // signatures obtenues sont gardées, l'envoi à l'établissement reste à faire à la main.
@@ -1705,7 +1812,7 @@ class manager {
                     );
                 }
             } else {
-                // Toutes les parties ont signé, l'établissement en dernier : la convention est signée,
+                // Toutes les parties ont signé, établissement compris : la convention est signée,
                 // si elle est toujours « éditée » et le stage non annulé.
                 $fs = get_file_storage();
                 if (stage_convention_mark_signed($entry, (int) $request->createdby, [STAGE_CONVENTION_EDITED])) {

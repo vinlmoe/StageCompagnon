@@ -453,7 +453,8 @@ fourni :
 | Environnement | Préproduction (essais, signatures sans valeur) ou production. |
 | Identifiant de l'éditeur (*shortcut*) et jeton d'accès | Authentifient chaque appel. Le jeton n'expire pas. |
 | Mode de signature | À distance par courriel, ou à distance avec vérification d'identité. |
-| Secret des notifications | Facultatif ; au moins 24 caractères, aléatoires. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche planifiée, deux fois par heure. |
+| Solliciter tous les signataires en même temps | Décoché (défaut) : l'établissement signe en dernier, dans une seconde demande. Coché : l'établissement est joint à la demande des autres parties et chacun signe quand il le souhaite. Vaut pour les nouveaux envois. |
+| Secret des notifications | Facultatif ; au moins 24 caractères, aléatoires. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état de chaque demande est relu par la tâche planifiée une fois par jour, et à l'ouverture de son suivi (à dix minutes d'intervalle au moins). |
 | Supprimer le document chez Sign.vet après récupération | Ne laisse pas la convention signée 30 jours chez le prestataire. |
 
 **Dans l'activité** (*Administration > Gabarits de convention*, paramètres
@@ -494,8 +495,10 @@ convention* :
    interrompre l'envoi (une tâche le termine au passage suivant du cron). Chaque
    signataire reçoit de Sign.vet une invitation par courriel et a 30 jours pour
    signer.
-3. **L'établissement signe en dernier.** Il n'est sollicité qu'une fois toutes
-   les autres signatures apposées : le module récupère alors le PDF signé et
+3. **L'établissement signe en dernier**, sauf si le site sollicite tous les
+   signataires en même temps (il figure alors dans la même demande que les
+   autres, et la signature de tous vaut convention signée). Il n'est sollicité
+   qu'une fois toutes les autres signatures apposées : le module récupère alors le PDF signé et
    l'envoie au seul signataire de l'établissement, dans une seconde demande.
 4. Après sa signature, le module récupère le PDF final, qui devient la
    convention signée du stage, et marque la convention **Signée**. Les PDF

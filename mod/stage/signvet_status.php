@@ -71,6 +71,9 @@ echo html_writer::tag('p', get_string('signvetstatusfor', 'mod_stage', (object) 
 if ((int) $entry->status === STAGE_STATUS_ANNULE) {
     echo $OUTPUT->notification(get_string('conventionentrycancelled', 'mod_stage'), 'warning');
 } else {
+    // Relecture à la consultation, espacée par manager::VIEW_DELAY quel que soit le nombre de visites.
+    manager::refresh_on_view((int) $entry->id);
+    $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
     echo manager::readonly_status($stage, $entry);
     echo html_writer::tag('p', get_string('signvetstatushelp', 'mod_stage'), ['class' => 'text-muted']);
 }
