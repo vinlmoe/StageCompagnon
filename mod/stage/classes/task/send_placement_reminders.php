@@ -35,13 +35,17 @@ class send_placement_reminders extends \core\task\adhoc_task {
      *
      * @param int $themeid
      * @param int[] $userids
+     * @param int $attempt Numéro de la reprise (0 : premier envoi).
      * @return void
      */
-    public static function queue(int $themeid, array $userids): void {
+    public static function queue(int $themeid, array $userids, int $attempt = 0): void {
         foreach (array_chunk(array_values($userids), \mod_stage\local\placement_notifier::BATCH) as $chunk) {
             $task = new self();
             $task->set_component('mod_stage');
-            $task->set_custom_data((object) ['themeid' => $themeid, 'userids' => $chunk]);
+            $task->set_custom_data((object) ['themeid' => $themeid, 'userids' => $chunk, 'attempt' => $attempt]);
+            if ($attempt) {
+                $task->set_next_run_time(time() + \mod_stage\local\placement_notifier::RETRY_DELAY);
+            }
             \core\task\manager::queue_adhoc_task($task);
         }
     }
@@ -65,12 +69,22 @@ class send_placement_reminders extends \core\task\adhoc_task {
         if (!$cm || empty($theme->visible)) {
             return;
         }
+        $failed = [];
         $sent = \mod_stage\local\placement_notifier::send_reminders(
             $stage,
             $cm,
             $theme,
-            array_map('intval', (array) $data->userids)
+            array_map('intval', (array) $data->userids),
+            $failed
         );
         mtrace("mod_stage : thématique {$theme->id}, relance avant la clôture des vœux, $sent courriel(s).");
+        // Courriels refusés par le serveur d'envoi : repris plus tard, pour ces étudiants seulement.
+        $attempt = (int) ($data->attempt ?? 0);
+        if ($failed && $attempt < \mod_stage\local\placement_notifier::RETRIES) {
+            self::queue((int) $theme->id, $failed, $attempt + 1);
+            mtrace('mod_stage : ' . count($failed) . ' relance(s) non parties, reprise mise en file.');
+        } else if ($failed) {
+            mtrace('mod_stage : ' . count($failed) . ' relance(s) non parties, abandonnées : ' . implode(', ', $failed) . '.');
+        }
     }
 }

@@ -685,6 +685,10 @@ class csv_importer {
                         $studentlabel = trim($firstname . ' ' . $lastname);
                         if ($studentlabel === '') {
                             $studentlabel = $fullname !== '' ? $fullname : $email;
+                        } else if ($email !== '') {
+                            // Deux homonymes du fichier se distinguent par leur adresse : sans elle,
+                            // l'étudiant désigné par la DEVE pour l'un valait aussi pour l'autre.
+                            $studentlabel .= ' (' . $email . ')';
                         }
                         if ($studentlabel === '') {
                             $studentlabel = get_string('importstagevetunnamedstudent', 'mod_stage', $linenum);
@@ -1012,7 +1016,9 @@ class csv_importer {
                         $toqueue[] = (int) $entryid;
                         $results->notified++;
                     }
-                    foreach (array_chunk($toqueue, STAGE_SQL_CHUNK) as $chunk) {
+                    // Petits paquets : une tâche interrompue est reprise en entier par le cron, le
+                    // paquet borne le nombre d'invitations envoyées deux fois.
+                    foreach (array_chunk($toqueue, \mod_stage\task\send_teacher_eval_requests::BATCH) as $chunk) {
                         $task = new \mod_stage\task\send_teacher_eval_requests();
                         $task->set_custom_data(['stageid' => (int) $stage->id, 'entryids' => $chunk]);
                         \core\task\manager::queue_adhoc_task($task);
@@ -1144,6 +1150,18 @@ class csv_importer {
      */
     public static function detect_encoding(string $content): string {
         return mb_check_encoding($content, 'UTF-8') ? 'UTF-8' : 'WINDOWS-1252';
+    }
+
+    /**
+     * Contenu d'un fichier CSV en UTF-8, quel que soit son encodage d'origine. À appeler avant de
+     * garder le fichier entre deux passes (\mod_stage\local\import_preview) : un fichier enregistré
+     * par Excel (Windows-1252) ne survit pas, accents compris, à son stockage en JSON.
+     *
+     * @param string $content
+     * @return string
+     */
+    public static function to_utf8(string $content): string {
+        return \core_text::convert($content, self::detect_encoding($content), 'UTF-8');
     }
 
     /**

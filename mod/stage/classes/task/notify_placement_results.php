@@ -35,9 +35,10 @@ class notify_placement_results extends \core\task\adhoc_task {
      *
      * @param int $themeid
      * @param \stdClass $result Retour de stage_placement_run_matching().
+     * @param int $attempt Numéro de la reprise (0 : premier envoi).
      * @return void
      */
-    public static function queue(int $themeid, \stdClass $result): void {
+    public static function queue(int $themeid, \stdClass $result, int $attempt = 0): void {
         if (!$result->assigned && !$result->unassigned) {
             return;
         }
@@ -51,7 +52,11 @@ class notify_placement_results extends \core\task\adhoc_task {
                 'themeid' => $themeid,
                 'assigned' => $assigned,
                 'unassigned' => array_values(array_diff($chunk, array_keys($assigned))),
+                'attempt' => $attempt,
             ]);
+            if ($attempt) {
+                $task->set_next_run_time(time() + \mod_stage\local\placement_notifier::RETRY_DELAY);
+            }
             \core\task\manager::queue_adhoc_task($task);
         }
     }
@@ -75,10 +80,24 @@ class notify_placement_results extends \core\task\adhoc_task {
             // Thématique ou activité supprimée depuis : plus rien à annoncer.
             return;
         }
+        $assigned = array_map('intval', (array) $data->assigned);
+        $unassigned = array_map('intval', (array) $data->unassigned);
+        $failed = [];
         $sent = \mod_stage\local\placement_notifier::results($stage, $cm, $theme, (object) [
-            'assigned' => array_map('intval', (array) $data->assigned),
-            'unassigned' => array_map('intval', (array) $data->unassigned),
-        ]);
+            'assigned' => $assigned,
+            'unassigned' => $unassigned,
+        ], $failed);
         mtrace("mod_stage : résultat de l'appariement de la thématique {$theme->id} annoncé, $sent courriel(s).");
+        // Courriels refusés par le serveur d'envoi : repris plus tard, pour ces étudiants seulement.
+        $attempt = (int) ($data->attempt ?? 0);
+        if ($failed && $attempt < \mod_stage\local\placement_notifier::RETRIES) {
+            self::queue((int) $theme->id, (object) [
+                'assigned' => array_intersect_key($assigned, array_flip($failed)),
+                'unassigned' => array_values(array_intersect($unassigned, $failed)),
+            ], $attempt + 1);
+            mtrace('mod_stage : ' . count($failed) . ' annonce(s) non parties, reprise mise en file.');
+        } else if ($failed) {
+            mtrace('mod_stage : ' . count($failed) . ' annonce(s) non parties, abandonnées : ' . implode(', ', $failed) . '.');
+        }
     }
 }

@@ -35,6 +35,8 @@ require_once($CFG->dirroot . '/mod/stage/locallib.php');
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class convention_review_form extends \moodleform {
+    use overlap_confirmation;
+
     /** Champs requis uniquement en cas de validation (voir validation()). */
     const REQUIRED_FIELDS = [
         'referentteacherid', 'studentbirthdate', 'studentaddress', 'studentphone',
@@ -256,6 +258,20 @@ class convention_review_form extends \moodleform {
     }
 
     /**
+     * Activité, étudiant et stage exclu du contrôle de recoupement, donnés par la page.
+     *
+     * @param array $data
+     * @return array [int $stageid, int $userid, int $excludeentryid]
+     */
+    protected function overlap_context(array $data): array {
+        return [
+            (int) ($this->_customdata['stageid'] ?? 0),
+            (int) ($this->_customdata['entryuserid'] ?? 0),
+            (int) ($this->_customdata['entryid'] ?? 0),
+        ];
+    }
+
+    /**
      * Validation serveur : les champs de la convention ne sont exigés qu'à la validation, un
      * refus restant possible sur une saisie incomplète. Le refus exige en revanche un motif.
      *
@@ -266,11 +282,14 @@ class convention_review_form extends \moodleform {
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
         // Un numéro confirmé comme mobile doit en avoir la forme (signature électronique).
-        $errors += stage_validate_phone_mobile_flags($data);
+        $errors += stage_validate_phone_mobile_flags($data, !empty($this->_customdata['abroad']));
         // Un SIRET invalide n'est enregistré par aucune action, refus compris.
         $errors += stage_validate_siret_field($data);
 
         if (!empty($data['validateconvention']) || !empty($data['validateconventionpaper'])) {
+            // Dates corrigées à la relecture : la question de recoupement est posée comme à
+            // l'enregistrement du stage. Un refus n'a pas à y répondre.
+            $errors += $this->validate_overlap($data);
             // Les plages de dates conditionnent les dates du stage et sa convention : elles sont
             // vérifiées à la validation, au même titre que les champs obligatoires, mais pas au
             // refus, qui doit rester possible sur une saisie incohérente.

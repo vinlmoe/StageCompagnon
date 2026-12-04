@@ -174,6 +174,15 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
         $workdays = new backup_nested_element('workdays');
         $workday = new backup_nested_element('workday', ['id'], ['workdate', 'timecreated']);
 
+        // Signature électronique : seules les demandes signées, qui donnent accès aux PDF signés
+        // et aux fichiers de preuve. Une demande en cours n'a de sens que sur le site qui l'a envoyée.
+        $signvetrequests = new backup_nested_element('signvetrequests');
+        $signvetrequest = new backup_nested_element('signvetrequest', ['id'], [
+            'parentid', 'phase', 'externalref', 'documentref', 'state', 'remotestatus', 'recipients',
+            'sourcehash', 'signedhash', 'proofhash', 'datahash', 'createdby',
+            'timecreated', 'timesent', 'timecompleted', 'timemodified',
+        ]);
+
         $conventiondetails = new backup_nested_element('conventiondetails');
         $conventiondetail = new backup_nested_element('conventiondetail', ['id'], [
             'referentteacherid', 'yearsituation', 'stagetype', 'studentbirthdate',
@@ -248,6 +257,8 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
         $workdays->add_child($workday);
         $entry->add_child($conventiondetails);
         $conventiondetails->add_child($conventiondetail);
+        $entry->add_child($signvetrequests);
+        $signvetrequests->add_child($signvetrequest);
         $entry->add_child($answers);
         $answers->add_child($answer);
         $entry->add_child($entrychecklists);
@@ -283,6 +294,11 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
             $period->set_source_table('stage_entry_period', ['entryid' => backup::VAR_PARENTID], 'datestart, id');
             $workday->set_source_table('stage_entry_workday', ['entryid' => backup::VAR_PARENTID], 'workdate');
             $conventiondetail->set_source_table('stage_convention_detail', ['entryid' => backup::VAR_PARENTID], 'id');
+            $signvetrequest->set_source_table(
+                'stage_signvet_request',
+                ['entryid' => backup::VAR_PARENTID, 'state' => backup_helper::is_sqlparam('completed')],
+                'id'
+            );
             $answer->set_source_table('stage_answer', ['entryid' => backup::VAR_PARENTID], 'id');
             $entrychecklist->set_source_table('stage_entry_checklist', ['entryid' => backup::VAR_PARENTID], 'id');
             $placementwish->set_source_table('stage_placement_wish', ['offerid' => backup::VAR_PARENTID], 'id');
@@ -307,6 +323,7 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
         $entry->annotate_ids('user', 'conventionsignedby');
         $entry->annotate_ids('user', 'cancelledby');
         $conventiondetail->annotate_ids('user', 'referentteacherid');
+        $signvetrequest->annotate_ids('user', 'createdby');
         $placementwish->annotate_ids('user', 'userid');
         $placementassign->annotate_ids('user', 'userid');
         $placementassign->annotate_ids('user', 'assignedby');
@@ -324,9 +341,8 @@ class backup_stage_activity_structure_step extends backup_activity_structure_ste
         $theme->annotate_files('mod_stage', STAGE_THEME_OBJECTIVE_FILEAREA, 'id');
         if ($userinfo) {
             $entry->annotate_files('mod_stage', 'signedconvention', 'id');
-            // Signature électronique : PDF envoyés et signés, fichiers de preuve. Le suivi des
-            // demandes (stage_signvet_request) n'est pas sauvegardé : il n'a de sens que sur le site
-            // qui les a envoyées.
+            // Signature électronique : PDF envoyés et signés, fichiers de preuve. La restauration
+            // ne garde que ceux des demandes signées, sauvegardées ci-dessus.
             $entry->annotate_files('mod_stage', STAGE_SIGNVET_DOCUMENT_FILEAREA, 'id');
             $entry->annotate_files('mod_stage', STAGE_SIGNVET_PROOF_FILEAREA, 'id');
             $entry->annotate_files('mod_stage', STAGE_REPORT_FILEAREA, 'id');

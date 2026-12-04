@@ -148,6 +148,12 @@ if ($action !== '' && data_submitted()) {
                 if (manager::cancel((int) $request->id)) {
                     manager::advance((int) $request->id);
                     $message = get_string('signvetcancelled', 'mod_stage');
+                } else if (manager::is_active((int) $request->id)) {
+                    // Un autre passage lit la demande en ce moment : l'annulation est reprise par
+                    // une tâche plutôt que perdue.
+                    \mod_stage\task\signvet_advance::queue((int) $request->id, true);
+                    $message = get_string('signvetcancelqueued', 'mod_stage');
+                    $type = \core\output\notification::NOTIFY_INFO;
                 } else {
                     $message = get_string('errorentrychanged', 'mod_stage');
                     $type = \core\output\notification::NOTIFY_WARNING;
@@ -155,7 +161,9 @@ if ($action !== '' && data_submitted()) {
             }
         }
     } catch (api_exception | moodle_exception $e) {
-        $message = $e->getMessage();
+        // Le message d'une erreur du service reprend le début de sa réponse : il est échappé, la
+        // notification de redirect() l'affichant tel quel.
+        $message = s($e->getMessage());
         $type = \core\output\notification::NOTIFY_ERROR;
     }
     redirect($baseurl, $message, null, $type);
@@ -385,6 +393,11 @@ if ($active) {
             'error'
         );
     }
+    if (manager::parent_is_stale((int) $entry->id)) {
+        // Le stage a été corrigé depuis que les parties ont signé : leur signature porte sur
+        // l'ancien document, qui n'est plus proposé à l'établissement.
+        echo $OUTPUT->notification(get_string('signvetparentstale', 'mod_stage'), 'warning');
+    }
     if ($resumable) {
         echo $OUTPUT->single_button(
             new moodle_url($baseurl, ['action' => 'sendestablishment']),
@@ -457,6 +470,15 @@ if ($requests) {
                     get_string('signvetfile_' . $kind, 'mod_stage')
                 );
             }
+        }
+        if (manager::needs_proof($request)) {
+            // Preuve non rapatriée avec le PDF signé : la tâche la redemande pendant 30 jours, et
+            // ce bouton tout de suite.
+            $links[] = $OUTPUT->single_button(
+                new moodle_url($baseurl, ['action' => 'refresh', 'requestid' => $request->id]),
+                get_string('signvetfetchproof', 'mod_stage'),
+                'post'
+            );
         }
         $history->data[] = [
             userdate($request->timecreated, get_string('strftimedatetimeshort', 'langconfig')),

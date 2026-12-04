@@ -33,6 +33,12 @@ class placement_notifier {
      */
     const BATCH = 50;
 
+    /** @var int Nombre de reprises des courriels refusés par le serveur d'envoi. */
+    const RETRIES = 4;
+
+    /** @var int Délai entre deux reprises, en secondes. */
+    const RETRY_DELAY = HOURSECS;
+
     /**
      * Annonce à chaque étudiant le résultat d'un tour d'appariement : l'organisme auquel il est
      * affecté, ou l'absence d'affectation.
@@ -41,9 +47,17 @@ class placement_notifier {
      * @param \stdClass $cm Course module.
      * @param \stdClass $theme
      * @param \stdClass $result Retour de stage_placement_run_matching().
+     * @param int[] $failed Rempli des étudiants dont le courriel n'est pas parti, à reprendre.
      * @return int Nombre de courriels partis.
      */
-    public static function results(\stdClass $stage, \stdClass $cm, \stdClass $theme, \stdClass $result): int {
+    public static function results(
+        \stdClass $stage,
+        \stdClass $cm,
+        \stdClass $theme,
+        \stdClass $result,
+        array &$failed = []
+    ): int {
+        $failed = [];
         $userids = array_merge(array_keys($result->assigned), $result->unassigned);
         if (!$userids) {
             return 0;
@@ -77,8 +91,11 @@ class placement_notifier {
                 ], $lang);
                 if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
                     $sent++;
+                } else {
+                    $failed[] = (int) $student->id;
                 }
             } catch (\Throwable $e) {
+                $failed[] = (int) $student->id;
                 // Un envoi en échec ne prive pas les étudiants suivants de l'annonce.
                 mtrace("mod_stage : annonce du résultat à l'étudiant {$student->id} en échec : " . $e->getMessage());
             }
@@ -105,11 +122,17 @@ class placement_notifier {
         global $DB;
 
         $transaction = $DB->start_delegated_transaction();
-        // Notée avec la mise en file : un échec d'envoi ne fait pas relancer toute la promotion à chaque heure.
-        $DB->set_field('stage_theme', 'placementremindertime', time(), ['id' => $theme->id]);
-        $targets = self::reminder_targets($cm, $theme);
-        \mod_stage\task\send_placement_reminders::queue((int) $theme->id, $targets);
-        $transaction->allow_commit();
+        try {
+            // Notée avec la mise en file : un échec d'envoi ne fait pas relancer toute la promotion à chaque heure.
+            $DB->set_field('stage_theme', 'placementremindertime', time(), ['id' => $theme->id]);
+            $targets = self::reminder_targets($cm, $theme);
+            \mod_stage\task\send_placement_reminders::queue((int) $theme->id, $targets);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            // Sans annulation, la tâche qui attrape l'exception poursuivrait dans cette transaction,
+            // que Moodle annule en fin de tâche avec tout ce qui y a été écrit depuis.
+            $transaction->rollback($e);
+        }
         return count($targets);
     }
 
@@ -148,9 +171,17 @@ class placement_notifier {
      * @param \stdClass $cm Course module.
      * @param \stdClass $theme
      * @param int[] $userids Étudiants retenus par reminders().
+     * @param int[] $failed Rempli des étudiants dont le courriel n'est pas parti, à reprendre.
      * @return int Nombre de courriels partis.
      */
-    public static function send_reminders(\stdClass $stage, \stdClass $cm, \stdClass $theme, array $userids): int {
+    public static function send_reminders(
+        \stdClass $stage,
+        \stdClass $cm,
+        \stdClass $theme,
+        array $userids,
+        array &$failed = []
+    ): int {
+        $failed = [];
         $url = new \moodle_url('/mod/stage/placement.php', ['id' => $cm->id, 'themeid' => $theme->id]);
         $sent = 0;
         foreach (self::students($userids) as $student) {
@@ -170,8 +201,11 @@ class placement_notifier {
                 ], $lang);
                 if (email_to_user($student, \core_user::get_noreply_user(), $text->subject, $text->body)) {
                     $sent++;
+                } else {
+                    $failed[] = (int) $student->id;
                 }
             } catch (\Throwable $e) {
+                $failed[] = (int) $student->id;
                 // Un envoi en échec ne prive pas les étudiants suivants de la relance.
                 mtrace("mod_stage : relance de l'étudiant {$student->id} en échec : " . $e->getMessage());
             }

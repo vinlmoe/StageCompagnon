@@ -102,6 +102,9 @@ $periods = array_values(stage_get_or_seed_entry_periods($entry));
 $asreferent = $isreferent;
 $mform = new convention_review_form($baseurl, [
     'signvet' => \mod_stage\local\signvet\manager::is_enabled_for($stage),
+    'abroad' => !empty($entry->abroad),
+    'stageid' => (int) $stage->id, 'entryuserid' => (int) $entry->userid, 'entryid' => (int) $entry->id,
+    'overlapknownperiod' => [(int) $entry->datestart, (int) $entry->dateend],
     'referentteachers' => $referentteachers, 'periods' => $periods,
     // Propre à l'enseignant référent : la DEVE ne voit pas cette case (convention_review.php),
     // seulement son résultat combiné à celle de l'étudiant (voir stage_convention_paper_requested_info()).

@@ -1716,3 +1716,16 @@ $string['signerrelaunchednotifbody'] = "Bonjour {\$a->student},\n\nLa convention
     . "encore une signature. La scolarité vient de relancer par courriel : {\$a->signer}.\n\nVous pouvez appuyer "
     . "cette relance auprès de la personne concernée, et suivre les signatures ici :\n{\$a->url}";
 $string['signvetrelaunchedstudenttold'] = "Le signataire a été relancé, et l'étudiant en a été prévenu par courriel.";
+$string['phoneneedscountry'] = "Stage à l'étranger : indiquez le pays de ce numéro dans la liste, ou saisissez-le avec son "
+    . "indicatif (+41..., +31...). Sans cela, il serait lu comme un numéro français.";
+$string['privacy:metadata:stage_signvet_request:lasterror'] = "Le motif de l'arrêt d'une demande, dont le motif de refus donné par un signataire.";
+$string['signvetcancelqueued'] = "La demande est en cours de lecture chez Sign.vet : son annulation est enregistrée et sera faite dans "
+    . "quelques instants.";
+$string['signvetfetchproof'] = 'Redemander la preuve';
+$string['signvetparentstale'] = "Le stage a été modifié depuis que les autres parties ont signé : leur signature porte sur l'ancienne "
+    . "convention, qui ne peut plus être soumise à l'établissement. Renvoyez la convention à tous les signataires.";
+$string['signvetwebhooksecrettooshort'] = 'Le secret doit compter au moins {$a} caractères, choisis au hasard.';
+$string['transfersignvetactive'] = '{$a} stage(s) de cet étudiant ont une convention en cours de signature électronique. Attendez la fin des signatures ou annulez la demande avant le transfert.';
+$string['conventionsigneddeposited'] = 'La convention signée a été déposée.';
+$string['timezonewarning'] = "Fuseau horaire des utilisateurs";
+$string['timezonewarning_desc'] = "Le fuseau horaire n'est pas imposé sur ce site. Les dates de stage sont enregistrées à minuit du fuseau de la personne qui les saisit : un étudiant ou un agent dont le compte est réglé sur un autre fuseau peut voir un stage commencer ou finir un jour plus tôt ou plus tard, et les durées changer d'un jour. Réglez « Imposer le fuseau horaire » (Administration du site > Lieu > Réglages du lieu) sur le fuseau de l'établissement.";

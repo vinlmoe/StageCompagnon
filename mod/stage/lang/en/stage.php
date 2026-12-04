@@ -1688,3 +1688,15 @@ $string['signerrelaunchednotifbody'] = "Hello {\$a->student},\n\nThe agreement f
     . "waiting for a signature. The registrar has just sent an email reminder to: {\$a->signer}.\n\nYou can "
     . "back up this reminder with the person concerned, and follow the signatures here:\n{\$a->url}";
 $string['signvetrelaunchedstudenttold'] = 'The signatory has been reminded, and the student has been told by email.';
+$string['phoneneedscountry'] = "Internship abroad: choose the country of this number in the list, or enter it with its country "
+    . "code (+41..., +31...). Otherwise it would be read as a French number.";
+$string['privacy:metadata:stage_signvet_request:lasterror'] = 'The reason a request stopped, including the refusal reason given by a signatory.';
+$string['signvetcancelqueued'] = 'The request is being read at Sign.vet: its cancellation is recorded and will be carried out in a moment.';
+$string['signvetfetchproof'] = 'Request the proof again';
+$string['signvetparentstale'] = "The internship has been changed since the other parties signed: their signature covers the previous "
+    . "agreement, which can no longer be submitted to the institution. Send the agreement to all signatories again.";
+$string['signvetwebhooksecrettooshort'] = 'The secret must be at least {$a} random characters long.';
+$string['transfersignvetactive'] = '{$a} placement(s) of this student have an agreement currently out for electronic signature. Wait for the signatures or cancel the request before the transfer.';
+$string['conventionsigneddeposited'] = 'The signed agreement has been uploaded.';
+$string['timezonewarning'] = "User time zone";
+$string['timezonewarning_desc'] = "The time zone is not forced on this site. Placement dates are stored at midnight in the time zone of the person who enters them: a student or staff member whose account uses another time zone may see a placement start or end one day earlier or later, and durations change by one day. Set \"Force time zone\" (Site administration > Location > Location settings) to the institution's time zone.";

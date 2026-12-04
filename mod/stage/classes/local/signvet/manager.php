@@ -73,8 +73,14 @@ class manager {
     public const RELAUNCH_DELAY = DAYSECS;
     /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée. */
     public const POLL_DELAY = 2 * HOURSECS;
+    /** @var string Statut distant d'une demande restaurée en copie : sa référence Sign.vet est celle de l'original. */
+    public const REMOTE_COPY = 'COPY';
     /** @var int Taille maximale du PDF acceptée par Sign.vet. */
     public const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+    /** @var int Durée pendant laquelle une preuve manquante est redemandée (Sign.vet archive après 30 jours). */
+    public const PROOF_RETRY_PERIOD = 30 * DAYSECS;
+    /** @var int Nombre de demandes de preuve en échec au bout duquel la DEVE est prévenue (une par POLL_DELAY). */
+    public const PROOF_ALERT_ATTEMPTS = 12;
     /** @var string En-tête portant le secret des notifications envoyées par Sign.vet. */
     public const WEBHOOK_HEADER = 'X-Stage-Signvet-Secret';
 
@@ -101,6 +107,18 @@ class manager {
         return !empty($config->signvetenabled)
             && trim((string) ($config->signvetshortcut ?? '')) !== ''
             && trim((string) ($config->signvettoken ?? '')) !== '';
+    }
+
+    /**
+     * Le site a-t-il de quoi appeler Sign.vet (raccourci et jeton), que l'option soit encore activée
+     * ou non ? Suffit pour suivre, rapatrier ou annuler les demandes déjà parties : désactiver
+     * l'option arrête les nouveaux envois, pas le suivi des signatures en cours.
+     *
+     * @return bool
+     */
+    public static function has_credentials(): bool {
+        $config = get_config('mod_stage');
+        return trim((string) ($config->signvetshortcut ?? '')) !== '' && trim((string) ($config->signvettoken ?? '')) !== '';
     }
 
     /**
@@ -420,7 +438,8 @@ class manager {
      * Saisie désignée par le jeton de consultation remis au maître de stage.
      *
      * @param string $token
-     * @return \stdClass|null Saisie, ou null si le jeton ne désigne aucune demande.
+     * @return \stdClass|null Saisie, ou null si le jeton ne désigne pas la demande en vigueur : jeton
+     *         inconnu, demande annulée ou remplacée par un nouvel envoi.
      */
     public static function entry_by_view_token(string $token): ?\stdClass {
         global $DB;
@@ -428,20 +447,41 @@ class manager {
         if (strlen($token) !== 64) {
             return null;
         }
-        $entryid = $DB->get_field('stage_signvet_request', 'entryid', ['viewtoken' => $token]);
-        $entry = $entryid ? $DB->get_record('stage_entry', ['id' => $entryid]) : null;
+        $request = $DB->get_record('stage_signvet_request', ['viewtoken' => $token, 'phase' => self::PHASE_PARTIES]);
+        if (!$request || $request->state === self::STATE_CANCELLED) {
+            return null;
+        }
+        // Un nouvel envoi à toutes les parties remplace le lien : celui d'une demande antérieure,
+        // parti par exemple à une mauvaise adresse, ne montre plus rien.
+        [$parties] = self::current_requests((int) $request->entryid);
+        if (!$parties || (int) $parties->id !== (int) $request->id) {
+            return null;
+        }
+        $entry = $DB->get_record('stage_entry', ['id' => $request->entryid]);
         return $entry ?: null;
     }
 
     /**
      * Dernière étape 1 signée par tous dont l'étape 2 n'a pas abouti (refus, expiration, annulation,
      * erreur) : la convention peut être renvoyée à l'établissement seul, sans redemander les
-     * signatures déjà obtenues.
+     * signatures déjà obtenues. Aucune si le stage a été modifié depuis ces signatures : le PDF
+     * signé ne le décrit plus.
      *
      * @param int $entryid
      * @return \stdClass|null
      */
     public static function resumable_parent(int $entryid): ?\stdClass {
+        return self::parent_is_stale($entryid) ? null : self::unfinished_parent($entryid);
+    }
+
+    /**
+     * Dernière étape 1 signée par tous dont l'étape 2 n'a pas abouti, que le stage ait changé depuis
+     * ou non (voir resumable_parent() et parent_is_stale()).
+     *
+     * @param int $entryid
+     * @return \stdClass|null
+     */
+    protected static function unfinished_parent(int $entryid): ?\stdClass {
         global $DB;
 
         $parents = $DB->get_records(
@@ -475,6 +515,64 @@ class manager {
             return null;
         }
         return self::stored_file($parent, 'signe') ? $parent : null;
+    }
+
+    /**
+     * L'étape 1 signée par tous d'une saisie a-t-elle été signée sur des données que le stage ne
+     * porte plus (dates, organisme, coordonnées corrigés depuis) ? Le PDF qu'elle a rendu ne peut
+     * alors plus être soumis à l'établissement : la convention doit être renvoyée à toutes les
+     * parties. Une étape 1 sans empreinte (demande antérieure à la version 2026120400) est tenue
+     * pour périmée, faute de pouvoir être comparée.
+     *
+     * @param int $entryid
+     * @return bool Faux aussi quand aucune étape 1 n'attend l'établissement.
+     */
+    public static function parent_is_stale(int $entryid): bool {
+        global $DB;
+
+        $parent = self::unfinished_parent($entryid);
+        $entry = $parent ? $DB->get_record('stage_entry', ['id' => $entryid]) : null;
+        return $parent && $entry && (string) $parent->datahash !== self::convention_fingerprint($entry);
+    }
+
+    /**
+     * Empreinte de ce que la convention d'une saisie donne à signer : l'étudiant, la thématique,
+     * l'organisme, les dates et leurs plages, le détail de la convention et le gabarit. Elle est
+     * gardée avec l'étape 1 à l'envoi : tant qu'elle ne change pas, le PDF signé par les parties
+     * décrit toujours le stage.
+     *
+     * @param \stdClass $entry Saisie.
+     * @return string SHA-256.
+     */
+    public static function convention_fingerprint(\stdClass $entry): string {
+        global $DB;
+
+        $data = [];
+        foreach (
+            ['userid', 'themeid', 'studyyear', 'structure', 'abroad', 'country', 'datestart', 'dateend',
+                'declaredduration', 'conventiontemplateid'] as $field
+        ) {
+            $data[$field] = (string) ($entry->$field ?? '');
+        }
+        $detail = stage_get_convention_detail($entry->id);
+        foreach ($detail ? (array) $detail : [] as $field => $value) {
+            // Ni les identifiants et dates d'enregistrement, ni ce qui ne figure pas sur la
+            // convention : confirmations de mobile, demandes de convention papier.
+            if (
+                in_array($field, ['id', 'entryid', 'timecreated', 'timemodified', 'paperrequestedbystudent',
+                    'paperrequestedbyteacher'], true) || substr($field, -11) === 'phonemobile'
+            ) {
+                continue;
+            }
+            $data['detail.' . $field] = (string) $value;
+        }
+        foreach (['stage_entry_period', 'stage_entry_workday'] as $table) {
+            foreach ($DB->get_records($table, ['entryid' => $entry->id], 'id ASC') as $record) {
+                unset($record->id, $record->entryid, $record->timecreated, $record->timemodified);
+                $data[$table][] = array_map('strval', (array) $record);
+            }
+        }
+        return hash('sha256', json_encode($data));
     }
 
     /**
@@ -558,7 +656,8 @@ class manager {
                 0,
                 $parties['signers'],
                 hash('sha256', $content),
-                $userid
+                $userid,
+                self::convention_fingerprint($entry)
             );
             self::store_file($context, $request, 'envoi', 'pdf', $content);
             $transaction->allow_commit();
@@ -662,8 +761,9 @@ class manager {
 
     /**
      * Fait avancer une demande : poursuit sa création chez Sign.vet, lit son état, rapatrie les
-     * fichiers signés, ou transmet son annulation. Sans effet si la demande est terminée ou si un
-     * autre passage la traite déjà. Les pannes du service sont notées sur la demande, qui sera
+     * fichiers signés, transmet son annulation, ou redemande une preuve qui n'a pas pu être
+     * rapatriée. Sans effet si la demande est terminée ou si un autre passage la traite déjà. Les
+     * pannes du service sont notées sur la demande, qui sera
      * reprise au passage suivant ; elles ne lèvent pas d'exception.
      *
      * @param int $requestid
@@ -689,6 +789,8 @@ class manager {
                     self::poll($request);
                 } else if ($request->state === self::STATE_CANCELLING) {
                     self::cancel_remote($request);
+                } else if (self::needs_proof($request)) {
+                    self::fetch_proof($request);
                 }
             } catch (api_exception $e) {
                 self::record_failure($request, $e);
@@ -824,7 +926,8 @@ class manager {
      * est transmise à Sign.vet par advance().
      *
      * @param int $requestid
-     * @return bool False si la demande n'était plus en cours.
+     * @return bool False si la demande n'était plus en cours, ou si un autre passage la traite en ce
+     *         moment (voir is_active()).
      */
     public static function cancel(int $requestid): bool {
         global $DB;
@@ -848,6 +951,19 @@ class manager {
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * La demande est-elle encore en création ou envoyée, c'est-à-dire annulable ?
+     *
+     * @param int $requestid
+     * @return bool
+     */
+    public static function is_active(int $requestid): bool {
+        global $DB;
+
+        $state = $DB->get_field('stage_signvet_request', 'state', ['id' => $requestid]);
+        return in_array($state, [self::STATE_PENDING, self::STATE_SENT], true);
     }
 
     /**
@@ -878,9 +994,9 @@ class manager {
                 'id'
             );
             foreach ($requests as $request) {
-                if (self::cancel((int) $request->id)) {
-                    \mod_stage\task\signvet_advance::queue((int) $request->id);
-                }
+                // Verrou pris par un passage en cours (lecture lente du service) : l'annulation
+                // n'est pas abandonnée, la tâche la reprend.
+                \mod_stage\task\signvet_advance::queue((int) $request->id, !self::cancel((int) $request->id));
             }
         }
     }
@@ -901,9 +1017,21 @@ class manager {
         }
         foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
             [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
-            $requests = $DB->get_records_select('stage_signvet_request', "entryid $insql", $params, '', 'id, externalref, state');
+            $requests = $DB->get_records_select(
+                'stage_signvet_request',
+                "entryid $insql",
+                $params,
+                '',
+                'id, externalref, state, step, timesent'
+            );
             foreach ($requests as $request) {
-                if (in_array($request->state, [self::STATE_SENT, self::STATE_CANCELLING], true)) {
+                // Envoyée, ou en création à l'étape de l'envoi : il a pu aboutir sans que sa réponse
+                // nous parvienne.
+                $maybesent = (int) $request->timesent > 0 || (int) $request->step >= 3;
+                if (
+                    $request->state === self::STATE_SENT
+                        || (in_array($request->state, [self::STATE_PENDING, self::STATE_CANCELLING], true) && $maybesent)
+                ) {
                     \mod_stage\task\signvet_cancel_remote::queue($request->externalref);
                 }
             }
@@ -912,32 +1040,88 @@ class manager {
     }
 
     /**
-     * Passage de la tâche planifiée : reprend les créations et les annulations inachevées, et
-     * interroge les demandes envoyées qui n'ont pas été lues récemment.
+     * Passage de la tâche planifiée : reprend les créations et les annulations inachevées,
+     * interroge les demandes envoyées qui n'ont pas été lues récemment, et redemande les preuves
+     * qui manquent aux demandes signées depuis moins de 30 jours.
      *
      * @return int Nombre de demandes traitées.
      */
     public static function sync(): int {
         global $DB;
 
-        if (!self::is_configured()) {
+        if (!self::has_credentials()) {
             return 0;
         }
-        $ids = $DB->get_fieldset_select(
+        $before = time() - self::POLL_DELAY;
+        $requests = $DB->get_records_select(
             'stage_signvet_request',
-            'id',
-            'state IN (:pending, :cancelling) OR (state = :sent AND timechecked < :before)',
+            'state = :pending OR (state = :cancelling AND (attempts = 0 OR timemodified < :cancelbefore))
+                OR (state = :sent AND timechecked < :sentbefore)
+                OR (state = :completed AND timecompleted > :since AND timechecked < :proofbefore)',
             [
                 'pending' => self::STATE_PENDING,
                 'cancelling' => self::STATE_CANCELLING,
+                'cancelbefore' => $before,
                 'sent' => self::STATE_SENT,
-                'before' => time() - self::POLL_DELAY,
-            ]
+                'sentbefore' => $before,
+                'completed' => self::STATE_COMPLETED,
+                'since' => time() - self::PROOF_RETRY_PERIOD,
+                'proofbefore' => $before,
+            ],
+            'id ASC',
+            'id, state, signedhash, proofhash, remotestatus'
         );
-        foreach ($ids as $id) {
-            self::advance((int) $id);
+        $count = 0;
+        foreach ($requests as $request) {
+            // Une demande signée n'est reprise que pour sa preuve, si elle manque.
+            if ($request->state === self::STATE_COMPLETED && !self::needs_proof($request)) {
+                continue;
+            }
+            $count++;
+            // Une demande qui lève une exception (base, fichiers) n'arrête pas le passage pour les
+            // suivantes ; elle est reprise au passage suivant.
+            try {
+                self::advance((int) $request->id);
+                if ($request->state === self::STATE_SENT) {
+                    self::relaunch_missed((int) $request->id);
+                }
+            } catch (\Throwable $e) {
+                if ($DB->is_transaction_started()) {
+                    $DB->force_transaction_rollback();
+                }
+                mtrace("Sign.vet : demande {$request->id} en échec : " . $e->getMessage());
+            }
         }
-        return count($ids);
+        return $count;
+    }
+
+    /**
+     * Relance que la tâche des rappels de convention n'a pas pu faire : elle ne passe qu'une fois
+     * par stage, et laisse de côté une demande envoyée depuis moins de 24 heures (voir
+     * relaunch_pending()), ou envoyée après son passage. Une telle demande est relancée ici, une
+     * fois, dès qu'elle a 24 heures.
+     *
+     * @param int $requestid Demande envoyée.
+     * @return void
+     */
+    protected static function relaunch_missed(int $requestid): void {
+        global $DB;
+
+        $request = $DB->get_record('stage_signvet_request', ['id' => $requestid, 'state' => self::STATE_SENT]);
+        if (!$request || time() - (int) $request->timesent < self::RELAUNCH_DELAY) {
+            return;
+        }
+        $reminded = (int) $DB->get_field('stage_entry', 'conventionremindertime', ['id' => $request->entryid]);
+        // Le rappel est passé, et la demande était alors trop récente ou n'existait pas encore.
+        if (!$reminded || (int) $request->timesent <= $reminded - self::RELAUNCH_DELAY) {
+            return;
+        }
+        foreach (self::recipients($request) as $recipient) {
+            if (!empty($recipient['relaunched'])) {
+                return;
+            }
+        }
+        self::relaunch_pending((int) $request->entryid);
     }
 
     /**
@@ -1094,8 +1278,10 @@ class manager {
         if (strncmp($phone, '00', 2) === 0) {
             $phone = '+' . substr($phone, 2);
         }
-        // Indicatif suivi du zéro national, comme dans « +33 (0)6 12 34 56 78 ».
-        $phone = preg_replace('/^\+(33|262|590|594|596|32|41|352|49|39|44|353|31|351|43)0(\d)/', '+$1$2', $phone);
+        // Indicatif suivi du zéro national, comme dans « +33 (0)6 12 34 56 78 ». Pas pour l'Italie,
+        // où le zéro fait partie du numéro : « +39 035... » est un fixe de Bergame, que retirer le
+        // zéro changerait en un mobile « 351... » (voir aussi stage_phone_with_country()).
+        $phone = preg_replace('/^\+(33|262|590|594|596|32|41|352|49|44|353|31|351|43)0(\d)/', '+$1$2', $phone);
         if (preg_match('/^0[67]\d{8}$/', $phone)) {
             // Mobiles d'outre-mer : même forme nationale qu'en métropole, indicatif différent.
             $overseas = ['0692' => '262', '0693' => '262', '0639' => '262', '0690' => '590', '0691' => '590',
@@ -1158,6 +1344,7 @@ class manager {
      * @param array[] $signers
      * @param string $sourcehash Empreinte SHA-256 du PDF envoyé.
      * @param int $userid
+     * @param string $datahash Empreinte des données de la convention (étape 1, voir convention_fingerprint()).
      * @return \stdClass
      */
     protected static function create_request(
@@ -1166,7 +1353,8 @@ class manager {
         int $parentid,
         array $signers,
         string $sourcehash,
-        int $userid
+        int $userid,
+        string $datahash = ''
     ): \stdClass {
         global $DB;
 
@@ -1177,8 +1365,10 @@ class manager {
             'phase' => $phase,
             'externalref' => \core\uuid::generate(),
             'documentref' => \core\uuid::generate(),
-            // Jeton de consultation du suivi, pour le maître de stage qui n'a pas de compte.
-            'viewtoken' => $phase === self::PHASE_PARTIES ? bin2hex(random_bytes(32)) : null,
+            // Jeton de consultation du suivi, pour le maître de stage qui n'a pas de compte. Seul
+            // celui de l'étape 1 lui est remis (voir entry_by_view_token()) ; l'étape 2 en reçoit
+            // un aussi, l'index unique du champ n'admettant qu'une valeur nulle sur SQL Server.
+            'viewtoken' => bin2hex(random_bytes(32)),
             'state' => self::STATE_PENDING,
             'step' => 0,
             'attempts' => 0,
@@ -1187,6 +1377,7 @@ class manager {
             'sourcehash' => $sourcehash,
             'signedhash' => '',
             'proofhash' => '',
+            'datahash' => $datahash,
             'lasterror' => '',
             'createdby' => $userid,
             'timecreated' => $now,
@@ -1483,48 +1674,56 @@ class manager {
         $establishment = (int) $request->phase === self::PHASE_PARTIES ? self::establishment($stage) : null;
 
         $transaction = $DB->start_delegated_transaction();
-        self::store_file($context, $request, 'signe', 'pdf', $signed);
-        if ($proof !== null) {
-            self::store_file($context, $request, 'preuve', client::file_extension($proof), $proof);
-        }
-        $request->signedhash = hash('sha256', $signed);
-        $request->proofhash = $proof !== null ? hash('sha256', $proof) : '';
-        $request->state = self::STATE_COMPLETED;
-        $request->timecompleted = time();
-        $request->lasterror = $prooferror;
-        $request->timemodified = time();
+        try {
+            self::store_file($context, $request, 'signe', 'pdf', $signed);
+            if ($proof !== null) {
+                self::store_file($context, $request, 'preuve', client::file_extension($proof), $proof);
+            }
+            $request->signedhash = hash('sha256', $signed);
+            $request->proofhash = $proof !== null ? hash('sha256', $proof) : '';
+            $request->state = self::STATE_COMPLETED;
+            $request->timecompleted = time();
+            // La preuve qui manque sera redemandée (voir fetch_proof()) : le compteur repart de zéro.
+            $request->attempts = 0;
+            $request->timechecked = time();
+            $request->lasterror = $prooferror;
+            $request->timemodified = time();
 
-        if ((int) $request->phase === self::PHASE_PARTIES) {
-            if ($establishment['errors']) {
-                // Le signataire de l'établissement a été retiré du paramétrage entre-temps : les
-                // signatures obtenues sont gardées, l'envoi à l'établissement reste à faire à la main.
-                $request->lasterror = trim($prooferror . ' ' . implode(' ', $establishment['errors']));
+            if ((int) $request->phase === self::PHASE_PARTIES) {
+                if ($establishment['errors']) {
+                    // Le signataire de l'établissement a été retiré du paramétrage entre-temps : les
+                    // signatures obtenues sont gardées, l'envoi à l'établissement reste à faire à la main.
+                    $request->lasterror = trim(implode(' ', $establishment['errors']) . ' ' . $prooferror);
+                } else {
+                    self::create_request(
+                        (int) $entry->id,
+                        self::PHASE_ESTABLISHMENT,
+                        (int) $request->id,
+                        $establishment['signers'],
+                        $request->signedhash,
+                        (int) $request->createdby
+                    );
+                }
             } else {
-                self::create_request(
-                    (int) $entry->id,
-                    self::PHASE_ESTABLISHMENT,
-                    (int) $request->id,
-                    $establishment['signers'],
-                    $request->signedhash,
-                    (int) $request->createdby
-                );
+                // Toutes les parties ont signé, l'établissement en dernier : la convention est signée,
+                // si elle est toujours « éditée » et le stage non annulé.
+                $fs = get_file_storage();
+                if (stage_convention_mark_signed($entry, (int) $request->createdby, [STAGE_CONVENTION_EDITED])) {
+                    $fs->delete_area_files($context->id, 'mod_stage', 'signedconvention', $entry->id);
+                    $fs->create_file_from_string([
+                        'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => 'signedconvention',
+                        'itemid' => $entry->id, 'filepath' => '/', 'filename' => 'convention_signee_' . $entry->id . '.pdf',
+                    ], $signed);
+                } else {
+                    $request->lasterror = trim(get_string('signveterrorentrychanged', 'mod_stage') . ' ' . $prooferror);
+                }
             }
-        } else {
-            // Toutes les parties ont signé, l'établissement en dernier : la convention est signée,
-            // si elle est toujours « éditée » et le stage non annulé.
-            $fs = get_file_storage();
-            if (stage_convention_mark_signed($entry, (int) $request->createdby, [STAGE_CONVENTION_EDITED])) {
-                $fs->delete_area_files($context->id, 'mod_stage', 'signedconvention', $entry->id);
-                $fs->create_file_from_string([
-                    'contextid' => $context->id, 'component' => 'mod_stage', 'filearea' => 'signedconvention',
-                    'itemid' => $entry->id, 'filepath' => '/', 'filename' => 'convention_signee_' . $entry->id . '.pdf',
-                ], $signed);
-            } else {
-                $request->lasterror = trim($prooferror . ' ' . get_string('signveterrorentrychanged', 'mod_stage'));
-            }
+            $DB->update_record('stage_signvet_request', $request);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            // Rien n'est gardé à moitié : la demande reste « envoyée » et sera relue.
+            $transaction->rollback($e);
         }
-        $DB->update_record('stage_signvet_request', $request);
-        $transaction->allow_commit();
 
         if (!empty(get_config('mod_stage', 'signvetpurge'))) {
             // Le document est en lieu sûr : il n'a plus à rester 30 jours chez le prestataire.
@@ -1538,28 +1737,85 @@ class manager {
 
     /**
      * Transmet à Sign.vet l'annulation d'une demande. Une demande qui n'y a pas encore été envoyée
-     * n'a pas à être annulée : rien n'a été adressé aux signataires.
+     * n'a pas à être annulée : rien n'a été adressé aux signataires. La demande n'est notée annulée
+     * que si elle l'est chez Sign.vet, ou n'a plus à l'être ; sinon l'appel est rejoué par sync().
      *
      * @param \stdClass $request Demande en cours d'annulation.
      * @return void
      */
     protected static function cancel_remote(\stdClass $request): void {
-        if ((int) $request->timesent > 0) {
+        // Une demande en création arrivée à l'étape de l'envoi est annulée aussi : l'envoi a pu
+        // aboutir sans que sa réponse nous parvienne.
+        if ((int) $request->timesent > 0 || (int) $request->step >= 3) {
             try {
                 self::client()->cancel_transaction($request->externalref);
             } catch (api_exception $e) {
-                // « La demande doit être au statut Envoyée » : déjà signée, refusée, expirée ou
-                // annulée chez Sign.vet. Il n'y a plus rien à annuler.
-                if ($e->is_transient()) {
+                // « La demande doit être au statut Envoyée » (déjà signée, refusée, expirée ou
+                // annulée chez Sign.vet, ou jamais envoyée), ou demande inconnue du service : il n'y
+                // a plus rien à annuler. Toute autre réponse (jeton refusé, accès interdit, panne)
+                // laisse la demande « en cours d'annulation » : elle n'est pas annulée chez
+                // Sign.vet, et ne doit pas passer pour telle ici.
+                if (!$e->has_service_code('07-05-005') && $e->httpcode !== 404) {
                     throw $e;
-                }
-                if (!$e->has_service_code('07-05-005')) {
-                    self::finish($request, self::STATE_CANCELLED, $e->getMessage());
-                    return;
                 }
             }
         }
         self::finish($request, self::STATE_CANCELLED, '');
+    }
+
+    /**
+     * Une demande signée dont le PDF est rapatrié mais pas le fichier de preuve.
+     *
+     * @param \stdClass $request
+     * @return bool
+     */
+    public static function needs_proof(\stdClass $request): bool {
+        return $request->state === self::STATE_COMPLETED && (string) $request->signedhash !== ''
+            && (string) $request->proofhash === '' && ($request->remotestatus ?? '') !== self::REMOTE_COPY;
+    }
+
+    /**
+     * Redemande à Sign.vet le fichier de preuve d'une demande signée qui n'a pas pu être rapatrié
+     * avec le PDF (preuve pas encore produite, refus passager). Un nouvel échec est compté ; la
+     * DEVE est prévenue une fois, après PROOF_ALERT_ATTEMPTS échecs.
+     *
+     * @param \stdClass $request Demande signée, sans preuve.
+     * @return void
+     */
+    protected static function fetch_proof(\stdClass $request): void {
+        global $DB;
+
+        $entry = $DB->get_record('stage_entry', ['id' => $request->entryid]);
+        $cm = $entry ? get_coursemodule_from_instance('stage', $entry->stageid) : null;
+        if (!$entry || !$cm) {
+            return;
+        }
+        try {
+            $proof = self::client()->get_proof_file($request->externalref);
+        } catch (api_exception $e) {
+            $request->attempts = (int) $request->attempts + 1;
+            $request->timechecked = time();
+            $request->timemodified = time();
+            $DB->update_record('stage_signvet_request', $request);
+            if ((int) $request->attempts === self::PROOF_ALERT_ATTEMPTS) {
+                self::notify($request);
+            }
+            return;
+        }
+        self::store_file(\context_module::instance($cm->id), $request, 'preuve', client::file_extension($proof), $proof);
+        $request->proofhash = hash('sha256', $proof);
+        $request->attempts = 0;
+        $request->timechecked = time();
+        // Le message « preuve non récupérée », noté en dernier, n'a plus lieu d'être.
+        foreach (get_string_manager()->get_list_of_translations() as $lang => $unused) {
+            $start = strstr(get_string_manager()->get_string('signveterrorproof', 'mod_stage', "\0", $lang), "\0", true);
+            $position = $start !== false && $start !== '' ? strpos((string) $request->lasterror, $start) : false;
+            if ($position !== false) {
+                $request->lasterror = trim(substr($request->lasterror, 0, $position));
+            }
+        }
+        $request->timemodified = time();
+        $DB->update_record('stage_signvet_request', $request);
     }
 
     /**
@@ -1585,7 +1841,8 @@ class manager {
 
     /**
      * Note l'échec d'un appel sur la demande. Une panne du service laisse la demande en l'état pour
-     * une nouvelle tentative, jusqu'à MAX_ATTEMPTS ; une requête refusée l'arrête tout de suite.
+     * une nouvelle tentative, jusqu'à MAX_ATTEMPTS ; une requête refusée l'arrête tout de suite,
+     * sauf une annulation, rejouée tant qu'elle n'est pas prise.
      *
      * @param \stdClass $request
      * @param api_exception $e
@@ -1598,17 +1855,23 @@ class manager {
         $request->lasterror = \core_text::substr($e->getMessage(), 0, 2000);
         $request->timemodified = time();
         // Une demande envoyée n'est jamais abandonnée sur une erreur de lecture : les signataires
-        // ont été sollicités, il faut continuer à la suivre.
+        // ont été sollicités, il faut continuer à la suivre. Une annulation non plus : tant que
+        // Sign.vet ne l'a pas prise, les signataires peuvent encore signer.
         $giveup = $request->state === self::STATE_PENDING
             && (!$e->is_transient() || $request->attempts >= self::MAX_ATTEMPTS);
+        // Annulation refusée par le service (jeton révoqué, accès interdit) : la DEVE est prévenue
+        // une fois, la demande restant ouverte aux signataires tant que le réglage n'est pas corrigé.
+        $notify = $giveup || ($request->state === self::STATE_CANCELLING && !$e->is_transient() && $request->attempts === 1);
         if ($giveup) {
-            $request->state = self::STATE_FAILED;
+            // Abandon à l'étape de l'envoi : il a pu aboutir sans que sa réponse nous parvienne.
+            // La demande est annulée chez Sign.vet plutôt que laissée là-bas sans suivi.
+            $request->state = (int) $request->step >= 3 ? self::STATE_CANCELLING : self::STATE_FAILED;
         }
         if ($request->state === self::STATE_SENT) {
             $request->timechecked = time();
         }
         $DB->update_record('stage_signvet_request', $request);
-        if ($giveup) {
+        if ($notify) {
             self::notify($request);
         }
     }

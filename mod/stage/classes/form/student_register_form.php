@@ -322,7 +322,7 @@ class student_register_form extends \moodleform {
     public function validation($data, $files) {
         $errors = parent::validation($data, $files);
         // Un numéro confirmé comme mobile doit en avoir la forme (signature électronique).
-        $errors += stage_validate_phone_mobile_flags($data);
+        $errors += stage_validate_phone_mobile_flags($data, !empty($data['abroad']));
 
         // Une valeur hors liste (formulaire falsifié) disparaît des données exportées : elle est
         // signalée sur son champ plutôt que de faire échouer l'enregistrement. Sans thématique

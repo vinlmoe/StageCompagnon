@@ -215,6 +215,11 @@ if ($mode === 'list') {
                 $conventionstatus === STAGE_CONVENTION_SIGNED && stage_get_signed_convention_file($context, $entry->id)
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
+            // Marquée signée sans son scan : il se dépose après coup.
+            get_string('signvetdeposit', 'mod_stage') =>
+                $conventionstatus === STAGE_CONVENTION_SIGNED && !stage_get_signed_convention_file($context, $entry->id)
+                    ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
+                        'returnurl' => $rowreturnurl]) : null,
         ], 'btn btn-sm btn-outline-primary mr-1 mb-1');
         if ($conventionactions !== '-') {
             $actions .= $conventionactions;

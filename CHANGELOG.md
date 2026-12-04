@@ -7,7 +7,73 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ## Non publié
 
+Rien pour l'instant.
+
+## mod_stage 0.7.0 et mod_stagesynthesis 0.3.0 — 2026-12-04
+
+Première version publiée avec les organismes proposés, les recoupements de stages, les actions
+par priorité et la signature électronique Sign.vet, jusqu'ici sous « Non publié ». Elle corrige
+les défauts relevés par l'analyse avant mise en production (`docs/audit/analyse-avant-production.tex`).
+
 ### mod_stage
+- Version `2026120400`, publication `0.7.0`. Schéma : champ `datahash` de
+  `stage_signvet_request` ; un jeton de consultation est donné aux demandes qui n'en avaient pas
+  (étape 2), l'index unique sur `viewtoken` n'admettant qu'un nul sur SQL Server.
+- Signature électronique, défauts majeurs.
+  - Document périmé : après un refus de l'établissement, la convention ne se renvoie plus à lui
+    seul si les dates du stage, l'organisme ou le détail de la convention ont changé depuis
+    l'envoi (empreinte des données gardée à l'envoi). La page le signale ; un nouvel envoi à tous
+    est demandé.
+  - Annulation refusée par le service : la demande reste *En cours d'annulation* au lieu d'être
+    notée annulée ; seuls « déjà annulée » et « inconnue » (404) valent annulation. La tâche
+    planifiée réessaie, la personne qui a envoyé la convention est prévenue une fois, aucun
+    nouvel envoi n'est possible entre-temps.
+  - Fichier de preuve : s'il manque au rapatriement, il est redemandé par la tâche planifiée
+    pendant 30 jours et par le bouton *Redemander la preuve* ; alerte après douze échecs.
+  - Mobiles : le zéro des numéros italiens n'est plus retiré (un fixe ne devient plus un mobile) ;
+    pour un stage à l'étranger, un mobile confirmé de l'organisme ou du maître de stage doit
+    dire son pays.
+- Signature électronique, défauts mineurs.
+  - Message du service échappé à l'affichage après *Relancer*.
+  - Lien de suivi du maître de stage : il ne vaut que pour la demande en vigueur, plus pour une
+    demande annulée ou remplacée.
+  - Envoi appliqué mais réponse perdue : l'annulation ou la suppression du stage est transmise
+    à Sign.vet ; une demande abandonnée après l'étape d'envoi est annulée chez le service.
+  - Annulation d'un stage pendant une lecture du service : reprise par une tâche au lieu d'être
+    abandonnée quand le verrou est pris.
+  - Tâche de suivi : une demande en erreur n'arrête plus le passage pour les suivantes ; les
+    demandes restent suivies si l'option est désactivée sur le site après des envois.
+  - Relance automatique : une demande trop récente au moment du rappel à sept jours est relancée
+    une fois, dès qu'elle a 24 heures.
+  - Transfert entre promotions bloqué tant qu'une convention de l'étudiant est en signature.
+  - Dépôt d'une convention signée : l'avertissement d'annulation de la demande en cours s'affiche
+    aussi dans une activité repassée à la signature manuscrite.
+  - Données personnelles : les demandes de signature entrent dans la recherche, l'export (suivi
+    des signatures, sans le fichier de preuve) et la dissociation (auteur de l'envoi, enseignant
+    référent signataire des stages d'autrui).
+  - Sauvegarde : les demandes signées sont sauvegardées et restaurées avec leurs PDF et leurs
+    preuves ; les fichiers des autres demandes ne sont plus restaurés sans elles.
+  - Secret des notifications : 24 caractères au moins.
+- Import CSV : le fichier gardé pour la confirmation des recoupements est converti en UTF-8 ; une
+  ligne confirmée d'un fichier Windows-1252 ne perd plus ses accents.
+- Import StageVet : les arbitrages ne s'appliquent qu'au fichier affiché (identifiant de
+  prévisualisation, comme les autres imports) ; deux homonymes du fichier se distinguent par
+  leur adresse ; les invitations des enseignants partent par paquets de 20, une invitation en
+  échec ne fait plus rejouer le paquet.
+- Fuseau horaire : avertissement dans les réglages du plugin tant que le site n'impose pas le
+  fuseau (`forcetimezone`), et consigne dans `INSTALL.md`. Le stockage des dates est inchangé.
+- Convention papier marquée signée sans son scan : action *Déposer la convention signée* pour le
+  joindre après coup.
+- Organismes proposés : une thématique en échec n'entraîne plus l'annulation silencieuse des
+  suivantes (transaction refermée) ; les annonces et relances refusées à l'envoi sont reprises
+  toutes les heures, quatre fois au plus, pour les seuls étudiants non joints.
+- Demande, relecture et validation de convention : la question de recoupement est posée quand la
+  période est modifiée.
+- Auto-évaluation : l'avertissement « stage non terminé » vaut jusqu'à la fin du dernier jour.
+- Rapport de stage : types de fichier limités aux documents, tableaux, présentations, images et
+  archives.
+- Mise à niveau `2026100200` rejouable après une interruption.
+- Tests `signvet_corrections_test` et `production_corrections_test`.
 - Version `2026120209` : réunion des deux séries de changements ci-dessous, numérotées `2026120207`
   et `2026120208` sur leurs branches respectives.
 - Signature électronique : quand la scolarité relance un signataire depuis le suivi des
@@ -442,6 +508,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
     classes). Pas de changement de schéma.
 
 ### mod_stagesynthesis
+- Version `2026120400`, publication `0.3.0`, dépendance portée à `mod_stage` `2026120400` : le
+  numéro n'avait pas suivi les trois derniers changements du module, dont les chaînes n'étaient
+  donc pas rechargées sur un site déjà à jour.
 - Encadré d'alerte retiré de la page de synthèse : les actions à mener, classées par priorité,
   suffisent.
 - Page de synthèse : l'alerte *Signature manquante* et les *Actions à mener* de la page DEVE y sont

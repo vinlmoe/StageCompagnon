@@ -144,6 +144,13 @@ if ($entrytotal === 0) {
                 $status === STAGE_CONVENTION_SIGNED && stage_get_signed_convention_file($context, $entry->id)
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
+            // Marquée signée sans son scan : il se dépose après coup.
+            get_string('signvetdeposit', 'mod_stage') =>
+                $status === STAGE_CONVENTION_SIGNED && !stage_get_signed_convention_file($context, $entry->id)
+                    ? new moodle_url(
+                        '/mod/stage/convention_sign.php',
+                        ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl]
+                    ) : null,
             get_string('generateconvention', 'mod_stage') => stage_convention_can_be_generated($status)
                 ? new moodle_url(
                     '/mod/stage/convention.php',
