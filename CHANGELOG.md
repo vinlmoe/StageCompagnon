@@ -7,6 +7,9 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ## Non publié
 
+- Banc d'essai de la signature électronique (`docs/audit/banc-signvet`) : relecture des demandes
+  et signature de tous en même temps, joués dans un navigateur sur un faux service Sign.vet.
+
 ### mod_stage
 - Version `2026120401` (pas de changement de schéma).
 - Signature électronique : nouveau réglage du site « Solliciter tous les signataires en même
