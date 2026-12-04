@@ -71,15 +71,19 @@ class manager {
     public const MAX_ATTEMPTS = 12;
     /** @var int Délai minimal entre deux relances d'un même signataire (recommandation de Sign.vet). */
     public const RELAUNCH_DELAY = DAYSECS;
-    /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée. */
-    public const POLL_DELAY = 2 * HOURSECS;
+    /** @var int Délai entre deux interrogations d'une demande envoyée par la tâche planifiée : une par jour. */
+    public const POLL_DELAY = DAYSECS;
+    /** @var int Délai entre deux tentatives de la tâche planifiée pour une annulation ou une preuve en échec. */
+    public const RETRY_DELAY = 2 * HOURSECS;
+    /** @var int Délai minimal entre deux interrogations d'une demande déclenchées par l'affichage du suivi. */
+    public const VIEW_DELAY = 10 * MINSECS;
     /** @var string Statut distant d'une demande restaurée en copie : sa référence Sign.vet est celle de l'original. */
     public const REMOTE_COPY = 'COPY';
     /** @var int Taille maximale du PDF acceptée par Sign.vet. */
     public const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
     /** @var int Durée pendant laquelle une preuve manquante est redemandée (Sign.vet archive après 30 jours). */
     public const PROOF_RETRY_PERIOD = 30 * DAYSECS;
-    /** @var int Nombre de demandes de preuve en échec au bout duquel la DEVE est prévenue (une par POLL_DELAY). */
+    /** @var int Nombre de demandes de preuve en échec au bout duquel la DEVE est prévenue (une par RETRY_DELAY). */
     public const PROOF_ALERT_ATTEMPTS = 12;
     /** @var string En-tête portant le secret des notifications envoyées par Sign.vet. */
     public const WEBHOOK_HEADER = 'X-Stage-Signvet-Secret';
@@ -1040,9 +1044,38 @@ class manager {
     }
 
     /**
+     * Relit chez Sign.vet la demande envoyée d'une saisie dont quelqu'un ouvre le suivi, si elle
+     * n'a pas été lue depuis VIEW_DELAY. La tâche planifiée ne lisant une demande qu'une fois par
+     * jour, c'est ce qui tient le suivi à jour pour qui le consulte. Une panne du service
+     * n'empêche pas l'affichage : l'état connu est montré.
+     *
+     * @param int $entryid
+     * @return void
+     */
+    public static function refresh_on_view(int $entryid): void {
+        global $DB;
+
+        if (!self::has_credentials()) {
+            return;
+        }
+        $request = self::active_request($entryid);
+        if (!$request || $request->state !== self::STATE_SENT || time() - (int) $request->timechecked < self::VIEW_DELAY) {
+            return;
+        }
+        try {
+            self::advance((int) $request->id);
+        } catch (\Throwable $e) {
+            if ($DB->is_transaction_started()) {
+                $DB->force_transaction_rollback();
+            }
+            debugging('Sign.vet : relecture à l\'affichage en échec (' . $e->getMessage() . ')', DEBUG_DEVELOPER);
+        }
+    }
+
+    /**
      * Passage de la tâche planifiée : reprend les créations et les annulations inachevées,
-     * interroge les demandes envoyées qui n'ont pas été lues récemment, et redemande les preuves
-     * qui manquent aux demandes signées depuis moins de 30 jours.
+     * interroge une fois par jour les demandes envoyées, et redemande les preuves qui manquent aux
+     * demandes signées depuis moins de 30 jours.
      *
      * @return int Nombre de demandes traitées.
      */
@@ -1052,7 +1085,7 @@ class manager {
         if (!self::has_credentials()) {
             return 0;
         }
-        $before = time() - self::POLL_DELAY;
+        $before = time() - self::RETRY_DELAY;
         $requests = $DB->get_records_select(
             'stage_signvet_request',
             'state = :pending OR (state = :cancelling AND (attempts = 0 OR timemodified < :cancelbefore))
@@ -1063,7 +1096,7 @@ class manager {
                 'cancelling' => self::STATE_CANCELLING,
                 'cancelbefore' => $before,
                 'sent' => self::STATE_SENT,
-                'sentbefore' => $before,
+                'sentbefore' => time() - self::POLL_DELAY,
                 'completed' => self::STATE_COMPLETED,
                 'since' => time() - self::PROOF_RETRY_PERIOD,
                 'proofbefore' => $before,

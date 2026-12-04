@@ -7,7 +7,13 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ## Non publié
 
-Rien pour l'instant.
+### mod_stage
+- Signature électronique : la tâche planifiée ne relit plus une demande envoyée chez Sign.vet
+  qu'une fois par jour, au lieu de toutes les deux heures, pour ne pas surcharger le service.
+  En contrepartie, l'état est relu à l'ouverture d'une page de suivi (DEVE, étudiant, enseignant
+  référent, maître de stage) s'il ne l'a pas été dans les dix dernières minutes ; le bouton
+  « Actualiser » et les notifications de Sign.vet relisent toujours sur-le-champ. Les envois,
+  annulations et preuves en échec restent repris au rythme antérieur.
 
 ## mod_stage 0.7.0 et mod_stagesynthesis 0.3.0 — 2026-12-04
 

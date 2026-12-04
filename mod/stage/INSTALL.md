@@ -453,7 +453,7 @@ fourni :
 | Environnement | Préproduction (essais, signatures sans valeur) ou production. |
 | Identifiant de l'éditeur (*shortcut*) et jeton d'accès | Authentifient chaque appel. Le jeton n'expire pas. |
 | Mode de signature | À distance par courriel, ou à distance avec vérification d'identité. |
-| Secret des notifications | Facultatif ; au moins 24 caractères, aléatoires. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état des demandes est relu par la tâche planifiée, deux fois par heure. |
+| Secret des notifications | Facultatif ; au moins 24 caractères, aléatoires. S'il est renseigné, Sign.vet prévient Moodle à chaque signature (`signvet_webhook.php`) ; le domaine du site doit avoir été communiqué au support de Sign.vet. Sans secret, ou si le site n'est pas joignable depuis Internet, l'état de chaque demande est relu par la tâche planifiée une fois par jour, et à l'ouverture de son suivi (à dix minutes d'intervalle au moins). |
 | Supprimer le document chez Sign.vet après récupération | Ne laisse pas la convention signée 30 jours chez le prestataire. |
 
 **Dans l'activité** (*Administration > Gabarits de convention*, paramètres

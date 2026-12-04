@@ -625,6 +625,35 @@ final class signvet_test extends \advanced_testcase {
     }
 
     /**
+     * L'ouverture du suivi relit la demande chez Sign.vet, sans attendre le passage quotidien de la
+     * tâche, mais pas plus souvent que le délai prévu entre deux consultations.
+     */
+    public function test_viewing_the_follow_up_reads_the_request_again(): void {
+        global $DB, $USER;
+
+        [$stage, $entry, $context] = $this->prepare();
+        $request = manager::start($stage, $entry, $context, (int) $USER->id);
+        manager::advance((int) $request->id);
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        $this->service->sign($request->externalref);
+
+        // Lue à l'instant : la consultation ne déclenche pas d'appel.
+        $calls = count($this->service->calls);
+        manager::refresh_on_view((int) $entry->id);
+        $this->assertCount($calls, $this->service->calls);
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+
+        // Lue il y a plus longtemps, mais trop récemment pour la tâche : seule la consultation la relit.
+        $DB->set_field('stage_signvet_request', 'timechecked', time() - manager::VIEW_DELAY - 1, ['id' => $request->id]);
+        ob_start();
+        (new \mod_stage\task\signvet_sync())->execute();
+        ob_end_clean();
+        $this->assertSame(manager::STATE_SENT, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+        manager::refresh_on_view((int) $entry->id);
+        $this->assertSame(manager::STATE_COMPLETED, $DB->get_field('stage_signvet_request', 'state', ['id' => $request->id]));
+    }
+
+    /**
      * La suppression d'un stage supprime ses demandes et ses fichiers, et annule chez le service la
      * demande encore en cours.
      */

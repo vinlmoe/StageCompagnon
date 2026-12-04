@@ -59,8 +59,10 @@ $tasks = [
         'dayofweek' => '*',
     ],
     [
-        // Deux fois par heure : filet des notifications de Sign.vet. Une demande envoyée n'est
-        // relue que toutes les deux heures ; les envois et annulations inachevés, à chaque passage.
+        // Deux fois par heure : filet des notifications de Sign.vet. Le passage ne coûte qu'une
+        // requête en base : une demande envoyée n'est relue chez Sign.vet qu'une fois par jour
+        // (davantage si son suivi est consulté) ; seuls les envois et annulations inachevés sont
+        // repris à chaque passage.
         'classname' => 'mod_stage\\task\\signvet_sync',
         'blocking' => 0,
         'minute' => '*/30',

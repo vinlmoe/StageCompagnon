@@ -76,6 +76,9 @@ if (!$isdeve) {
     echo $OUTPUT->heading(get_string('signvetpagetitle', 'mod_stage'));
     echo html_writer::link($backurl, get_string('back'));
     echo html_writer::tag('p', get_string('student', 'mod_stage') . ' : ' . fullname($student), ['class' => 'mt-3']);
+    // Le suivi est relu chez Sign.vet à la consultation, la tâche ne le relisant qu'une fois par jour.
+    manager::refresh_on_view((int) $entry->id);
+    $entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
     echo manager::readonly_status($stage, $entry);
     echo $OUTPUT->footer();
     exit;
@@ -168,6 +171,11 @@ if ($action !== '' && data_submitted()) {
     }
     redirect($baseurl, $message, null, $type);
 }
+
+// Ouverture du suivi : l'état est relu chez Sign.vet s'il ne l'a pas été récemment, la tâche
+// planifiée ne le relisant qu'une fois par jour. Le bouton « Actualiser » force la relecture.
+manager::refresh_on_view((int) $entry->id);
+$entry = $DB->get_record('stage_entry', ['id' => $entry->id], '*', MUST_EXIST);
 
 $enabled = manager::is_enabled_for($stage);
 $conventionstatus = (int) $entry->conventionstatus;
