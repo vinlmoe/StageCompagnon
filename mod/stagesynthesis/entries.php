@@ -143,11 +143,21 @@ $table->head = [
     get_string('actions', 'mod_stage'),
 ];
 
+// Conventions signées déposées, lues en une requête par activité liée pour toute la page, plutôt
+// qu'une par ligne.
+$entryidsbycm = [];
+foreach ($entries as $entry) {
+    $entryidsbycm[(int) $entry->cmid][] = (int) $entry->id;
+}
+$signedfiles = [];
+foreach ($entryidsbycm as $entrycmid => $cmentryids) {
+    $signedfiles[$entrycmid] = stage_signed_convention_entryids(context_module::instance($entrycmid), $cmentryids);
+}
+
 foreach ($entries as $entry) {
     $badge = html_writer::span(stage_status_label($entry->status), 'badge ' . stage_status_badgeclass($entry->status));
-    $entrycontext = context_module::instance($entry->cmid);
     $signedavailable = (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED
-        && stage_get_signed_convention_file($entrycontext, $entry->id);
+        && isset($signedfiles[(int) $entry->cmid][(int) $entry->id]);
     $actionlabel = (int) $entry->status === STAGE_STATUS_EVAL_ETUDIANT
         ? get_string('evaluate', 'mod_stage')
         : get_string('viewevaluation', 'mod_stage');

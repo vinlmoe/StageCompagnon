@@ -5718,14 +5718,30 @@ function stage_progress_table_head() {
  * @param stdClass $rights Droits de l'utilisateur courant sur cet étudiant, tels que calculés par
  *                          stage_print_student_dashboard() : {register, validatedeve,
  *                          assignedteacher, viewdetail} (booléens).
+ * @param bool|null $signedfile La convention signée est-elle déposée, si l'appelant l'a déjà lu
+ *                              pour toute sa liste (voir stage_signed_convention_entryids()).
  * @return string HTML des boutons d'action, chaîne vide s'il n'y en a aucun.
  */
-function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, context $context, stdClass $rights) {
+function stage_render_entry_management_actions(
+    stdClass $entry,
+    stdClass $cm,
+    context $context,
+    stdClass $rights,
+    ?bool $signedfile = null
+) {
     global $DB, $PAGE, $USER;
 
     $status = (int) $entry->status;
     $conventionstatus = (int) $entry->conventionstatus;
     $out = '';
+    // À défaut d'être fournie, la présence de la convention signée est lue ici, une seule fois, et
+    // seulement si un bouton en dépend.
+    $hassignedfile = function () use (&$signedfile, $context, $entry) {
+        if ($signedfile === null) {
+            $signedfile = (bool) stage_get_signed_convention_file($context, $entry->id);
+        }
+        return $signedfile;
+    };
 
     // Ce qui attend une action de l'utilisateur : mis en avant, c'est ce pour quoi il ouvre cette
     // page. Chaque état n'en ouvre qu'une seule. Le retour ramène sur la page courante (tableau de
@@ -5797,13 +5813,13 @@ function stage_render_entry_management_actions(stdClass $entry, stdClass $cm, co
         get_string('downloadsignedconvention', 'mod_stage') =>
             ($rights->register || $rights->assignedteacher)
                 && $conventionstatus === STAGE_CONVENTION_SIGNED
-                && stage_get_signed_convention_file($context, $entry->id)
+                && $hassignedfile()
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
         // Marquée signée sans son scan : la DEVE le dépose après coup.
         get_string('signvetdeposit', 'mod_stage') =>
             $rights->register && $conventionstatus === STAGE_CONVENTION_SIGNED
-                && !stage_get_signed_convention_file($context, $entry->id)
+                && !$hassignedfile()
                     ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
                         'returnurl' => $PAGE->url->out_as_local_url(false)]) : null,
     ], 'btn btn-sm btn-secondary mr-1 mb-1', '');
@@ -6151,6 +6167,14 @@ function stage_print_student_dashboard_content(
     // Conventions en cours de signature électronique, lues en une requête pour tout le tableau :
     // sans cette étiquette, « Éditée » se lit comme une convention à imprimer et faire signer.
     $signing = \mod_stage\local\signvet\manager::entries_in_signature(array_column($entries, 'id'));
+    // De même pour les conventions signées déposées et les demandes de signature électronique,
+    // qui ne servent qu'aux boutons d'action : une requête chacune, au lieu d'une ou deux par stage.
+    $signedfiles = [];
+    $signaturerequested = [];
+    if ($showactions && $context) {
+        $signedfiles = stage_signed_convention_entryids($context, array_column($entries, 'id'));
+        $signaturerequested = \mod_stage\local\signvet\manager::entries_with_requests(array_column($entries, 'id'));
+    }
     foreach ($entries as $entry) {
         $theme = $themes[$entry->themeid] ?? null;
         $themename = $theme ? format_string($theme->name) : '-';
@@ -6233,7 +6257,7 @@ function stage_print_student_dashboard_content(
                     // stages enregistrés en masse (StageVet) n'en ont jamais.
                     if (
                         (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED
-                            && stage_get_signed_convention_file($context, $entry->id)
+                            && isset($signedfiles[(int) $entry->id])
                     ) {
                         $actions .= html_writer::link(
                             new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id]),
@@ -6255,7 +6279,7 @@ function stage_print_student_dashboard_content(
                 // signatures, sans pouvoir agir dessus.
                 if (
                     in_array((int) $entry->conventionstatus, [STAGE_CONVENTION_EDITED, STAGE_CONVENTION_SIGNED], true)
-                        && \mod_stage\local\signvet\manager::requests((int) $entry->id)
+                        && isset($signaturerequested[(int) $entry->id])
                 ) {
                     $actions .= html_writer::link(
                         new moodle_url('/mod/stage/convention_signvet.php', ['id' => $cm->id, 'entryid' => $entry->id,
@@ -6272,7 +6296,13 @@ function stage_print_student_dashboard_content(
             // saisie. Elles évitent d'avoir à repasser par les listes de register.php, deve.php
             // ou teacher.php pour agir sur le stage qu'on est justement en train de consulter.
             if ($canmanage) {
-                $actions .= stage_render_entry_management_actions($entry, $cm, $context, $rights);
+                $actions .= stage_render_entry_management_actions(
+                    $entry,
+                    $cm,
+                    $context,
+                    $rights,
+                    isset($signedfiles[(int) $entry->id])
+                );
             }
             $row[] = $actions !== '' ? $actions : '-';
         }
@@ -9102,6 +9132,48 @@ function stage_get_signed_convention_file(context $context, $entryid) {
 }
 
 /**
+ * Parmi des saisies, celles dont la convention signée a été déposée (voir
+ * stage_get_signed_convention_file()) : une requête pour toute une liste, au lieu d'une lecture de
+ * zone de fichiers par ligne.
+ *
+ * @param context $context Contexte du module stage.
+ * @param int[] $entryids
+ * @return true[] Indexé par identifiant de saisie.
+ */
+function stage_signed_convention_entryids(context $context, array $entryids) {
+    return stage_entryids_with_files($context, 'signedconvention', $entryids);
+}
+
+/**
+ * Parmi des saisies, celles qui ont au moins un fichier dans une zone de fichiers du module.
+ *
+ * @param context $context Contexte du module stage.
+ * @param string $filearea
+ * @param int[] $entryids
+ * @return true[] Indexé par identifiant de saisie.
+ */
+function stage_entryids_with_files(context $context, $filearea, array $entryids) {
+    global $DB;
+
+    $found = [];
+    $entryids = array_values(array_unique(array_map('intval', $entryids)));
+    foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+        [$insql, $inparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+        $itemids = $DB->get_fieldset_select(
+            'files',
+            'DISTINCT itemid',
+            "contextid = :contextid AND component = 'mod_stage' AND filearea = :filearea
+                AND filename <> '.' AND itemid $insql",
+            ['contextid' => $context->id, 'filearea' => $filearea] + $inparams
+        );
+        foreach ($itemids as $itemid) {
+            $found[(int) $itemid] = true;
+        }
+    }
+    return $found;
+}
+
+/**
  * Types de fichier acceptés pour le rapport de stage et ses pièces jointes.
  *
  * @return string[] Extensions, avec leur point.
@@ -9125,6 +9197,37 @@ function stage_report_accepted_types() {
 function stage_get_report_files(context $context, $entryid) {
     $fs = get_file_storage();
     return $fs->get_area_files($context->id, 'mod_stage', STAGE_REPORT_FILEAREA, $entryid, 'filename', false);
+}
+
+/**
+ * Rapports de stage de plusieurs saisies, en une requête (voir stage_get_report_files()) : pour
+ * les listes, où une lecture de zone de fichiers par ligne se payait même sans aucun rapport.
+ *
+ * @param context $context Contexte du module stage.
+ * @param int[] $entryids
+ * @return array entryid => \stored_file[] indexés par pathnamehash et triés par nom ; les saisies
+ *               sans rapport sont absentes.
+ */
+function stage_get_report_files_by_entry(context $context, array $entryids) {
+    global $DB;
+
+    $fs = get_file_storage();
+    $byentry = [];
+    $entryids = array_values(array_unique(array_map('intval', $entryids)));
+    foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+        [$insql, $inparams] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+        $records = $DB->get_records_select(
+            'files',
+            "contextid = :contextid AND component = 'mod_stage' AND filearea = :filearea
+                AND filename <> '.' AND itemid $insql",
+            ['contextid' => $context->id, 'filearea' => STAGE_REPORT_FILEAREA] + $inparams,
+            'itemid ASC, filename ASC'
+        );
+        foreach ($records as $record) {
+            $byentry[(int) $record->itemid][$record->pathnamehash] = $fs->get_file_instance($record);
+        }
+    }
+    return $byentry;
 }
 
 /**
@@ -9475,11 +9578,24 @@ function stage_request_question_field($themeid, $questionid) {
  * @return array themeid => [questionid => stage_question] ; thématiques sans questionnaire omises.
  */
 function stage_get_request_questions_by_theme(array $themeids) {
+    global $DB;
+
+    if (!$themeids) {
+        return [];
+    }
+    // La liste de chaque thématique en une requête, puis les questions d'une liste une seule fois,
+    // même si plusieurs thématiques la partagent.
+    $listids = $DB->get_records_list('stage_theme', 'id', $themeids, '', 'id, requestlistid');
+    $bylist = [];
     $bytheme = [];
     foreach ($themeids as $themeid) {
-        $questions = stage_get_questions($themeid, 'request');
-        if ($questions) {
-            $bytheme[(int) $themeid] = $questions;
+        $listid = (int) ($listids[$themeid]->requestlistid ?? 0);
+        if (!$listid) {
+            continue;
+        }
+        $bylist[$listid] = $bylist[$listid] ?? stage_get_evallist_questions($listid);
+        if ($bylist[$listid]) {
+            $bytheme[(int) $themeid] = $bylist[$listid];
         }
     }
     return $bytheme;
@@ -10429,10 +10545,14 @@ function stage_can_access_reports(stdClass $stage, stdClass $entry, context $con
  * @param stdClass $cm Course module.
  * @param context $context Contexte du module stage.
  * @param stdClass $entry
+ * @param \stored_file[]|null $files Rapports de la saisie s'ils ont déjà été lus (voir
+ *        stage_get_report_files_by_entry()), sinon ils le sont ici.
  * @return string HTML
  */
-function stage_render_report_links(stdClass $cm, context $context, stdClass $entry) {
-    $files = stage_get_report_files($context, $entry->id);
+function stage_render_report_links(stdClass $cm, context $context, stdClass $entry, ?array $files = null) {
+    if ($files === null) {
+        $files = stage_get_report_files($context, $entry->id);
+    }
     if (empty($files)) {
         return '';
     }

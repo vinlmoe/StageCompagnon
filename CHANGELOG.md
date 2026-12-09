@@ -7,11 +7,25 @@ changements. À tenir à jour à chaque modification de `version.php`.
 
 ## Non publié
 
+- Banc de mesure des pages (`docs/audit/banc-pages`) : requêtes SQL, durée et mémoire de chaque
+  page pour la DEVE, un enseignant référent et un étudiant, et comparaison du HTML entre deux
+  versions du code.
 - Banc d'essai de la signature électronique (`docs/audit/banc-signvet`) : relecture des demandes
   et signature de tous en même temps, joués dans un navigateur sur un faux service Sign.vet.
 
 ### mod_stage
-- Version `2026120401` (pas de changement de schéma).
+- Version `2026120900` (pas de changement de schéma).
+- Performance des listes : les fichiers ne sont plus lus ligne par ligne. La présence de la
+  convention signée (listes des stages, des conventions, de l'enseignant référent, synthèse d'un
+  étudiant) et les rapports de stage (stages d'une thématique) sont lus en une requête par page ;
+  de même les enseignants responsables dans la liste des thématiques, les questionnaires de
+  demande du formulaire de l'étudiant, les courriels personnalisés et les demandes de signature
+  électronique de la synthèse d'un étudiant. Sur une promotion de 300 étudiants et 1 800 stages,
+  une page de 40 lignes passe de 125 à 46 requêtes pour les conventions, de 103 à 48 pour les
+  stages, de 85 à 46 pour les stages d'une thématique, dont une quarantaine pour Moodle lui-même ;
+  le contenu des pages est identique, comparé avant et après sur 53 pages et trois profils
+  (`docs/audit/banc-pages`). Tests `batch_loading_test` : chaque lecture groupée rend ce que
+  rendait la lecture stage par stage.
 - Signature électronique : nouveau réglage du site « Solliciter tous les signataires en même
   temps ». Coché, l'établissement est joint à la demande des autres parties : une seule demande
   Sign.vet, chacun signe quand il le souhaite, et la convention est marquée signée dès que tous
@@ -24,6 +38,11 @@ changements. À tenir à jour à chaque modification de `version.php`.
   référent, maître de stage) s'il ne l'a pas été dans les dix dernières minutes ; le bouton
   « Actualiser » et les notifications de Sign.vet relisent toujours sur-le-champ. Les envois,
   annulations et preuves en échec restent repris au rythme antérieur.
+
+### mod_stagesynthesis
+- Version `2026120900`, dépendance portée à `mod_stage` `2026120900`.
+- Stages à évaluer : la présence des conventions signées est lue en une requête par activité liée,
+  au lieu d'une par ligne.
 
 ## mod_stage 0.7.0 et mod_stagesynthesis 0.3.0 — 2026-12-04
 

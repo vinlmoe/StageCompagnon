@@ -25,14 +25,15 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_stagesynthesis';
-$plugin->version   = 2026120400;
+$plugin->version   = 2026120900;
 $plugin->requires  = 2023100900; // Moodle 4.3+.
 $plugin->maturity  = MATURITY_STABLE;
 $plugin->release   = '0.3.0';
 $plugin->dependencies = [
     // Les pages appellent stage_pilotage_columns(), stage_optional_status_param() et la classe
     // \mod_stage\output\pilotage_table (versions 2026100301 à 2026102600), ainsi que les actions
-    // à mener et l'alerte des conventions non signées (version 2026120203) : la version exigée est
-    // celle livrée avec cette synthèse (0.7.0).
-    'mod_stage' => 2026120400,
+    // à mener et l'alerte des conventions non signées (version 2026120203), puis
+    // stage_signed_convention_entryids() (version 2026120900) : la version exigée est celle livrée
+    // avec cette synthèse.
+    'mod_stage' => 2026120900,
 ];

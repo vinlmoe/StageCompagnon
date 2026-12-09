@@ -52,8 +52,10 @@ $formdata = [
     'tutorevaluationenabled' => !empty($stage->tutorevaluationenabled) ? 1 : 0,
 ];
 $customized = [];
+// Toutes les personnalisations de l'activité en une requête, plutôt qu'une par courriel.
+$customtemplates = $DB->get_records('stage_email_template', ['stageid' => $stage->id], '', 'emailkey, subject, body');
 foreach (array_keys($definitions) as $key) {
-    $custom = stage_get_custom_email_template($stage->id, $key);
+    $custom = $customtemplates[$key] ?? null;
     if ($custom) {
         $customized[] = $key;
     }

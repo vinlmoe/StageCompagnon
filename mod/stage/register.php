@@ -158,6 +158,9 @@ if ($mode === 'list') {
     );
     $students = stage_get_entry_users($entries);
     $stagetypes = stage_get_entry_stagetypes(array_keys($entries));
+    // Conventions signées déposées, lues en une requête pour toute la page : les boutons de chaque
+    // ligne en dépendent.
+    $signedfiles = stage_signed_convention_entryids($context, array_keys($entries));
 
     $table = new html_table();
     $table->head = [
@@ -212,12 +215,12 @@ if ($mode === 'list') {
                 ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
                     'returnurl' => $rowreturnurl]) : null,
             get_string('downloadsignedconvention', 'mod_stage') =>
-                $conventionstatus === STAGE_CONVENTION_SIGNED && stage_get_signed_convention_file($context, $entry->id)
+                $conventionstatus === STAGE_CONVENTION_SIGNED && isset($signedfiles[(int) $entry->id])
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
             // Marquée signée sans son scan : il se dépose après coup.
             get_string('signvetdeposit', 'mod_stage') =>
-                $conventionstatus === STAGE_CONVENTION_SIGNED && !stage_get_signed_convention_file($context, $entry->id)
+                $conventionstatus === STAGE_CONVENTION_SIGNED && !isset($signedfiles[(int) $entry->id])
                     ? new moodle_url('/mod/stage/convention_sign.php', ['id' => $cm->id, 'entryid' => $entry->id,
                         'returnurl' => $rowreturnurl]) : null,
         ], 'btn btn-sm btn-outline-primary mr-1 mb-1');

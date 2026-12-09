@@ -308,12 +308,14 @@ if (!empty($assignedids)) {
         get_string('actions', 'mod_stage'),
     ];
     $students = stage_get_entry_users($entries);
+    // Conventions signées déposées, lues en une requête pour toute la page.
+    $signedfiles = stage_signed_convention_entryids($context, array_column($entries, 'id'));
     foreach ($entries as $entry) {
         $student = $students[$entry->userid] ?? null;
         $themename = isset($themes[$entry->themeid]) ? format_string($themes[$entry->themeid]->name) : '-';
         $badge = html_writer::span(stage_status_label($entry->status), 'badge ' . stage_status_badgeclass($entry->status));
         $signedavailable = (int) $entry->conventionstatus === STAGE_CONVENTION_SIGNED
-            && stage_get_signed_convention_file($context, $entry->id);
+            && isset($signedfiles[(int) $entry->id]);
         // Une fois le stage évalué (ou rejeté) par l'enseignant référent, il n'est plus modifiable
         // ici (voir $editable ci-dessus) : le lien mène à une consultation, pas à une évaluation.
         $actionlabel = (int) $entry->status === STAGE_STATUS_EVAL_ETUDIANT
