@@ -164,6 +164,8 @@ if (empty($themes)) {
     $table->head[] = get_string('themeteachers', 'mod_stage');
     $table->head[] = get_string('actions', 'mod_stage');
     $reportmodeoptions = stage_report_mode_options();
+    // Enseignants responsables de toutes les thématiques, lus en une requête plutôt qu'une par ligne.
+    $themeteachersbytheme = stage_get_stage_theme_teachers($stage->id);
     foreach ($themes as $theme) {
         $manageurl = new moodle_url('/mod/stage/theme_edit.php', ['id' => $cm->id, 'themeid' => $theme->id]);
         $mandatorycb = html_writer::checkbox('mandatory_' . $theme->id, 1, (bool) $theme->mandatory, '');
@@ -216,7 +218,7 @@ if (empty($themes)) {
         $themeteachersurl = new moodle_url($manageurl, [], 'id_teachershdr');
         $themeteachers = html_writer::link(
             $themeteachersurl,
-            get_string('themeteacherscount', 'mod_stage', count(stage_get_theme_teachers($theme->id)))
+            get_string('themeteacherscount', 'mod_stage', count($themeteachersbytheme[(int) $theme->id] ?? []))
         );
 
         $deleteurl = new moodle_url(

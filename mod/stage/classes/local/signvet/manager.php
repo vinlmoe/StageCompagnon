@@ -393,6 +393,25 @@ class manager {
     }
 
     /**
+     * Parmi des saisies, celles qui ont au moins une demande de signature électronique, quel que
+     * soit son état.
+     *
+     * @param int[] $entryids
+     * @return true[] Indexé par identifiant de saisie.
+     */
+    public static function entries_with_requests(array $entryids): array {
+        global $DB;
+
+        $found = [];
+        foreach (array_chunk($entryids, STAGE_SQL_CHUNK) as $chunk) {
+            [$insql, $params] = $DB->get_in_or_equal($chunk, SQL_PARAMS_NAMED, 'entry');
+            $rows = $DB->get_fieldset_select('stage_signvet_request', 'DISTINCT entryid', "entryid $insql", $params);
+            $found += array_fill_keys($rows, true);
+        }
+        return $found;
+    }
+
+    /**
      * Toutes les demandes d'une saisie, de la plus ancienne à la plus récente.
      *
      * @param int $entryid

@@ -105,6 +105,8 @@ if ($entrytotal === 0) {
     ];
     // Conventions en cours de signature électronique, lues en une requête pour toute la page.
     $signing = \mod_stage\local\signvet\manager::entries_in_signature(array_keys($entries));
+    // De même pour les conventions signées déposées, dont dépendent les boutons de chaque ligne.
+    $signedfiles = stage_signed_convention_entryids($context, array_keys($entries));
     foreach ($entries as $entry) {
         $student = $students[$entry->userid] ?? null;
         $themename = isset($themes[$entry->themeid]) ? format_string($themes[$entry->themeid]->name) : '-';
@@ -141,12 +143,12 @@ if ($entrytotal === 0) {
         ], 'btn btn-sm btn-primary mr-1 mb-1');
         $otheractions = stage_render_actions([
             get_string('downloadsignedconvention', 'mod_stage') =>
-                $status === STAGE_CONVENTION_SIGNED && stage_get_signed_convention_file($context, $entry->id)
+                $status === STAGE_CONVENTION_SIGNED && isset($signedfiles[(int) $entry->id])
                     ? new moodle_url('/mod/stage/convention_signed.php', ['id' => $cm->id, 'entryid' => $entry->id])
                     : null,
             // Marquée signée sans son scan : il se dépose après coup.
             get_string('signvetdeposit', 'mod_stage') =>
-                $status === STAGE_CONVENTION_SIGNED && !stage_get_signed_convention_file($context, $entry->id)
+                $status === STAGE_CONVENTION_SIGNED && !isset($signedfiles[(int) $entry->id])
                     ? new moodle_url(
                         '/mod/stage/convention_sign.php',
                         ['id' => $cm->id, 'entryid' => $entry->id, 'returnurl' => $rowreturnurl]

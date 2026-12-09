@@ -171,10 +171,12 @@ $table->head = [
     get_string('reportfiles', 'mod_stage'),
     get_string('actions', 'mod_stage'),
 ];
+// Rapports de stage de la page, lus en une requête plutôt qu'une par ligne.
+$reportfiles = stage_get_report_files_by_entry($context, array_column($entries, 'id'));
 foreach ($entries as $entry) {
     $student = $students[$entry->userid] ?? null;
     $badge = html_writer::span(stage_status_label($entry->status), 'badge ' . stage_status_badgeclass($entry->status));
-    $reportlinks = stage_render_report_links($cm, $context, $entry);
+    $reportlinks = stage_render_report_links($cm, $context, $entry, $reportfiles[(int) $entry->id] ?? []);
     // Le retour ramène sur cette liste telle qu'affichée (recherche, statut, tri), pas sur la
     // vue de pilotage à laquelle l'enseignant responsable de thématique n'a pas forcément accès.
     $action = html_writer::link(
